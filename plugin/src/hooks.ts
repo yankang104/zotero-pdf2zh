@@ -36,7 +36,9 @@ async function onPrefsEvent(type: string, data: { [key: string]: any }) {
 
 async function onMainWindowUnload(win: Window): Promise<void> {
     // The toolkit is shared by all windows; only remove this window's menu.
-    win.document.querySelector("#zotero-itemmenu-pdf2zh")?.remove();
+    win.document
+        .querySelector(`#zotero-itemmenu-${addon.data.config.addonRef}`)
+        ?.remove();
     addon.data.dialog?.window?.close();
 }
 

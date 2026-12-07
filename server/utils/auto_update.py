@@ -13,7 +13,7 @@ import zipfile
 from packaging.version import InvalidVersion, Version
 
 
-OWNER = "guaguastandup"
+OWNER = "yankang104"
 REPO = "zotero-pdf2zh"
 USER_AGENT = "zotero-pdf2zh-server-updater"
 NOTICE_RELATIVE_PATH = "server/notice.json"
@@ -35,6 +35,8 @@ def _server_version_from_file(path):
 
 
 def _source_order(preferred):
+    if preferred == "github-only":
+        return ["github"]
     preferred = "gitee" if str(preferred).strip().lower() == "gitee" else "github"
     other = "github" if preferred == "gitee" else "gitee"
     return [preferred, other]
@@ -476,13 +478,14 @@ def fetch_and_show_notices(local_version, update_source="gitee"):
 
 def check_for_updates(local_version, update_source="github"):
     print("🔍 [自动更新] 正在检查 Server 更新...")
-    print("   将同时尝试 GitHub 与 Gitee，优先使用配置的更新源。")
+    sources = _source_order(update_source)
+    print("   更新源: " + ", ".join(sources))
     local_release = _parse_version(local_version)
     if local_release is None:
         print("⚠️ [自动更新] 当前 Server 版本无法解析，已跳过。")
         return None
     found = []
-    for source in _source_order(update_source):
+    for source in sources:
         try:
             version = _latest_release_version(source)
             print(f"  - {source}: {version}")
@@ -494,7 +497,7 @@ def check_for_updates(local_version, update_source="github"):
         return None
     source, remote_version = max(found, key=lambda item: Version(item[1]))
     if Version(remote_version) > local_release:
-        if source != _source_order(update_source)[0]:
+        if source != sources[0]:
             print(f"💡 配置源没有更新的版本，将使用 {source} 上的 {remote_version}。")
         return local_version, remote_version
     print("✅ [自动更新] 您的 Server 已是最新版本。\n")

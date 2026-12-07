@@ -1,3 +1,5 @@
+> 这是 Zotero PDF2zh (YK) 的开发仓库。Windows 开发环境、改进清单和自有更新通道见 [开发与发布说明](docs/fork-development.md)。下方保留上游项目的介绍与使用文档。
+
 <div align="center">
 
 ![Zotero PDF2zh](./favicon@0.5x.svg)

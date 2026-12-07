@@ -293,7 +293,7 @@ jobs:
                   assert any(group.get('status') == 'open' and group.get('id') for group in notice['community'].get('qq_groups', []))
                   gitee_notice, github_notice = _notice_urls('gitee')
                   assert gitee_notice.endswith('/raw/main/server/notice.json')
-                  assert github_notice == 'https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/server/notice.json'
+                  assert github_notice == 'https://raw.githubusercontent.com/yankang104/zotero-pdf2zh/main/server/notice.json'
                   assert _notice_applies({'enabled': False, 'affects': ['4.1.2']}, '4.1.2') is False
                   assert _notice_applies({'affects': ['4.1.0']}, '4.1.2') is False
                   assert _notice_applies({'affects': ['4.1.0']}, '4.1.0') is True
@@ -471,8 +471,8 @@ jobs:
               run: |
                   test -f plugin/build/zotero-pdf-2-zh.xpi
                   unzip -l plugin/build/zotero-pdf-2-zh.xpi | grep -q 'content/llmApiEditorEnhancements.js'
-                  unzip -l plugin/build/zotero-pdf-2-zh.xpi | grep -q 'locale/en-US/pdf2zh-addon.ftl'
-                  unzip -l plugin/build/zotero-pdf-2-zh.xpi | grep -q 'locale/zh-CN/pdf2zh-addon.ftl'
+                  unzip -l plugin/build/zotero-pdf-2-zh.xpi | grep -q 'locale/en-US/pdf2zh-yk-addon.ftl'
+                  unzip -l plugin/build/zotero-pdf-2-zh.xpi | grep -q 'locale/zh-CN/pdf2zh-yk-addon.ftl'
 
             - name: Upload build result
               uses: actions/upload-artifact@v4

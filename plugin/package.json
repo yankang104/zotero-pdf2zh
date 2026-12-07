@@ -3,21 +3,21 @@
     "version": "4.1.8",
     "description": "PDF translation for Zotero with PDF2zh/PDF2zh_next, bilingual layouts, batch processing, and DeepSeek V4 support.",
     "config": {
-        "addonName": "Zotero PDF2zh",
-        "addonID": "pdf2zh@guaguastandup.com",
-        "addonRef": "pdf2zh",
-        "addonInstance": "pdf2zh",
-        "prefsPrefix": "extensions.zotero.pdf2zh"
+        "addonName": "Zotero PDF2zh (YK)",
+        "addonID": "pdf2zh@users.noreply.github.com.yankang104",
+        "addonRef": "pdf2zh-yk",
+        "addonInstance": "pdf2zhYK",
+        "prefsPrefix": "extensions.zotero.pdf2zh-yk"
     },
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/guaguastandup/zotero-pdf2zh.git"
+        "url": "git+https://github.com/yankang104/zotero-pdf2zh.git"
     },
     "author": "guaguastandup",
     "bugs": {
-        "url": "https://github.com/guaguastandup/zotero-pdf2zh/issues"
+        "url": "https://github.com/yankang104/zotero-pdf2zh/issues"
     },
-    "homepage": "https://github.com/guaguastandup/zotero-pdf2zh#readme",
+    "homepage": "https://github.com/yankang104/zotero-pdf2zh#readme",
     "license": "AGPL-3.0-or-later",
     "scripts": {
         "start": "zotero-plugin serve",

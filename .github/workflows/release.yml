@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
-  pull-requests: write
 
 jobs:
   release:
@@ -97,10 +95,3 @@ jobs:
         run: |
           gh release upload ${{ github.ref_name }} plugin/build/zotero-pdf-2-zh.xpi --clobber
           gh release upload ${{ github.ref_name }} server.zip --clobber
-
-      - name: Notify release
-        uses: apexskier/github-release-commenter@v1
-        continue-on-error: true
-        with:
-          comment-template: |
-            :rocket: _This ticket has been resolved in {release_tag}. See {release_link} for release notes._

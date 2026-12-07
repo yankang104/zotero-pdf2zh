@@ -144,7 +144,7 @@ venv_name = ENGINE_ENV_NAMES.copy()
 default_env_tool = 'auto' # 自动沿用已有 uv/conda；新环境优先 uv
 enable_venv = True
 
-PORT = 8890     # 默认端口号
+PORT = 8891     # 默认端口号
 
 
 def local_server_version(port):
@@ -1650,7 +1650,7 @@ if __name__ == '__main__':
     parser.add_argument('--env_tool', choices=['auto', 'uv', 'conda'], default=default_env_tool, help='环境管理工具；auto 会沿用已有 uv/conda，新环境优先 uv')
     parser.add_argument('--update-mode', choices=['notify', 'prompt', 'off'], default='prompt', help='更新策略：notify 仅通知；prompt 询问；off 不检查。无交互终端不询问')
     parser.add_argument('--check_update', type=str2bool, default=True, help='启动时检查更新')
-    parser.add_argument('--update_source', type=str, default='gitee', help='优先更新源 gitee 或 github；失败时自动尝试另一个源')
+    parser.add_argument('--update_source', choices=['github-only', 'github', 'gitee'], default='github-only', help='默认只检查本项目 GitHub；github 或 gitee 可启用双源回退')
     parser.add_argument('--debug', type=str2bool, default=False, help='Enable debug mode')
     parser.add_argument('--enable_winexe', type=str2bool, default=False, help='使用pdf2zh_next Windows可执行文件运行脚本, 仅限Windows系统')
     parser.add_argument('--enable_mirror', type=str2bool, default=True, help='启用下载镜像加速, 仅限中国大陆用户')
@@ -1678,8 +1678,7 @@ if __name__ == '__main__':
     print("\n===== 💡提示💡 =====")
     print("如果您遇到问题......")
     print("1️⃣ 请阅读本项目的【github主页】, 这里有最准确的信息")
-    print("    · 🤖 github: https://github.com/guaguastandup/zotero-pdf2zh")
-    print("    · 🤖 如果国内无法访问github, 请移步: gitee: https://gitee.com/guaguastandup/zotero-pdf2zh\n")
+    print("    · GitHub: https://github.com/yankang104/zotero-pdf2zh\n")
 
     print("2️⃣ 加入zotero-pdf2zh插件QQ群: 请在 GitHub / Gitee 仓库主页查看最新群号和入群口令")
     print("    · 【提问前】您需要先确保已经阅读过本项目主页的教程以及常见问题汇总")
