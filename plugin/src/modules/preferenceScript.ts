@@ -101,10 +101,18 @@ type SectionTypography = {
 
 function bindTypographyEditor(doc: Document) {
     const prefix = `zotero-prefpane-${config.addonRef}-typography-`;
-    const role = doc.getElementById(prefix + "role") as HTMLSelectElement | null;
-    const scale = doc.getElementById(prefix + "scale") as HTMLInputElement | null;
-    const family = doc.getElementById(prefix + "family") as HTMLSelectElement | null;
-    const latin = doc.getElementById(prefix + "latin") as HTMLSelectElement | null;
+    const role = doc.getElementById(
+        prefix + "role",
+    ) as HTMLSelectElement | null;
+    const scale = doc.getElementById(
+        prefix + "scale",
+    ) as HTMLInputElement | null;
+    const family = doc.getElementById(
+        prefix + "family",
+    ) as HTMLSelectElement | null;
+    const latin = doc.getElementById(
+        prefix + "latin",
+    ) as HTMLSelectElement | null;
     if (!role || !scale || !family || !latin) return;
 
     const readProfile = (): Record<string, SectionTypography> => {
@@ -128,7 +136,8 @@ function bindTypographyEditor(doc: Document) {
         if (!scale.reportValidity()) return;
         const styles = readProfile();
         const style: SectionTypography = {};
-        if (scale.valueAsNumber !== 100) style.scale = scale.valueAsNumber / 100;
+        if (scale.valueAsNumber !== 100)
+            style.scale = scale.valueAsNumber / 100;
         if (family.value) style.family = family.value;
         if (latin.value) style.latin_family = latin.value;
         if (Object.keys(style).length) styles[role.value] = style;

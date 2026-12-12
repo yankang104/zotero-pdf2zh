@@ -126,13 +126,15 @@ export async function fetchServerHealth(value: string, get: HealthTransport) {
             response.status,
         );
     }
-    const data = response.data as (ServerCapabilities & {
-        status?: unknown;
-        version?: unknown;
-        supportsGlossaryUpload?: unknown;
-        recoverableJobs?: unknown;
-        engines?: unknown;
-    }) | null;
+    const data = response.data as
+        | (ServerCapabilities & {
+              status?: unknown;
+              version?: unknown;
+              supportsGlossaryUpload?: unknown;
+              recoverableJobs?: unknown;
+              engines?: unknown;
+          })
+        | null;
     if (data?.status !== "ok") {
         throw new ServerRequestError(
             "unexpected-response",

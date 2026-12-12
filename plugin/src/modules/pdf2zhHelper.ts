@@ -392,7 +392,8 @@ export class PDF2zhHelperFactory {
             update: Omit<JobProgressUpdate, "current" | "total">,
         ) => void,
     ) {
-        const { recoverableJobs, serverCapabilities, ...requestConfig } = config;
+        const { recoverableJobs, serverCapabilities, ...requestConfig } =
+            config;
         const requestBody: any = {
             fileName: fileData.fileName,
             fileContent: fileData.base64,

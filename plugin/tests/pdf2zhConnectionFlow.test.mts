@@ -220,20 +220,42 @@ function harness(
 test("only Next requests send the saved per-role typography overrides", () => {
     const typography = '{"heading":{"scale":1.15,"latin_family":"serif"}}';
     for (const engine of ["pdf2zh_next", "pdf2zh", "wenyi"]) {
-        const defaults = Object.fromEntries(Object.entries(wenyi.WENYI_DEFAULTS).map(
-            ([key, value]) => [`wenyi.${key}`, value],
-        ));
-        const { readServerConfig } = harness(async () => ({}), undefined, undefined, { ...defaults, engine, typography });
-        assert.equal(readServerConfig("mono").typography, engine === "pdf2zh_next" ? typography : undefined);
+        const defaults = Object.fromEntries(
+            Object.entries(wenyi.WENYI_DEFAULTS).map(([key, value]) => [
+                `wenyi.${key}`,
+                value,
+            ]),
+        );
+        const { readServerConfig } = harness(
+            async () => ({}),
+            undefined,
+            undefined,
+            { ...defaults, engine, typography },
+        );
+        assert.equal(
+            readServerConfig("mono").typography,
+            engine === "pdf2zh_next" ? typography : undefined,
+        );
     }
-    const { readServerConfig } = harness(async () => ({}), undefined, undefined, { engine: "pdf2zh_next" });
+    const { readServerConfig } = harness(
+        async () => ({}),
+        undefined,
+        undefined,
+        { engine: "pdf2zh_next" },
+    );
     assert.equal(readServerConfig("mono").typography, undefined);
 });
 
 test("an explicitly reset typography profile is sent to Next", () => {
-    const { readServerConfig } = harness(async () => ({}), undefined, undefined, {
-        engine: "pdf2zh_next", typography: "{}",
-    });
+    const { readServerConfig } = harness(
+        async () => ({}),
+        undefined,
+        undefined,
+        {
+            engine: "pdf2zh_next",
+            typography: "{}",
+        },
+    );
     assert.equal(readServerConfig("mono").typography, "{}");
 });
 
