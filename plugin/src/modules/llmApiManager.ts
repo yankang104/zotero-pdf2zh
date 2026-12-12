@@ -5,10 +5,15 @@ export interface LLMServiceConfig {
     extraData?: any[];
 }
 
+export type LLMApiProtocol =
+    | "openai-compatible"
+    | "openai-responses"
+    | "anthropic-messages";
+
 export interface LLMApiData {
     key: string;
     service: string;
-    apiType?: "openai-compatible";
+    apiType?: LLMApiProtocol;
     apiKey: string;
     apiUrl: string;
     model: string;

@@ -28,6 +28,9 @@ pdf2zh = 'pdf2zh'
 pdf2zh_next = 'pdf2zh_next'
 wenyi = 'wenyi'
 
+NATIVE_API_PROTOCOLS = ('openai-responses', 'anthropic-messages')
+CUSTOM_API_PROTOCOLS = ('openai-compatible', *NATIVE_API_PROTOCOLS)
+
 _OPENAI_SEND_TEMPERATURE_ALIAS = 'openai_send_temperature'
 _OPENAI_SEND_TEMPERATURE_UPSTREAM = 'openai_send_temprature'
 
@@ -67,7 +70,7 @@ _FALSE_VALUES = {'false', '0', 'no', 'off'}
 
 
 def resolve_pdf2zh_next_service(service, api_type=None):
-    if api_type == "openai-compatible":
+    if api_type in CUSTOM_API_PROTOCOLS:
         return "openaicompatible"
     return pdf2zh_next_service_aliases.get(service, service)
 
@@ -185,20 +188,27 @@ class Config:
         if self.engine not in [pdf2zh, pdf2zh_next, wenyi]:
             raise ValueError("Unsupported translation engine")
 
+        raw_api = request_data.get('llm_api') or {}
+        if not isinstance(raw_api, dict):
+            raise ValueError("LLM API 配置必须是对象。")
+        self.api_type = raw_api.get('apiType')
+        if self.api_type not in (None, '', *CUSTOM_API_PROTOCOLS):
+            raise ValueError("不支持的 LLM API 接口类型。")
+        custom_api = self.api_type in CUSTOM_API_PROTOCOLS
+
         if self.engine == wenyi:
             self.service = 'deepseek'
             self.wenyi_options = normalize_wenyi_options(request_data.get('wenyi', {}))
-        elif self.engine == pdf2zh:
-            self.service = request_data.get('service', 'bing')
-            if self.service in [None, ''] or len(self.service) < 3:
-                self.service = 'bing'
         else:
-            if not request_data.get('next_service') or request_data.get('next_service') in [None, '']:
-                self.service = request_data.get('service', 'siliconflowfree')
-            else:
-                self.service = request_data.get('next_service', 'siliconflowfree')
-            if self.service in [None, ''] or len(self.service) < 3:
-                self.service = 'siliconflowfree'
+            default_service = 'bing' if self.engine == pdf2zh else 'siliconflowfree'
+            service = request_data.get('service')
+            if self.engine == pdf2zh_next:
+                service = request_data.get('next_service') or service
+            self.service = (
+                service if isinstance(service, str) and service.strip()
+                and (custom_api or len(service) >= 3)
+                else default_service
+            )
 
         self.sourceLang = request_data.get('sourceLang', 'en')
         if self.sourceLang in [None, ''] or len(self.sourceLang) < 2:
@@ -263,6 +273,16 @@ class Config:
         self.font_file = request_data.get('fontFile', '') # pdf2zh 对应的字体路径
         # pdf2zh 2.x
         self.font_family = request_data.get('fontFamily', 'auto') # pdf2zh_next对应的字体选择
+        self.typography = None
+        styles = request_data.get('typography')
+        if self.engine == pdf2zh_next and styles is not None:
+            if styles == '':
+                styles = {}
+            if isinstance(styles, str):
+                styles = json.loads(styles)
+            if not isinstance(styles, dict):
+                raise ValueError("分区字体设置必须是 JSON 对象。")
+            self.typography = styles
         self.dual_mode = request_data.get('dualMode', 'LR')
         self.trans_first = stringToBoolean(request_data.get('transFirst', False))
         self.ocr = stringToBoolean(request_data.get('ocr', False))
@@ -276,8 +296,7 @@ class Config:
         self.enhance_compatibility = stringToBoolean(request_data.get('enhanceCompatibility', False))
         self.disable_rich_text_translate = stringToBoolean(request_data.get('disableRichTextTranslate', False))
         self.translate_table_text = stringToBoolean(request_data.get('translateTableText', False))
-        self.skip_references = stringToBoolean(request_data.get('skipReferences', False)) and self.engine == pdf2zh_next
-        extra = (request_data.get('llm_api') or {}).get('extraData') or {}
+        extra = raw_api.get('extraData') or {}
         requested_math = request_data.get('mathCompatibility', extra.get('mathCompatibility', False) if isinstance(extra, dict) else False)
         self.math_compatibility = stringToBoolean(requested_math) and self.engine == pdf2zh_next
         self.table_mode = parse_table_mode(request_data.get('tableMode'))
@@ -287,25 +306,23 @@ class Config:
         self.ignore_cache = stringToBoolean(request_data.get('ignoreCache', False))
         self.only_include_translated_page = stringToBoolean(request_data.get('onlyIncludeTranslatedPage', False))
 
-        raw_api = request_data.get('llm_api') or {}
-        if not isinstance(raw_api, dict):
-            raise ValueError("LLM API 配置必须是对象。")
         raw_api = dict(raw_api)
         for field in (() if self.engine == wenyi else ('apiKey', 'apiUrl', 'model')):
             if raw_api.get(field) is None:
                 raw_api[field] = ''
             if not isinstance(raw_api[field], str):
                 raise ValueError(f"LLM API 的 {field} 必须是文本。")
-        self.api_type = raw_api.get('apiType')
-        if self.api_type not in (None, '', 'openai-compatible'):
-            raise ValueError("不支持的 LLM API 接口类型。")
+        if self.api_type in NATIVE_API_PROTOCOLS and self.engine != pdf2zh_next:
+            raise ValueError("Responses 和 Messages 协议需要 pdf2zh_next 引擎。")
+        if self.api_type in NATIVE_API_PROTOCOLS and not raw_api['apiKey'].strip():
+            raise ValueError("请填写自定义服务的 API Key。")
         self.replace_api_config = raw_api.get('configMode') == 'replace'
         self.engine_service = (
             resolve_pdf2zh_service(self.service, self.api_type)
             if self.engine == pdf2zh else
             resolve_pdf2zh_next_service(self.service, self.api_type)
         )
-        if self.api_type == 'openai-compatible':
+        if custom_api:
             if self.engine == wenyi:
                 raise ValueError("Wenyi 使用 DeepSeek 配置。")
             if not self.replace_api_config:
@@ -559,6 +576,8 @@ class Config:
             # even when there is no dedicated CLI wiring in server.py.
             translation_config = new_config.setdefault('translation', {})
             translation_config['pool_max_workers'] = self.pool_size if self.pool_size > 0 else 'null'
+            translation_config['save_auto_extracted_glossary'] = self.save_auto_extracted_glossary
+            translation_config['no_auto_extract_glossary'] = self.disable_glossary
             pdf_config = new_config.setdefault('pdf', {})
             pdf_config['only_include_translated_page'] = self.only_include_translated_page
             pdf_config['translate_table_text'] = self.translate_table_text
@@ -608,11 +627,16 @@ class Config:
                         translator_keys.append(mapped_key)
                         print(f"✏️ 跳过 {key}: {mapped_key} = {value} (empty or null)")
             
+            native_protocol = self.api_type in NATIVE_API_PROTOCOLS
+            protected_fields = {'mathCompatibility', 'openai_compatible_api_protocol'}
+            if native_protocol:
+                protected_fields.update(config_map[key] for key in keys)
+                protected_fields.update(('translate_engine_type', 'support_llm'))
             # 将用户设置的extraData也进行映射, 如果存在映射关系, 则更新
             if 'extraData' in self.llm_api and isinstance(self.llm_api['extraData'], dict):
                 for key, value in self.llm_api['extraData'].items():
-                    if key == "mathCompatibility":
-                        continue  # Server-only flag, never a translator setting.
+                    if key in protected_fields:
+                        continue
                     coerced = coerce_pdf2zh_next_extra_value(key, value)
                     if coerced not in (None, "", [], {}):
                         translator[key] = coerced
@@ -620,6 +644,13 @@ class Config:
                         print(f"✏️ 更新 extraData: {key} = {_safe_log_value(key, coerced)}")
                     else:
                         print(f"✏️ 跳过 extraData: {key} = {value} (empty or null)")
+
+            if native_protocol:
+                # A per-job default must override any saved Next engine default.
+                send_effort = translator.setdefault('openai_compatible_send_reasoning_effort', False)
+                effort = translator.get('openai_compatible_reasoning_effort')
+                if send_effort and not str(effort or '').strip():
+                    raise ValueError("请先为当前 LLM API 选择思考强度。")
 
             # 将translator中, 所有不在translator_keys中的key删除
             print(translator.keys())

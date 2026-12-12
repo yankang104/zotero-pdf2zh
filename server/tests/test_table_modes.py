@@ -105,8 +105,9 @@ class TableVersionFallbackTests(unittest.TestCase):
                             return_value=SimpleNamespace(entry_points=[entry]),
                         ),
                         patch.object(
-                            table_process, "install_table_process_policy", install
+                            table_process, "install_table_policy", install
                         ),
+                        patch.object(table_process, "reference_layout_supported", return_value=False),
                         self.assertLogs(table_runtime.logger, level="WARNING"),
                     ):
                         self.assertEqual(table_runner.main(), 17)

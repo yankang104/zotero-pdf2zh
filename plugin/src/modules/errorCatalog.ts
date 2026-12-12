@@ -58,6 +58,16 @@ const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
             "In Translation Service Configuration, check the active provider, API key, and access to the selected model.",
         ],
     },
+    API_PROVIDER_OVERLOADED: {
+        zh: [
+            "模型服务商暂时过载（HTTP 502），翻译未完成。",
+            "请稍后重新翻译，并保持「跳过翻译缓存」关闭，以复用已缓存的译文。",
+        ],
+        en: [
+            "The model provider is temporarily overloaded (HTTP 502). Translation failed.",
+            "Try again later with “Skip translation cache” turned off to reuse cached translations.",
+        ],
+    },
     LEGACY_TENCENT_SDK_INCOMPATIBLE: {
         zh: [
             "旧版 pdf2zh 的腾讯云翻译 SDK 不兼容。",
@@ -103,6 +113,13 @@ const RULES: Rule[] = [
             l.includes("invalid api key") ||
             l.includes("incorrect api key provided") ||
             l.includes("401 unauthorized"),
+    },
+    {
+        code: "API_PROVIDER_OVERLOADED",
+        test: (l) =>
+            /\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*502\s*-\s*our\s+servers\s+are\s+currently\s+overloaded\b/.test(
+                l,
+            ),
     },
     {
         code: "PDF_UNREADABLE_TEXT",

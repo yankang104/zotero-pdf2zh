@@ -1,8 +1,10 @@
 """Verify the real Rust-layout config wrapper survives engine worker startup."""
+import atexit
 import multiprocessing
 from pathlib import Path
 import sys
 import tempfile
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -15,9 +17,19 @@ with patch.object(Path, "home", return_value=profile_path), patch.object(
     if str(path).startswith("~/") else original_expanduser(path)
 ):
     from pdf2zh_next import high_level
+    from pdf2zh_next.translator.cache import db as next_cache
     from babeldoc import rust_layout_service
+    from babeldoc.translator.cache import db as babeldoc_cache
 from utils import table_process
 from utils.reference_layout import ReferenceLayoutModel
+
+def close_caches():
+    for cache in (next_cache, babeldoc_cache):
+        if not cache.is_closed():
+            cache.close()
+
+
+atexit.register(close_caches)
 
 
 class Model:
@@ -41,15 +53,22 @@ native_needs_characters = rust_layout_service.needs_characters
 if __name__ == '__main__':
     context = multiprocessing.get_context(sys.argv[1])
     queue = context.Queue()
-    restore = table_process.install_table_process_policy(None, reference_skip=True)
+    mode = sys.argv[2]
+    expected = table_process.reference_layout_supported() if mode == "native" else mode == "simulate-support"
+    policy_capability = (
+        nullcontext() if mode == "native" else
+        patch.object(table_process, "reference_layout_supported", return_value=expected)
+    )
+    with policy_capability:
+        restore = table_process.install_table_process_policy(None)
     try:
         child = context.Process(target=high_level._translate_wrapper, args=(queue,))
         child.start()
-        assert queue.get(timeout=30) == (True, 32)
+        assert queue.get(timeout=30) == (expected, 32)
         child.join(timeout=30)
         assert child.exitcode == 0
         worker(queue)
-        assert queue.get(timeout=5) == (True, 32)
+        assert queue.get(timeout=5) == (expected, 32)
     finally:
         restore()
         queue.close()

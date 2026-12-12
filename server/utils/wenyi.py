@@ -249,7 +249,7 @@ class WenyiAdapter:
                         raise RuntimeError("Wenyi cancelled by user")
                     if time.monotonic() - started > self.timeout:
                         raise TimeoutError("Wenyi timed out; completed checkpoints are retained")
-                    run_id = self._progress(progress, run_id, on_progress)
+                    run_id = self._progress(progress, run_id, on_progress, while_running=True)
                     time.sleep(0.25)
                 if process.returncode != 0:
                     print(f"❌ [wenyi {task_id[:8]}] 退出码 {process.returncode}, 详见 {workspace / 'wenyi.log'}")
@@ -321,11 +321,16 @@ class WenyiAdapter:
             self.runtime.close()
 
     @staticmethod
-    def _progress(path, run_id, callback):
+    def _progress(path, run_id, callback, *, while_running=False):
         try:
             frame = read_json(path)
         except FileNotFoundError:
             return run_id
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            # The engine can truncate and rewrite this snapshot between polls.
+            if while_running:
+                return run_id
+            raise ValueError("Wenyi did not publish a valid final progress snapshot") from error
         identity = frame.get("run_id")
         if not isinstance(identity, str) or not identity or (run_id and run_id != identity):
             raise ValueError("Wenyi progress belongs to another invocation")

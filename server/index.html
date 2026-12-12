@@ -550,6 +550,16 @@
       }
 
       // ================= 工具函数 =================
+      function escapeHtmlText(value) {
+        return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      }
+      function taskErrorText(task) {
+        const { userMessage, hint, message } = task.result || {};
+        const explanation = typeof userMessage === "string" ? userMessage.trim() : "";
+        if (!explanation) return task.error || message || task.message || "";
+        const guidance = typeof hint === "string" ? hint.trim() : "";
+        return [explanation, guidance].filter(Boolean).join(" ");
+      }
       function getFileTypeLabel(filename) {
         const lower = filename.toLowerCase();
         if (lower.includes('crop-compare') || lower.includes('crop.compare')) return { code: 'crop-compare', desc: '裁剪对照(双栏专用)' };
@@ -651,6 +661,8 @@
       // ================= 界面状态规范化 =================
       function normalizeTaskState(task) {
         const raw = (task.status || "").toString(), isActive = !!task.active;
+        if (task.state==="queued") return { state:"active", badgeText:"排队中", badgeClass:"active" };
+        if (task.state==="cancelling") return { state:"active", badgeText:"取消中", badgeClass:"active" };
         if (isActive) return { state:"active", badgeText:"翻译中", badgeClass:"active" };
         const low = raw.toLowerCase();
         if (raw==="完成"||raw==="翻译成功"||low==="success") return { state:"success", badgeText:"成功", badgeClass:"completed" };
@@ -716,15 +728,21 @@
             const elapsed = isActive && task.startTime
               ? `<span class="task-elapsed" data-start-time="${task.startTime}">${duration}</span>`
               : duration;
+            const message = n.state === "failed" ? taskErrorText(task) : task.message;
             let msgHtml = "";
-            if (task.message) { let mc = "task-message"; if(n.state==="failed") mc+=" error"; else if(n.state==="success") mc+=" success"; msgHtml = `<div class="${mc}" style="display:block">${task.message}</div>`; }
+            if (message) {
+              let messageClass = "task-message";
+              if (n.state === "failed") messageClass += " error";
+              else if (n.state === "success") messageClass += " success";
+              msgHtml = `<div class="${messageClass}" style="display:block">${escapeHtmlText(message)}</div>`;
+            }
             // 配置摘要
             let cfgHtml = '';
             if (task.config) {
               const isExpanded = expandedConfigTasks.has(taskId);
               cfgHtml = `<div class="task-config-toggle ${isExpanded?'expanded':''}" onclick="toggleTaskConfig(this)">${isExpanded ? '收起配置 ▲' : '查看翻译配置 ▼'}</div><div class="task-config-detail ${isExpanded?'show':''} config-display">${renderConfigHtml(task.config)}</div>`;
             }
-            const cancelBtn = (isActive && task.engine === "wenyi")
+            const cancelBtn = (isActive && task.engine === "wenyi" && task.state !== "cancelling")
               ? `<button class="action-btn" style="margin-left:8px;padding:2px 10px;font-size:12px" title="取消此文译任务" onclick="cancelTask('${taskId}')">取消</button>`
               : "";
             return `<div class="${cardClass}" id="task-${taskId}">
@@ -734,7 +752,7 @@
                 <div class="task-info-item"><div class="task-info-label">进度</div><div class="task-info-value">${progress}%</div></div>
                 <div class="task-info-item"><div class="task-info-label">开始</div><div class="task-info-value">${formatTime(task.startTime)}</div></div>
                 <div class="task-info-item"><div class="task-info-label">引擎</div><div class="task-info-value">${task.engine||"-"}</div></div>
-                <div class="task-info-item"><div class="task-info-label">服务</div><div class="task-info-value">${task.service||"-"}</div></div>
+                <div class="task-info-item"><div class="task-info-label">服务</div><div class="task-info-value">${escapeHtmlText(task.service || "-")}</div></div>
                 <div class="task-info-item"><div class="task-info-label">模型</div><div class="task-info-value" title="${task.modelName||'-'}">${task.modelName||'默认模型'}</div></div>
                 <div class="task-info-item"><div class="task-info-label">耗时</div><div class="task-info-value">${elapsed}</div></div>
               </div>
@@ -801,7 +819,10 @@
               return `<div class="file-action-group">${tag}<a href="${url}" class="file-btn download" download title="下载 ${ft.code||file}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>下载</a><button onclick="openPdfPreview('${url}?preview=true','${file}')" class="file-btn preview" title="预览 ${ft.code||file}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>预览</button></div>`;
             }).join("")}</div>`;
           }
-          let errorHtml = !isSuccess && item.error ? `<div class="error-message"><strong>错误信息:</strong> ${item.error}</div>` : "";
+          const error = sc === "failed" ? taskErrorText(item) : item.error;
+          const errorHtml = !isSuccess && error
+            ? `<div class="error-message"><strong>错误信息:</strong> ${escapeHtmlText(error)}</div>`
+            : "";
           // 配置摘要
           let cfgSection = "";
           if (item.config) {
@@ -810,7 +831,7 @@
           return `<div class="history-item ${sc}" onclick="toggleHistoryItem(this)">
             <div class="history-summary"><div><div class="history-filename">${item.fileName||"未知文件"}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${st}</span></div></div>
             <div class="history-details">
-              <div class="meta-grid"><div><strong>引擎:</strong> ${item.engine||"-"}</div><div><strong>服务:</strong> ${item.service||"-"}</div><div><strong>模型:</strong> ${item.modelName||'默认模型'}</div><div><strong>耗时:</strong> ${duration}</div><div><strong>结束:</strong> ${formatTime(item.endTime)}</div></div>
+              <div class="meta-grid"><div><strong>引擎:</strong> ${item.engine||"-"}</div><div><strong>服务:</strong> ${escapeHtmlText(item.service || "-")}</div><div><strong>模型:</strong> ${item.modelName||'默认模型'}</div><div><strong>耗时:</strong> ${duration}</div><div><strong>结束:</strong> ${formatTime(item.endTime)}</div></div>
               ${cfgSection}${filesHtml}${errorHtml}
             </div>
           </div>`;

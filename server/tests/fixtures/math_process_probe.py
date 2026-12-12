@@ -1,4 +1,5 @@
 """No-API probe of the real formula classifier in a spawned engine worker."""
+import atexit
 import multiprocessing
 from pathlib import Path
 import sys
@@ -15,14 +16,19 @@ with patch.object(Path, "home", return_value=profile_path), patch.object(
     if str(path).startswith("~/") else original_expanduser(path)
 ):
     from pdf2zh_next import high_level
+    from pdf2zh_next.translator.cache import db as next_cache
     from babeldoc.format.pdf.document_il.utils import formular_helper
+    from babeldoc.translator.cache import db as babeldoc_cache
 from utils import math_compat, table_process
+
+atexit.register(next_cache.close)
+atexit.register(babeldoc_cache.close)
 
 native_font = formular_helper.is_formulas_font
 
 
 def config(*args, **kwargs):
-    return SimpleNamespace()
+    return SimpleNamespace(doc_layout_model=SimpleNamespace())
 
 
 def prepare(value):

@@ -61,7 +61,7 @@ RUN printf '%s\n' \
   'img="${ZOTERO_PDF2ZH_FROM_IMAGE:-awwaawwa/pdfmathtranslate-next:latest}"' \
   'cid="$(cat /etc/hostname)"' \
   'needs_policy=0' \
-  'for arg do case "$arg" in --deepseek|--zotero-*) needs_policy=1 ;; esac; done' \
+  'for arg do case "$arg" in --deepseek|--openaicompatible|--zotero-*) needs_policy=1 ;; esac; done' \
   'if [ "$needs_policy" = 1 ] && grep -q "^def run_delegated_next(" /app/server/utils/execute.py; then' \
   '  runner=$(mktemp -d /app/server/config/.tmp/runner.XXXXXX)' \
   '  trap '\''rm -rf -- "$runner"'\'' EXIT' \

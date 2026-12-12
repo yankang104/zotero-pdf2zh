@@ -9,7 +9,7 @@ import {
 } from "./llmApiManager";
 import axios from "axios";
 import {
-    wenyiExportOptions,
+    wenyiBilingualOrder,
     wenyiPipelineOptions,
     wenyiPromptGenre,
 } from "./wenyiConfig";
@@ -54,6 +54,13 @@ const PREF_UI_TEXT = {
     },
 } as const;
 
+const SERVICE_PREFS_BY_ENGINE = {
+    pdf2zh: "service",
+    pdf2zh_next: "next_service",
+} as const;
+
+type ServiceMenuSnapshot = ReadonlyMap<string, ReadonlySet<string>>;
+
 function preferenceUiLanguage(): "zh" | "en" {
     const locale = String(Zotero.locale || "en-US").toLowerCase();
     return locale.startsWith("zh") ? "zh" : "en";
@@ -86,11 +93,61 @@ export async function registerPrefsScripts(_window: Window) {
     updateServiceConfigHint();
 }
 
+type SectionTypography = {
+    scale?: number;
+    family?: string;
+    latin_family?: string;
+};
+
+function bindTypographyEditor(doc: Document) {
+    const prefix = `zotero-prefpane-${config.addonRef}-typography-`;
+    const role = doc.getElementById(prefix + "role") as HTMLSelectElement | null;
+    const scale = doc.getElementById(prefix + "scale") as HTMLInputElement | null;
+    const family = doc.getElementById(prefix + "family") as HTMLSelectElement | null;
+    const latin = doc.getElementById(prefix + "latin") as HTMLSelectElement | null;
+    if (!role || !scale || !family || !latin) return;
+
+    const readProfile = (): Record<string, SectionTypography> => {
+        try {
+            const value = JSON.parse(String(getPref("typography") || "{}"));
+            if (value && typeof value === "object" && !Array.isArray(value)) {
+                return value;
+            }
+        } catch {
+            // A manual preference edit can leave an incomplete JSON string.
+        }
+        return {};
+    };
+    const load = () => {
+        const style = readProfile()[role.value] || {};
+        scale.value = String(Math.round((style.scale ?? 1) * 100));
+        family.value = style.family ?? "";
+        latin.value = style.latin_family ?? "";
+    };
+    const save = () => {
+        if (!scale.reportValidity()) return;
+        const styles = readProfile();
+        const style: SectionTypography = {};
+        if (scale.valueAsNumber !== 100) style.scale = scale.valueAsNumber / 100;
+        if (family.value) style.family = family.value;
+        if (latin.value) style.latin_family = latin.value;
+        if (Object.keys(style).length) styles[role.value] = style;
+        else delete styles[role.value];
+        setPref("typography", JSON.stringify(styles));
+    };
+    role.addEventListener("change", load);
+    for (const control of [scale, family, latin]) {
+        control.addEventListener("change", save);
+    }
+    load();
+}
+
 function bindPrefEvents() {
     const { window } = addon.data.prefs ?? {};
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
+    bindTypographyEditor(doc);
     for (const pref of ["service", "next_service"]) {
         for (const suffix of ["", "Select"]) {
             const element = doc.getElementById(
@@ -188,8 +245,6 @@ function bindPrefEvents() {
         "polish",
         "review",
         "annotation_alignment",
-        "mono",
-        "bilingual",
     ] as const) {
         doc
             .querySelector(`#zotero-prefpane-${config.addonRef}-wenyi-${key}`)
@@ -386,11 +441,12 @@ function bindPrefEvents() {
                     llmApiManager.activateLLMApi(key);
                 }
                 // 更新addon.data中的数据
-                addon.data.llmApis?.map.set(key, llmApiManager.getLLMApi(key)!);
+                const updatedApi = llmApiManager.getLLMApi(key)!;
+                addon.data.llmApis?.map.set(key, updatedApi);
                 // 保存到偏好设置
                 saveLLMApisToPrefs();
                 // 更新表格显示
-                updateLLMApiTableUI();
+                updateLLMApiTableUI(updatedApi);
             }
         }
     });
@@ -560,6 +616,7 @@ async function openLLMApiEditDialog(key?: string) {
         serverUrl: string;
         data: {
             service: string;
+            apiType?: LLMApiData["apiType"];
             model: string;
             apiKey: string;
             apiUrl: string;
@@ -571,6 +628,7 @@ async function openLLMApiEditDialog(key?: string) {
             success: boolean;
             data: {
                 service: string;
+                apiType?: LLMApiData["apiType"];
                 model: string;
                 apiKey: string;
                 apiUrl: string;
@@ -589,7 +647,8 @@ async function openLLMApiEditDialog(key?: string) {
         isEdit: !!key,
     };
 
-    // 打开XHTML对话框
+    // The modeless editor can outlive the Preferences window.
+    const serviceMenus = snapshotServiceMenus();
     const dialogWindow = Zotero.getMainWindow().openDialog(
         `chrome://${config.addonRef}/content/llmApiEditor.xhtml`,
         `${config.addonRef}-llmApiEditor`,
@@ -646,7 +705,7 @@ async function openLLMApiEditDialog(key?: string) {
         // 保存到偏好设置
         saveLLMApisToPrefs();
         // 更新表格
-        updateLLMApiTableUI();
+        updateLLMApiTableUI(newLLMApi, serviceMenus);
         return true;
     } catch (error) {
         return false;
@@ -743,8 +802,12 @@ export function loadLLMApisFromPrefs() {
     );
 }
 
-function updateLLMApiTableUI() {
-    refreshServiceOptions();
+function updateLLMApiTableUI(
+    api?: LLMApiData,
+    serviceMenus?: ServiceMenuSnapshot,
+) {
+    refreshServiceOptions(api, serviceMenus);
+    if (addon.data.prefs?.window?.closed) return;
     updateServiceConfigHint();
     setTimeout(() => {
         if (!addon.data.prefs?.window?.closed)
@@ -780,36 +843,103 @@ function updateServiceConfigHint() {
         !service || noKey || configured?.apiKey?.trim() ? "none" : "block";
 }
 
-function refreshServiceOptions() {
-    const doc = addon.data.prefs?.window?.document;
-    if (!doc) return;
-    for (const [id, pref] of [
-        ["serviceSelect", "service"],
-        ["next_serviceSelect", "next_service"],
-    ]) {
-        const select = doc.getElementById(
-            `zotero-prefpane-${config.addonRef}-${id}`,
+function nativeServiceOptions(select: XUL.MenuList) {
+    const custom = new Set(select.querySelectorAll("[data-custom-service]"));
+    const options = new Set<string>();
+    for (let index = 0; index < select.itemCount; index++) {
+        const item = select.getItemAtIndex(index);
+        if (!custom.has(item)) options.add(item.value);
+    }
+    return options;
+}
+
+function snapshotServiceMenus(): ServiceMenuSnapshot {
+    const menus = new Map<string, Set<string>>();
+    const window = addon.data.prefs?.window;
+    if (!window || window.closed) return menus;
+    for (const pref of Object.values(SERVICE_PREFS_BY_ENGINE)) {
+        const select = window.document.getElementById(
+            `zotero-prefpane-${config.addonRef}-${pref}Select`,
         ) as XUL.MenuList | null;
-        if (!select) continue;
-        const current = getPref(pref)?.toString() || "";
-        select
-            .querySelectorAll("[data-custom-service]")
-            .forEach((option) => option.remove());
-        const existing = new Set<string>();
-        for (let index = 0; index < select.itemCount; index++) {
-            existing.add(select.getItemAtIndex(index).value);
+        if (select) menus.set(pref, nativeServiceOptions(select));
+    }
+    return menus;
+}
+
+function supportsCustomApi(apiType: LLMApiData["apiType"], engine: string) {
+    return Boolean(
+        apiType &&
+            (engine === "pdf2zh_next" || apiType === "openai-compatible"),
+    );
+}
+
+function refreshServiceOptions(
+    api?: LLMApiData,
+    serviceMenus?: ServiceMenuSnapshot,
+) {
+    const window = addon.data.prefs?.window;
+    const doc = window?.closed ? undefined : window?.document;
+    const engine = getPref("engine");
+    const activatedService = api?.activate ? api.service : undefined;
+    const apiType = api?.apiType;
+    const apis = Array.from(addon.data.llmApis?.map.values() || []);
+    const activeApiTypes = new Map(
+        apis
+            .filter((entry) => entry.activate)
+            .map((entry) => [entry.service, entry.apiType]),
+    );
+    // The legacy Server uses the case-sensitive "ModelScope" key for this preset.
+    const unsupportedLegacyPreset =
+        engine === "pdf2zh" && activatedService === "modelscope" && !apiType;
+    for (const [optionEngine, pref] of Object.entries(
+        SERVICE_PREFS_BY_ENGINE,
+    )) {
+        const id = `zotero-prefpane-${config.addonRef}-${pref}`;
+        const select = doc?.getElementById(`${id}Select`) as
+            | XUL.MenuList
+            | null
+            | undefined;
+        let current = getPref(pref)?.toString() || "";
+        const nativeOptions = select
+            ? nativeServiceOptions(select)
+            : serviceMenus?.get(pref);
+        const existing = new Set(nativeOptions);
+        if (select) {
+            select
+                .querySelectorAll("[data-custom-service]")
+                .forEach((option) => option.remove());
+            for (const entry of apis) {
+                if (
+                    !entry.apiType ||
+                    !supportsCustomApi(
+                        activeApiTypes.get(entry.service) ?? entry.apiType,
+                        optionEngine,
+                    ) ||
+                    existing.has(entry.service)
+                )
+                    continue;
+                const option = select.appendItem(entry.service, entry.service);
+                option.setAttribute("data-custom-service", "true");
+                existing.add(entry.service);
+            }
         }
-        for (const api of addon.data.llmApis?.map.values() || []) {
-            if (
-                api.apiType !== "openai-compatible" ||
-                existing.has(api.service)
-            )
-                continue;
-            const option = select.appendItem(api.service, api.service);
-            option.setAttribute("data-custom-service", "true");
-            existing.add(api.service);
+        if (
+            engine === optionEngine &&
+            activatedService &&
+            !unsupportedLegacyPreset &&
+            (apiType
+                ? supportsCustomApi(apiType, optionEngine)
+                : nativeOptions?.has(activatedService))
+        ) {
+            current = activatedService;
+            setPref(pref, current);
+            const input = doc?.getElementById(id) as
+                | HTMLInputElement
+                | null
+                | undefined;
+            if (input) input.value = current;
         }
-        if (existing.has(current)) select.value = current;
+        if (select && existing.has(current)) select.value = current;
     }
 }
 
@@ -951,19 +1081,11 @@ function handleEngineChange(engine: string) {
             polish.disabled =
                 pipeline.translation_mode === "three_draft_synthesis";
         }
-        const output = wenyiExportOptions(getPref);
-        for (const key of ["mono", "bilingual"] as const) {
-            const checkbox = window.document.querySelector<XUL.Checkbox>(
-                `#zotero-prefpane-${config.addonRef}-wenyi-${key}`,
-            );
-            if (checkbox) checkbox.checked = output[key];
-        }
         const order = window.document.querySelector<XUL.MenuList>(
             `#zotero-prefpane-${config.addonRef}-wenyi-bilingual_order`,
         );
         if (order) {
-            order.value = output.bilingual_order;
-            order.disabled = !output.bilingual;
+            order.value = wenyiBilingualOrder(getPref);
         }
     }
     for (const [className, visible] of Object.entries({

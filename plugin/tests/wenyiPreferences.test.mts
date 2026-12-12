@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import {
-    wenyiExportOptions,
+    wenyiBilingualOrder,
     wenyiPipelineOptions,
     wenyiPromptGenre,
     WENYI_DEFAULTS,
@@ -100,7 +100,7 @@ function setup(saved: Record<string, unknown> = {}) {
             },
         },
         "./wenyiConfig": {
-            wenyiExportOptions,
+            wenyiBilingualOrder,
             wenyiPipelineOptions,
             wenyiPromptGenre,
         },
@@ -173,25 +173,16 @@ test("prompt genre defaults to academic and the dropdown retains either CLI styl
     }
 });
 
-test("alignment and bilingual export default off; order is enabled only for bilingual output", () => {
+test("Wenyi bilingual order is available before choosing an output in the context menu", () => {
     const ui = setup();
     ui.change("wenyi");
     assert.equal(ui.control("wenyi-annotation_alignment").checked, false);
-    assert.equal(ui.control("wenyi-mono").checked, true);
-    assert.equal(ui.control("wenyi-bilingual").checked, false);
-    assert.equal(ui.control("wenyi-bilingual_order").disabled, true);
     assert.equal(ui.control("wenyi-bilingual_order").value, "target_first");
-    ui.check("wenyi-bilingual", true);
-    assert.equal(ui.control("wenyi-bilingual_order").disabled, false);
     ui.select("wenyi-bilingual_order", "source_first");
     ui.check("wenyi-annotation_alignment", true);
-    ui.check("wenyi-mono", false);
-    ui.check("wenyi-bilingual", false);
-    assert.equal(ui.control("wenyi-bilingual_order").disabled, true);
     assert.equal(ui.prefs["wenyi.bilingual_order"], "source_first");
     ui.change("pdf2zh_next");
     ui.change("wenyi");
-    ui.check("wenyi-bilingual", true);
     const reopened = setup(ui.prefs);
     reopened.change("wenyi");
     assert.equal(
@@ -200,17 +191,16 @@ test("alignment and bilingual export default off; order is enabled only for bili
     );
     assert.equal(reopened.control("wenyi-bilingual_order").disabled, false);
     assert.equal(reopened.control("wenyi-annotation_alignment").checked, true);
-    assert.equal(reopened.control("wenyi-mono").checked, false);
     assert.equal(reopened.prefs.mono, false);
     assert.equal(reopened.prefs.dual, true);
 });
 
-test("Wenyi editions reuse PDF2zh's per-type open behavior, not its generation preferences", () => {
+test("the translation results section has one automatic-open control for each edition", () => {
     for (const type of ["mono", "dual"]) {
         assert.match(
             xhtml,
             new RegExp(
-                `<checkbox\\s+id="zotero-prefpane-__addonRef__-wenyi-${type}-open"\\s+preference="extensions.zotero.__addonRef__.${type}-open"\\s*/>`,
+                `<checkbox\\s+id="zotero-prefpane-__addonRef__-${type}-open"\\s+preference="extensions.zotero.__addonRef__.${type}-open"\\s*/>`,
             ),
         );
     }
@@ -228,13 +218,6 @@ test("Wenyi editions reuse PDF2zh's per-type open behavior, not its generation p
 });
 
 test("engine switches show only the matching settings and preserve saved preferences", () => {
-    const section = xhtml.match(
-        /<vbox\b[^>]*class="legacy-pdf-config"[^>]*>[\s\S]*?<\/vbox>/,
-    );
-    assert.ok(section);
-    assert.match(section[0], /data-l10n-id="pref-gen"/);
-    assert.match(section[0], /id="zotero-prefpane-__addonRef__-mono"/);
-    assert.match(section[0], /id="zotero-prefpane-__addonRef__-mono-open"/);
     const ui = setup();
     const before = { ...ui.prefs };
     for (const [engine, selected] of [
@@ -288,8 +271,6 @@ for (const key of [
     "polish",
     "review",
     "annotation_alignment",
-    "mono",
-    "bilingual",
 ]) {
     test(`${key} checkbox saves both states and restores them when reopened`, () => {
         const ui = setup();

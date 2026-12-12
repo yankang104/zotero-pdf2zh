@@ -10,6 +10,8 @@ export enum PDFType {
     UNKNOWN = "unknown",
 }
 
+export type TranslationOutput = "mono" | "dual";
+
 export interface WenyiOptions {
     prompt_genre?: "academic" | "literary";
     pipeline?: {
@@ -30,6 +32,8 @@ export interface WenyiOptions {
 
 export interface ServerConfig {
     glossaryCsv?: string;
+    recoverableJobs?: true;
+    serverCapabilities?: import("./pdf2zhServerErrors").ServerCapabilities;
     serverUrl: string;
     threadNum: string;
     qps: string;
@@ -43,10 +47,7 @@ export interface ServerConfig {
     targetLang: string;
     // generate
     mono: string;
-    mono_cut: string;
     dual: string;
-    dual_cut: string;
-    crop_compare: string;
     compare: string;
 
     // pdf1x专用配置
@@ -60,6 +61,7 @@ export interface ServerConfig {
     transFirst: string;
     noWatermark: string;
     fontFamily: string;
+    typography?: string;
     dualMode: string;
     saveGlossary: string;
     disableGlossary: string;
@@ -70,7 +72,6 @@ export interface ServerConfig {
     enhanceCompatibility: string;
     mathCompatibility?: string;
     translateTableText: string;
-    skipReferences: string;
     tableMode?: import("./pdf2zhTableMode").TableMode | "";
     ignoreCache: string;
     onlyIncludeTranslatedPage: string;

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
 import platform
@@ -7,9 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Mapping
+from enum import Enum
 from pathlib import Path
 from typing import Iterable
+from zipfile import BadZipFile, ZipFile
 
 from utils.update_interaction import can_prompt_for_update
 from utils.package_network import print_probe_report
@@ -69,6 +75,35 @@ PDF2ZH_NEXT_BASELINE = {
     "BabelDOC": "0.7.1",
     "PyMuPDF": "1.28.2",
 }
+NATIVE_API_PROTOCOL_FLAG = "--openai-compatible-api-protocol"
+NEXT_POLICY_RUNNER = Path(__file__).with_name("table_runner.py")
+
+
+class NativeApiCapability(Enum):
+    SUPPORTED = "supported"
+    UNSUPPORTED = "unsupported"
+    PROBE_FAILED = "probe_failed"
+
+
+_NATIVE_API_PROBES = OrderedDict()
+_NATIVE_API_PROBE_LOCK = threading.Lock()
+_PYTHON_LOOKUP_ENV = {
+    "APPDATA", "HOME", "PATH", "PYTHONHOME", "PYTHONNOUSERSITE", "PYTHONPATH",
+    "PYTHONPLATLIBDIR", "PYTHONSAFEPATH", "PYTHONUSERBASE", "USERPROFILE",
+}
+_NEXT_CLI_FIELD_MAPPING = 'field_name.replace("_", "-").lower()'
+_FIND_NEXT_SOURCE = """
+import json
+import sys
+from importlib.util import find_spec
+
+if sys.argv[1] and not sys.flags.safe_path:
+    sys.path[0] = sys.argv[1]
+if sys.argv[2]:
+    sys.path.insert(0, sys.argv[2])
+spec = find_spec("pdf2zh_next")
+print(json.dumps([spec.origin if spec else None, sys.path]))
+"""
 
 
 def pdf2zh_next_matches_baseline(versions: Mapping[str, str | None]) -> bool:
@@ -217,7 +252,7 @@ def load_requirements(
     )
 
 
-def _conda_info() -> dict | None:
+def _conda_info(*, timeout: float = 60) -> dict | None:
     if not shutil.which("conda"):
         return None
     try:
@@ -227,15 +262,15 @@ def _conda_info() -> dict | None:
             text=True,
             check=True,
             env=managed_python_env(),
-            timeout=60,
+            timeout=timeout,
         )
         return json.loads(result.stdout)
     except Exception:
         return None
 
 
-def find_conda_env_path(name: str) -> Path | None:
-    info = _conda_info()
+def find_conda_env_path(name: str, *, timeout: float = 60) -> Path | None:
+    info = _conda_info(timeout=timeout)
     if not info:
         return None
     for raw_path in info.get("envs", []):
@@ -300,6 +335,8 @@ def _resolve_named_conda_python(name: str, env_dir: Path | None = None) -> Path 
 def find_existing_environment(
     engine: str,
     env_tool: str = "auto",
+    *,
+    conda_lookup_timeout: float | None = None,
 ) -> tuple[str, Path, Path] | None:
     env_name = ENGINE_ENV_NAMES[engine]
     if env_tool in {"auto", "uv"}:
@@ -308,8 +345,11 @@ def find_existing_environment(
         if python_path.exists():
             return "uv", env_dir, python_path
     if env_tool in {"auto", "conda"}:
-        env_dir = find_conda_env_path(env_name)
-        python_path = _resolve_named_conda_python(env_name, env_dir)
+        env_dir = find_conda_env_path(env_name, timeout=conda_lookup_timeout or 60)
+        if conda_lookup_timeout is None:
+            python_path = _resolve_named_conda_python(env_name, env_dir)
+        else:
+            python_path = resolve_environment_python(env_dir) if env_dir else None
         if python_path is not None and python_path.exists():
             return "conda", resolve_environment_root(python_path), python_path
     return None
@@ -354,6 +394,202 @@ def _runtime_command(python_path: Path, module: str) -> list[str]:
     return [str(python_path), "-m", module]
 
 
+def _file_stamp(path: Path):
+    try:
+        stat = path.stat()
+        return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino, stat.st_size
+    except OSError:
+        return None
+
+
+def _console_script_python(launcher: Path) -> Path | None:
+    """Recognize the generated console script, including pip/uv Windows stubs."""
+    try:
+        if launcher.suffix.lower() == ".exe":
+            with ZipFile(launcher) as archive, launcher.open("rb") as executable:
+                script = archive.getinfo("__main__.py")
+                with archive.open(script) as module:
+                    source = module.read(4096)
+                start = max(script.header_offset - 4096, 0)
+                executable.seek(start)
+                stub_tail = executable.read(script.header_offset - start)
+                shebang = stub_tail.rstrip(b"\r\n").rpartition(b"#!")[2]
+                if not source.startswith(b"#!"):
+                    source = b"#!" + shebang + b"\n" + source
+        else:
+            with launcher.open("rb") as script:
+                source = script.read(4096)
+        if not source.startswith(b"#!") or b"from pdf2zh_next.main import cli" not in source:
+            return None
+        interpreter = Path(source.splitlines()[0][2:].decode("utf-8").strip().strip('"'))
+        if interpreter.is_absolute() and interpreter.name.lower().startswith("python"):
+            return interpreter
+    except (BadZipFile, KeyError, OSError, UnicodeError):
+        pass
+    return None
+
+
+def _next_config_paths(package: Path) -> tuple[Path, Path]:
+    config = package / "config"
+    return config / "translate_engine_model.py", config / "main.py"
+
+
+def _source_api_capability(package: Path) -> NativeApiCapability | None:
+    settings_source, cli_source = _next_config_paths(package)
+    if not (settings_source.is_file() and cli_source.is_file()):
+        return None
+    settings = ast.parse(settings_source.read_text(encoding="utf-8"))
+    adapter = next(
+        (node for node in settings.body if isinstance(node, ast.ClassDef)
+         and node.name == "OpenAICompatibleSettings"),
+        None,
+    )
+    cli = cli_source.read_text(encoding="utf-8")
+    if adapter is None or _NEXT_CLI_FIELD_MAPPING not in cli:
+        return None
+    field = next(
+        (node for node in adapter.body if isinstance(node, ast.AnnAssign)
+         and isinstance(node.target, ast.Name)
+         and node.target.id == "openai_compatible_api_protocol"),
+        None,
+    )
+    if field is None:
+        return NativeApiCapability.UNSUPPORTED
+    if ast.unparse(field.annotation) in {"str", "str | None"}:
+        return NativeApiCapability.SUPPORTED
+    return None
+
+
+def _resolve_next_source(
+    python, flags, env, cwd, *, script_path=None, prepend=None, timeout=5,
+):
+    result = subprocess.run(
+        [str(python), *flags, "-c", _FIND_NEXT_SOURCE,
+         str(script_path) if script_path is not None else "",
+         str(prepend) if prepend else ""],
+        capture_output=True, encoding="utf-8", errors="replace",
+        cwd=cwd, env=env, timeout=timeout, check=True,
+    )
+    origin, search_path = json.loads(result.stdout.strip().splitlines()[-1])
+    if not origin:
+        raise FileNotFoundError("pdf2zh_next")
+    return Path(origin), search_path
+
+
+def _next_source_paths(python, flags, script_path, env, cwd, *, prepend=None):
+    origin, search_path = _resolve_next_source(
+        python, flags, env, cwd, script_path=script_path, prepend=prepend,
+    )
+    package = origin.parent
+    watched = {
+        origin, python, python.parent / "pyvenv.cfg",
+        python.parent.parent / "pyvenv.cfg", package / "__main__.py",
+        *_next_config_paths(package),
+    }
+    for item in search_path:
+        root = Path(item or cwd)
+        watched.update((root / "pdf2zh_next", root / "pdf2zh_next.py"))
+        if root.name in {"site-packages", "dist-packages"}:
+            watched.add(root)
+            watched.update(root.glob("*.pth"))
+    return package, tuple(sorted(watched))
+
+
+def _next_help_api_capability(prefix, env, cwd) -> NativeApiCapability:
+    result = subprocess.run(
+        [*prefix, "--help"],
+        capture_output=True, encoding="utf-8", errors="replace",
+        cwd=cwd, env=env, timeout=5, check=True,
+    )
+    output = f"{result.stdout or ''}\n{result.stderr or ''}"
+    if not re.search(r"(?<![\w-])--openaicompatible(?![\w-])", output):
+        return NativeApiCapability.PROBE_FAILED
+    if re.search(rf"(?<![\w-]){re.escape(NATIVE_API_PROTOCOL_FLAG)}(?![\w-])", output):
+        return NativeApiCapability.SUPPORTED
+    return NativeApiCapability.UNSUPPORTED
+
+
+def probe_native_api_runtime(
+    prefix: list[str],
+    env: Mapping[str, str],
+    *,
+    cwd: str | os.PathLike[str] | None = None,
+) -> NativeApiCapability:
+    """Inspect the selected Next launcher without starting its engine when possible."""
+    root = Path(cwd or os.getcwd()).absolute()
+    script = Path(prefix[0])
+    if os.path.dirname(prefix[0]):
+        launcher = script.absolute() if os.name == "nt" else root / script
+    else:
+        search_path = os.pathsep.join(str(root / item) for item in os.get_exec_path(env))
+        match = shutil.which(str(script), path=search_path)
+        if not match:
+            return NativeApiCapability.PROBE_FAILED
+        launcher = Path(match).absolute()
+    stamp = _file_stamp(launcher)
+    if stamp is None:
+        return NativeApiCapability.PROBE_FAILED
+    arguments = tuple(prefix[1:])
+    lookup_env = tuple(sorted(
+        (name, value) for name, value in env.items() if name.upper() in _PYTHON_LOOKUP_ENV
+    ))
+    key = (launcher, stamp, arguments, root, lookup_env)
+
+    with _NATIVE_API_PROBE_LOCK:
+        previous = _NATIVE_API_PROBES.get(key)
+        if previous:
+            expires, paths, stamps, capability = previous
+            if time.monotonic() < expires and stamps == tuple(map(_file_stamp, paths)):
+                _NATIVE_API_PROBES.move_to_end(key)
+                return capability
+
+        try:
+            module = arguments[-2:] == ("-m", "pdf2zh_next")
+            wrapped = arguments[:2] == ("-u", str(NEXT_POLICY_RUNNER))
+            python = launcher if module or wrapped else _console_script_python(launcher)
+            paths = ()
+            source_stamps = ()
+            capability = None
+            if python is not None:
+                prepend = None
+                python_flags = arguments[:-2]
+                if wrapped:
+                    script_path = NEXT_POLICY_RUNNER.parent
+                    # table_runner adds the Server directory before loading Next.
+                    prepend = NEXT_POLICY_RUNNER.resolve().parents[1]
+                elif module:
+                    script_path = root
+                else:
+                    script_path = launcher if launcher.suffix.lower() == ".exe" else launcher.parent
+                package, paths = _next_source_paths(
+                    python, python_flags, script_path, env, root, prepend=prepend,
+                )
+                if wrapped:
+                    paths = (*paths, NEXT_POLICY_RUNNER)
+                if module and not (package / "__main__.py").is_file():
+                    return NativeApiCapability.PROBE_FAILED
+                source_stamps = tuple(map(_file_stamp, paths))
+                capability = _source_api_capability(package)
+            # A standalone bundle or an unfamiliar CLI layout needs real help
+            # output once. Recheck wrapper scripts periodically as their target
+            # can change independently of the wrapper file itself.
+            expires = float("inf")
+            if capability is None:
+                capability = _next_help_api_capability([str(launcher), *arguments], env, root)
+                expires = time.monotonic() + 60
+        except (OSError, ValueError, IndexError, SyntaxError, subprocess.SubprocessError):
+            return NativeApiCapability.PROBE_FAILED
+
+        if source_stamps != tuple(map(_file_stamp, paths)):
+            return NativeApiCapability.PROBE_FAILED
+        if capability is not NativeApiCapability.PROBE_FAILED:
+            _NATIVE_API_PROBES[key] = (expires, paths, source_stamps, capability)
+            _NATIVE_API_PROBES.move_to_end(key)
+            if len(_NATIVE_API_PROBES) > 32:
+                _NATIVE_API_PROBES.popitem(last=False)
+        return capability
+
+
 def runtime_supports_deepseek_thinking(
     python_path: Path,
     *,
@@ -365,52 +601,29 @@ def runtime_supports_deepseek_thinking(
     pdf2zh_next 2.9.0 imports BabelDOC/high-level modules before its CLI parser
     runs, so ``pdf2zh_next --help`` is not a safe health probe: on some Macs it
     can spend more than a minute in import/asset initialization.  We instead
-    inspect the installed distribution files using importlib.metadata from the
-    target interpreter.  This verifies both DeepSeek setting fields and the
-    generic underscore-to-hyphen CLI argument generation used upstream.
+    resolve the engine package in the target interpreter without importing it.
+    This works for both wheels and editable checkouts and verifies the DeepSeek
+    setting fields and upstream underscore-to-hyphen CLI argument generation.
     """
-    code = (
-        "import json; "
-        "from importlib.metadata import distribution; "
-        "from pathlib import Path; "
-        "out={'supported': False, 'reason': ''}; "
-        "\ntry:\n"
-        "    dist=distribution('pdf2zh-next')\n"
-        "    settings=Path(dist.locate_file('pdf2zh_next/config/translate_engine_model.py'))\n"
-        "    cli=Path(dist.locate_file('pdf2zh_next/config/main.py'))\n"
-        "    settings_text=settings.read_text(encoding='utf-8')\n"
-        "    cli_text=cli.read_text(encoding='utf-8')\n"
-        "    fields=('deepseek_thinking_mode','deepseek_reasoning_effort')\n"
-        "    field_ok=all(field in settings_text for field in fields)\n"
-        "    cli_ok='field_name.replace(\"_\", \"-\").lower()' in cli_text\n"
-        "    out={'supported': bool(field_ok and cli_ok), 'reason': 'ok' if field_ok and cli_ok else 'missing-fields-or-cli-mapping'}\n"
-        "except Exception as exc:\n"
-        "    out={'supported': False, 'reason': type(exc).__name__ + ': ' + str(exc)}\n"
-        "print(json.dumps(out))"
-    )
     try:
         runtime_env = (
             managed_python_env(env)
             if isolated
             else dict(os.environ if env is None else env)
         )
-        command = [str(python_path)]
-        if isolated:
-            command.append("-I")
-        command.extend(["-c", code])
-        result = subprocess.run(
-            command,
-            cwd=SERVER_ROOT,
-            capture_output=True,
-            text=True,
-            env=runtime_env,
-            timeout=20,
+        flags = ["-I"] if isolated else []
+        origin, _ = _resolve_next_source(
+            python_path, flags, runtime_env, SERVER_ROOT, timeout=20,
         )
-        if result.returncode != 0:
-            return False
-        payload = json.loads(result.stdout.strip() or "{}")
-        return bool(payload.get("supported"))
-    except Exception:
+        settings_source, cli_source = _next_config_paths(origin.parent)
+        settings = settings_source.read_text(encoding="utf-8")
+        cli = cli_source.read_text(encoding="utf-8")
+        fields = ("deepseek_thinking_mode", "deepseek_reasoning_effort")
+        return (
+            all(field in settings for field in fields)
+            and _NEXT_CLI_FIELD_MAPPING in cli
+        )
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         return False
 
 

@@ -1,190 +1,189 @@
-import json
-import os
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
+
+from utils.task_store import TaskStore, TaskStoreError
 
 
-# DEBUG_PROGRESS_LOG_PATH = os.path.join(
-#     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-#     "_debug_progress.log",
-# )
-# _DEBUG_LOG_LOCK = threading.Lock()
-
-
-# def _debug_progress_log(stage, **fields):
-#     try:
-#         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-#         parts = []
-#         for key in sorted(fields.keys()):
-#             value = str(fields[key]).replace("\r", "\\r").replace("\n", "\\n")
-#             if len(value) > 800:
-#                 value = value[:800] + "..."
-#             parts.append(f"{key}={value}")
-#         line = f"[{ts}] [{stage}] " + " ".join(parts)
-#         with _DEBUG_LOG_LOCK:
-#             with open(DEBUG_PROGRESS_LOG_PATH, "a", encoding="utf-8", errors="replace") as fp:
-#                 fp.write(line + "\n")
-#     except Exception:
-#         pass
+class TaskRequestConflict(ValueError):
+    """A submission ID was already used with different request data."""
 
 
 class TaskManager:
+    _HISTORY_LIMIT = 200
+
     def __init__(self):
-        # 停止回调旁路注册表: 任务信息要保持可 JSON 序列化, 运行时句柄放这里。
         self._stoppers = {}
+        self._submissions = {}
+        self._expires_at = {}
+        self._store = None
         self.active_tasks = {}
-        self.lock = threading.RLock()
         self.progress_history = []
+        self.lock = threading.RLock()
+
+    def use_database(self, path):
+        with self.lock:
+            if self._store is None:
+                self._store = TaskStore(path)
+            elif self._store.path != Path(path).resolve():
+                raise RuntimeError("The task database is already configured.")
 
     @staticmethod
-    def _task_snapshot(task_id, task):
-        snapshot = {
-            "taskId": task_id,
-            "fileName": task.get("fileName"),
-            "active": task.get("active"),
-            "progress": task.get("progress"),
-            "status": task.get("status"),
-            "message": task.get("message"),
-            "engine": task.get("engine"),
-            "service": task.get("service"),
-        }
-        return json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
+    def _now():
+        return datetime.now().astimezone().isoformat()
+
+    def _expire_active(self):
+        now = time.monotonic()
+        expired = [task_id for task_id, deadline in self._expires_at.items()
+                   if deadline <= now]
+        for task_id in expired:
+            self._expires_at.pop(task_id)
+            self.active_tasks.pop(task_id, None)
+
+    def has_submission(self, request_id):
+        with self.lock:
+            if self._store:
+                return self._store.get_submission(request_id) is not None
+            return request_id in self._submissions
+
+    def claim_request(self, request_id, digest, task_id):
+        """Return the original task ID on replay, even after a Server restart."""
+        with self.lock:
+            task = {
+                "taskId": task_id, "startTime": self._now(),
+                "active": True, "finished": False, "state": "queued",
+                "status": "queued", "message": "正在准备翻译任务…", "progress": 0,
+            }
+            if self._store:
+                original_id, original_digest = self._store.claim(request_id, digest, task)
+            else:
+                original_id, original_digest = self._submissions.setdefault(request_id, (task_id, digest))
+            if original_digest != digest:
+                raise TaskRequestConflict("此请求编号已用于不同的翻译内容。请重新提交。")
+            if original_id == task_id:
+                self.active_tasks[task_id] = task
+            return original_id
 
     def add_task(self, task_id, info, stopper=None):
         with self.lock:
-            self.active_tasks[task_id] = info
+            self._expire_active()
+            task = dict(info, taskId=task_id)
+            task.setdefault("state", "queued")
+            if self._store:
+                self._store.save(task)
+            self.active_tasks[task_id] = task
             if callable(stopper):
                 self._stoppers[task_id] = stopper
-            # _debug_progress_log("TASK_ADD", task=self._task_snapshot(task_id, self.active_tasks[task_id]))
+
+    def start_task(self, task_id):
+        with self.lock:
+            task = self.active_tasks.get(task_id)
+            if not task or task.get("state") != "queued":
+                return False
+            task.update(state="running", status="running", message="正在初始化…")
+            return True
 
     def update_task(self, task_id, updates):
         with self.lock:
             task = self.active_tasks.get(task_id)
-            # 已结束(完成/已取消/失败)的任务不接受进度回调回写,
-            # 否则取消后的引擎回调会把状态改回 running。
-            if task is None or task.get("finished"):
-                return
-            task.update(updates)
+            if task is not None and task.get("state") == "running":
+                task.update(updates)
 
     def get_task(self, task_id):
         with self.lock:
+            self._expire_active()
             task = self.active_tasks.get(task_id)
             return dict(task) if task else None
 
-    def cancel_task(self, task_id, message='Cancelled by user'):
-        """标记任务取消并触发注册的停止回调。
+    def get_task_record(self, task_id):
+        with self.lock:
+            task = self.get_task(task_id)
+            if task is not None:
+                return task
+            for record in self.progress_history:
+                if record["taskId"] == task_id:
+                    return dict(record)
+            return self._store.get(task_id) if self._store else None
 
-        先记录终态，再发出取消信号，避免 worker 的退出回调覆盖取消。
-        """
+    def cancel_task(self, task_id):
         with self.lock:
             task = self.active_tasks.get(task_id)
-            if not task or task.get('finished'):
-                return False
+            if not task:
+                return None
+            if task.get("state") in {"cancelling", "cancelled"}:
+                return task["state"]
+            if task.get("finished"):
+                return None
             stopper = self._stoppers.get(task_id)
-            self.complete_task(task_id, 'cancelled', message=message)
+            task.update(state="cancelling", status="cancelling", message="已请求取消，正在等待任务收尾…")
         if callable(stopper):
             try:
                 stopper()
             except Exception as exc:
                 print(f"⚠️ 停止任务 {task_id} 的运行时失败: {exc}")
-        return True
-                # _debug_progress_log(
-                #     "TASK_UPDATE",
-                #     updates=json.dumps(updates, ensure_ascii=False, sort_keys=True),
-                #     task=self._task_snapshot(task_id, self.active_tasks[task_id]),
-                # )
+        return "cancelling"
 
-    def complete_task(self, task_id, status, message=None, file_list=None, error=None, file_paths=None, output_dir=None, result=None):
+    def finish_cancellation(self, task_id):
         with self.lock:
-            if task_id not in self.active_tasks:
-                # 任务从未入表(如请求校验 400 早退): 仍要清掉旁路注册表,
-                # 否则持有运行时引用的 stopper 闭包会一直泄漏。
-                self._stoppers.pop(task_id, None)
-                return
-            task = self.active_tasks[task_id]
-            # Client disconnect after a successful translate can raise while
-            # returning HTTP. A finished task (完成/已取消) is final: never
-            # overwrite it (e.g. cancelled → failed after the killed CLI
-            # process exits non-zero) and never duplicate its history entry.
-            if task.get("finished"):
-                return
-            task["active"] = False
-            task["finished"] = True
-            task["status"] = (
-                "已取消" if status == "cancelled"
-                else "完成" if status == "success"
-                else "失败"
+            task = self.active_tasks.get(task_id)
+            if task and task.get("state") == "cancelling":
+                return self.complete_task(task_id, "cancelled", message="用户已取消此任务。")
+            return False
+
+    def complete_task(
+        self, task_id, status, message=None, file_list=None, error=None,
+        file_paths=None, output_dir=None, result=None,
+    ):
+        with self.lock:
+            task = self.active_tasks.get(task_id)
+            if not task or task.get("finished"):
+                return False
+            if task.get("state") == "cancelling" and status != "cancelled":
+                return False
+            terminal = dict(
+                task, active=False, finished=True, endTime=self._now(),
+                state={"success": "succeeded", "cancelled": "cancelled"}.get(status, "failed"),
+                status={"success": "完成", "cancelled": "已取消"}.get(status, "失败"),
             )
-            task["progress"] = 100 if status == "success" else task.get("progress", 0)
-            if message:
-                task["message"] = message
-            task["endTime"] = datetime.now().astimezone().isoformat()
-            if file_list:
-                task["fileList"] = list(file_list)
-            if file_paths:
-                task["filePaths"] = list(file_paths)
-            if output_dir:
-                task["outputDir"] = output_dir
-            if result:
-                task["result"] = result
-            if error:
-                task["error"] = str(error)
-            if task.get("warnings"):
-                task["warnings"] = list(task["warnings"])
-
+            if status == "success":
+                terminal["progress"] = 100
+            for key, value in (
+                ("message", message), ("fileList", file_list), ("filePaths", file_paths),
+                ("outputDir", output_dir), ("result", result), ("error", error),
+            ):
+                if value:
+                    terminal[key] = value
+            history = dict(terminal, status=status)
+            if self._store:
+                try:
+                    self._store.save(history)
+                except TaskStoreError as exc:
+                    if status == "success":
+                        raise TaskStoreError("PDF 已生成，但任务结果保存失败。请在输出目录查看文件。") from exc
+                    print(f"⚠️ 无法持久化任务 {task_id} 的结果: {exc}")
             self._stoppers.pop(task_id, None)
-            history_item = {
-                "taskId": task_id,
-                "fileName": task.get("fileName"),
-                "status": (
-                    "cancelled" if status == "cancelled"
-                    else "success" if status == "success"
-                    else "failed"
-                ),
-                "finished": True,
-                "active": False,
-                "engine": task.get("engine"),
-                "service": task.get("service"),
-                "startTime": task.get("startTime"),
-                "endTime": task.get("endTime"),
-                "config": task.get("config"),
-            }
-            if file_list:
-                history_item["fileList"] = list(file_list)
-            if file_paths:
-                history_item["filePaths"] = list(file_paths)
-            if output_dir:
-                history_item["outputDir"] = output_dir
-            if result:
-                history_item["result"] = result
-            if error:
-                history_item["error"] = str(error)
-            if task.get("warnings"):
-                history_item["warnings"] = list(task["warnings"])
-
-            self.progress_history.insert(0, history_item)
-            if len(self.progress_history) > 200:
-                self.progress_history = self.progress_history[:200]
-
-            threading.Thread(target=self._delayed_remove, args=(task_id,), daemon=True).start()
+            self.active_tasks[task_id] = terminal
+            self._expires_at[task_id] = time.monotonic() + 30
+            self.progress_history.insert(0, history)
+            del self.progress_history[self._HISTORY_LIMIT:]
+            return True
 
     def get_active_tasks_list(self):
         with self.lock:
-            tasks = list(self.active_tasks.values())
-            return tasks
+            self._expire_active()
+            return [dict(task) for task in self.active_tasks.values()]
 
     def get_history(self):
         with self.lock:
-            return list(self.progress_history)
+            if self._store is None:
+                return [dict(task) for task in self.progress_history]
+            records = {task["taskId"]: task for task in self._store.history(self._HISTORY_LIMIT)}
+            records.update((task["taskId"], task) for task in self.progress_history)
+            return sorted(
+                records.values(), key=lambda task: task.get("endTime") or task.get("startTime") or "",
+                reverse=True,
+            )[:self._HISTORY_LIMIT]
 
-    def _delayed_remove(self, task_id):
-        time.sleep(30)
-        with self.lock:
-            if task_id in self.active_tasks:
-                # _debug_progress_log("TASK_REMOVE", task_id=task_id)
-                del self.active_tasks[task_id]
 
-
-# global singleton
 task_manager = TaskManager()

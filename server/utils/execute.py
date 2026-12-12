@@ -1,25 +1,99 @@
-import os
 import codecs
+import collections
+import os
 import re
 import select
 import subprocess
 import sys
 import threading
-from datetime import datetime
 
-from utils.deepseek_thinking import prepare_deepseek_runtime_command
+from utils.config import CUSTOM_API_PROTOCOLS
+from utils.deepseek_thinking import _invocation_prefix, prepare_deepseek_runtime_command
+from utils.environment_lifecycle import (
+    NATIVE_API_PROTOCOL_FLAG,
+    NEXT_POLICY_RUNNER,
+    NativeApiCapability,
+    managed_python_env,
+    probe_native_api_runtime,
+)
 from utils.table_runtime import prepare_table_runtime_command
-
-import collections
-import threading as _threading
-
+from utils.task_manager import task_manager
 # 引擎输出的尾部行缓冲: 错误分类和无产物诊断的数据源。
 # 引擎输出本身仍完整直写终端, 这里只保留最后若干行供程序化读取。
 # 按任务隔离: 不同引擎的任务可并发执行, 全局缓冲会把别的任务的
 # 进度行混进本任务的错误解读, 因此以 task_id 为键各存一份。
 _ENGINE_TAILS: dict = {}
-_ENGINE_TAIL_LOCK = _threading.Lock()
+_ENGINE_TAIL_LOCK = threading.Lock()
 _TAIL_MAX_LINES = 120
+_REPLACE_COMPATIBLE_CONFIG_FLAG = "--zotero-replace-openai-compatible-config"
+_COMPATIBLE_ENV_PREFIX = "PDF2ZH_OPENAI_COMPATIBLE_"
+_COMPATIBLE_PROTOCOL_ENV = _COMPATIBLE_ENV_PREFIX + "API_PROTOCOL"
+
+
+def _native_api_invocation_prefix(command):
+    if command[1:3] == ["-u", str(NEXT_POLICY_RUNNER)]:
+        # Optional job policies do not change the API protocol option.
+        return [*command[:3], "none"]
+    return _invocation_prefix(command)
+
+
+def llm_api_protocols_for_runtime(args, env_manager=None) -> list[str]:
+    """Report protocols supported by the existing selected runtime."""
+    env = os.environ.copy()
+    command = ["pdf2zh_next"]
+    cwd = None
+    winexe = getattr(args, "winexe_path", None)
+    if getattr(args, "enable_winexe", False) and winexe and os.path.exists(winexe):
+        command = [os.path.abspath(winexe)]
+        cwd = os.path.dirname(command[0])
+    else:
+        if getattr(args, "enable_venv", False):
+            runtime = env_manager.get_existing_command_and_env(command) if env_manager else None
+            if runtime is None:
+                return ["openai-compatible"]
+            command, env = runtime
+        elif env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1":
+            return ["openai-compatible"]
+        try:
+            command = prepare_table_runtime_command(command)
+        except (OSError, ValueError):
+            return ["openai-compatible"]
+
+    capability = probe_native_api_runtime(_native_api_invocation_prefix(command), env, cwd=cwd)
+    if capability is NativeApiCapability.SUPPORTED:
+        return list(CUSTOM_API_PROTOCOLS)
+    return ["openai-compatible"]
+
+
+def prepare_llm_api_runtime(command, env, *, cwd=None, replace_api_config=False):
+    """Scope the compatible adapter settings and check the selected launcher."""
+    if "--openaicompatible" not in command:
+        return
+
+    native = NATIVE_API_PROTOCOL_FLAG in command
+    # Next gives environment settings priority over the job TOML and normalizes
+    # both case and hyphens. Legacy requests still use ambient adapter defaults.
+    for key in tuple(env):
+        name = key.replace("-", "_").upper()
+        if name == _COMPATIBLE_PROTOCOL_ENV or (
+            (replace_api_config or native) and name.startswith(_COMPATIBLE_ENV_PREFIX)
+        ):
+            del env[key]
+    # The native CLI flag takes precedence. Older Next builds ignore this env field.
+    env[_COMPATIBLE_PROTOCOL_ENV] = "openai-compatible"
+    if not native:
+        return
+
+    capability = probe_native_api_runtime(_native_api_invocation_prefix(command), env, cwd=cwd)
+    if capability is NativeApiCapability.PROBE_FAILED:
+        raise ValueError(
+            "无法验证当前 pdf2zh_next 的 API 协议支持。请确认所选翻译引擎可以正常启动后重试。"
+        )
+    if capability is NativeApiCapability.UNSUPPORTED:
+        raise ValueError(
+            "当前 pdf2zh_next 运行时不支持所选 API 协议。"
+            "请使用支持 --openai-compatible-api-protocol 的配套引擎，或选择 Chat Completions。"
+        )
 
 
 def _record_engine_text(text, task_id=None):
@@ -56,6 +130,7 @@ def clear_engine_tail(task_id):
 _ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+_DIAGNOSTIC_RE = re.compile(r"error|traceback|exception|warning", re.IGNORECASE)
 
 
 _OSC_LEFTOVER_RE = re.compile(r"\]?8;;[^ ]*")
@@ -84,44 +159,13 @@ def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
         is_progress = ("━" in cleaned or "█" in cleaned) and "error" not in lower
         if is_progress:
             continue
-        if ("error" in lower or "traceback" in lower or
-                "exception" in lower or "warning" in lower):
+        if _DIAGNOSTIC_RE.search(cleaned):
             picked.append(cleaned[:240])
     return "\n".join(reversed(picked))
-from utils.environment_lifecycle import managed_python_env
-from utils.task_manager import task_manager
 
-# 参考文献跳过状态标记(短 ASCII, 不受 rich 折行影响): table_runner 子进程
-# 打印, 这里翻译成用户可读的任务消息——否则"开关没生效"只有终端日志可查,
-# Zotero 里的用户完全不知道发生了什么。
-_REF_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:REF-SKIP\] (ok|fuse|native|rotated|none)(?::(\d+))?")
-
-_REF_SKIP_MESSAGES = {
-    "fuse": "参考文献跳过未生效：疑似误判保护触发（文献区域占比过高），本次按原生翻译",
-    "native": "参考文献跳过未生效：当前 pdf2zh_next/BabelDOC 版本组合未经验证，本次按原生翻译",
-    "rotated": "参考文献跳过未生效：检测到旋转或裁剪页，本次按原生翻译",
-    "none": "参考文献跳过未生效：未识别到参考文献段落（本篇样式可能不匹配），本次按原生翻译",
-}
 
 # 增强表格降级标记(table_runner 子进程), 同样翻译成任务消息。
 _TABLE_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:TABLE-SKIP\] native")
-
-
-def _report_reference_skip_status(task_id, marker):
-    kind = marker.group(1)
-    if kind == "ok":
-        text = f"参考文献跳过生效：保留 {marker.group(2)} 个段落不翻译"
-    else:
-        text = _REF_SKIP_MESSAGES[kind]
-    task = task_manager.get_task(task_id) or {}
-    warnings = [w for w in (task.get("warnings") or []) if w != text]
-    warnings.append(text)
-    task_manager.update_task(task_id, {
-        "status": "running",
-        "message": text,
-        "warnings": warnings,
-    })
-
 
 # Match lines like: "translate ... 10/100"
 # MAIN_PROGRESS_RE = re.compile(r"\btranslate\b[^\r\n]*?(\d+)/(\d+)\b", re.IGNORECASE)
@@ -147,37 +191,6 @@ ANSI_ESCAPE = re.compile(r"(?:\x1B[@-_]|[\x80-\x9F])[0-?]*[ -/]*[@-~]")
 # 🌟 新增：专门针对 pdf2zh (tqdm) 进度条的精准捕获！
 # 特征：匹配竖线 "|" 加上 " 3/17 [" 这样的格式
 PDF2ZH_TQDM_RE = re.compile(r"\|\s*(\d+)/(\d+)\s+\[")
-
-WINDOWS_MONITOR_INTERVAL = 0.05
-WINDOWS_CONSOLE_SCAN_ROWS = 220
-# Floor only. Never report a fake wide terminal (e.g. 200): rich/tqdm will
-# draw a line that wraps on the real console, and in-place updates turn into
-# duplicated progress spam. Web progress parsing still works because the
-# `translate x/y` token stays on one logical line when COLUMNS matches reality.
-
-# DEBUG_PROGRESS_LOG_PATH = os.path.join(
-#     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-#     "_debug_progress.log",
-# )
-# _DEBUG_PROGRESS_LOG_LOCK = threading.Lock()
-
-
-# def _debug_progress_log(stage, **fields):
-#     try:
-#         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-#         parts = []
-#         for key in sorted(fields.keys()):
-#             value = str(fields[key]).replace("\r", "\\r").replace("\n", "\\n")
-#             if len(value) > 260:
-#                 value = value[:260] + "..."
-#             parts.append(f"{key}={value}")
-#         line = f"[{ts}] [{stage}] " + " ".join(parts)
-#         with _DEBUG_PROGRESS_LOG_LOCK:
-#             with open(DEBUG_PROGRESS_LOG_PATH, "a", encoding="utf-8", errors="replace") as fp:
-#                 fp.write(line + "\n")
-#     except Exception:
-#         pass
-
 
 def _windows_visible_console_size():
     """Visible window size, not the (often much wider) screen buffer."""
@@ -278,7 +291,9 @@ def _write_pty_chunk(data, leftover, task_id):
     return leftover
 
 
-def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
+def execute_with_progress(
+    cmd, task_id, args, env_manager, extra_env=None, *, replace_api_config=False
+):
     """Execute translation command and update task progress in real time."""
     final_cmd = cmd
     final_env = os.environ.copy()
@@ -311,138 +326,71 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         not args.enable_venv and cmd[0] == "pdf2zh_next"
         and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
     )
-    if not delegated:
+    if delegated:
+        if replace_api_config and "--openaicompatible" in final_cmd:
+            final_cmd = [*final_cmd, _REPLACE_COMPATIBLE_CONFIG_FLAG]
+    else:
         final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
         final_cmd = prepare_table_runtime_command(final_cmd)
+        prepare_llm_api_runtime(final_cmd, final_env, replace_api_config=replace_api_config)
 
     print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
 
     if sys.platform != "win32":
         _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
     else:
-        _execute_with_inherit(final_cmd, final_env, task_id, cols)
+        _execute_with_pipes(final_cmd, final_env, task_id)
 
-def _parse_progress(text, task_id):
-    """Parse progress info from text and update task_manager."""
+
+def _parse_progress(text, task_id, *, update_task=None):
+    """Update the current task and identify progress renders in subprocess output."""
     if task_id is None:
-        return
+        return False
 
+    report = update_task or task_manager.update_task
     clean = ANSI_ESCAPE.sub("", text)
-
-    marker = _REF_SKIP_MARKER_RE.search(clean)
-    if marker:
-        _report_reference_skip_status(task_id, marker)
-        return
     if _TABLE_SKIP_MARKER_RE.search(clean):
-        text = "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译"
+        message = "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译"
         task = task_manager.get_task(task_id) or {}
-        warnings = [w for w in (task.get("warnings") or []) if w != text]
-        warnings.append(text)
-        task_manager.update_task(task_id, {
-            "status": "running",
-            "message": text,
-            "warnings": warnings,
-        })
-        return
+        warnings = [w for w in (task.get("warnings") or []) if w != message]
+        warnings.append(message)
+        report(task_id, {"status": "running", "message": message, "warnings": warnings})
+        return False
 
-    # 【新增调试日志】把每次 PTY 读取到的"大块头"文本极其原貌（包括 \r 和 \n）打出来
-    # _debug_progress_log("MAC_PTY_READ", raw_chunk=repr(clean))
-
-    # 以下完全恢复成你的原始代码！
-    # Main translation progress (preferred)
     match = MAIN_PROGRESS_RE.search(clean)
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = int((curr / total) * 100)
-            task_manager.update_task(task_id, {
-                "progress": pct,
+            report(task_id, {
+                "progress": int(curr / total * 100),
                 "status": "running",
                 "message": f"translate {curr}/{total}",
             })
-            # 【新增调试日志】记录 Main 正则抓到了什么
-            # _debug_progress_log("MATCH_MAIN", curr=curr, total=total, pct=pct)
-        return
+        return True
 
-    # Step status text (secondary)
     match = STEP_PROGRESS_RE.search(clean)
     if match:
-        step_name = match.group(1).strip()
-        task_manager.update_task(task_id, {
-            "status": "running",
-            "message": step_name,
-        })
-        # 【新增调试日志】
-        # _debug_progress_log("MATCH_STEP", step=step_name)
-        return
+        report(task_id, {"status": "running", "message": match.group(1).strip()})
+        return True
 
-    # 🌟 3. 处理 pdf2zh 原生引擎的 tqdm 进度条
     tqdm_matches = PDF2ZH_TQDM_RE.findall(clean)
     if tqdm_matches:
-        curr, total = int(tqdm_matches[-1][0]), int(tqdm_matches[-1][1])
+        curr, total = map(int, tqdm_matches[-1])
         if total > 0:
-            task_manager.update_task(task_id, {
-                "progress": int((curr / total) * 100),
+            report(task_id, {
+                "progress": int(curr / total * 100),
                 "status": "running",
                 "message": f"translate {curr}/{total}",
             })
-            return
+            return True
 
-    # Legacy format
     match = LEGACY_PROGRESS_RE.search(clean)
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = int((curr / total) * 100)
-            task_manager.update_task(task_id, {
-                "progress": pct,
-                "status": "running",
-            })
-            # 【新增调试日志】记录 Legacy 正则是不是抓错了
-            # _debug_progress_log("MATCH_LEGACY", curr=curr, total=total, pct=pct)
-
-# def _parse_progress(text, task_id):
-#     """Parse progress info from text and update task_manager."""
-#     if task_id is None:
-#         return
-
-#     clean = ANSI_ESCAPE.sub("", text)
-
-#     # Main translation progress (preferred)
-#     # 子步骤状态文本 (次要)
-#     # 子步骤状态文本 (次要)
-#     match = STEP_PROGRESS_RE.search(clean)
-#     if match:
-#         # 只提取当前正在做什么，比如 "Parse PDF and Create Intermediate Representation"
-#         step_name = match.group(1).strip() 
-        
-#         # ⚠️ 绝对不要在这里计算和更新 progress！只更新 message！
-#         task_manager.update_task(task_id, {
-#             "status": "running",
-#             "message": step_name,
-#         })
-#         return
-
-#     # Step status text (secondary)
-#     match = STEP_PROGRESS_RE.search(clean)
-#     if match:
-#         step_name = match.group(1).strip()
-#         task_manager.update_task(task_id, {
-#             "status": "running",
-#             "message": step_name,
-#         })
-#         return
-
-#     # Legacy format
-#     match = LEGACY_PROGRESS_RE.search(clean)
-#     if match:
-#         curr, total = int(match.group(1)), int(match.group(2))
-#         if total > 0:
-#             pct = int((curr / total) * 100)
-#             task_manager.update_task(task_id, {
-#                 "progress": pct,
-#                 "status": "running",
-#             })
+            report(task_id, {"progress": int(curr / total * 100), "status": "running"})
+        return True
+    return False
 
 
 def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
@@ -516,361 +464,77 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         raise
 
 
-def _monitor_windows_console_translate_progress(task_id, stop_event):
-    """
-    Windows-only monitor:
-    Read console buffer and parse only "translate ... x/y".
-    This keeps native progress bars untouched while enabling SSE updates.
-    """
-    if task_id is None:
-        return
-
-    try:
-        import ctypes
-        from ctypes import wintypes
-    except Exception:
-        # _debug_progress_log("MONITOR_IMPORT_ERROR", task_id=task_id)
-        return
-
-    STD_OUTPUT_HANDLE = -11
-    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-
-    class COORD(ctypes.Structure):
-        _fields_ = [
-            ("X", wintypes.SHORT),
-            ("Y", wintypes.SHORT),
-        ]
-
-    class SMALL_RECT(ctypes.Structure):
-        _fields_ = [
-            ("Left", wintypes.SHORT),
-            ("Top", wintypes.SHORT),
-            ("Right", wintypes.SHORT),
-            ("Bottom", wintypes.SHORT),
-        ]
-
-    class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", COORD),
-            ("dwCursorPosition", COORD),
-            ("wAttributes", wintypes.WORD),
-            ("srWindow", SMALL_RECT),
-            ("dwMaximumWindowSize", COORD),
-        ]
-
-    try:
-        kernel32 = ctypes.windll.kernel32
-
-        get_std_handle = kernel32.GetStdHandle
-        get_std_handle.argtypes = [wintypes.DWORD]
-        get_std_handle.restype = wintypes.HANDLE
-
-        get_csbi = kernel32.GetConsoleScreenBufferInfo
-        get_csbi.restype = wintypes.BOOL
-
-        read_console = kernel32.ReadConsoleOutputCharacterW
-        read_console.argtypes = [
-            wintypes.HANDLE,
-            wintypes.LPWSTR,
-            wintypes.DWORD,
-            COORD,
-            ctypes.POINTER(wintypes.DWORD),
-        ]
-        read_console.restype = wintypes.BOOL
-    except Exception as e:
-        # _debug_progress_log("MONITOR_WINAPI_ERROR", task_id=task_id, error=str(e))
-        return
-
-    handle = get_std_handle(STD_OUTPUT_HANDLE)
-    if handle in (None, 0, INVALID_HANDLE_VALUE):
-        # _debug_progress_log("MONITOR_HANDLE_INVALID", task_id=task_id)
-        return
-
-    # _debug_progress_log("MONITOR_STARTED", task_id=task_id)
-
-    locked_total = None
-    last_curr = None
-    last_row = None
-    last_step = None
-    idle_ticks = 0
-    last_error = ""
-
-    while not stop_event.is_set():
-        try:
-            csbi = CONSOLE_SCREEN_BUFFER_INFO()
-            if not get_csbi(handle, ctypes.byref(csbi)):
-                print("⚠️ 无法读取 Windows 控制台缓冲区（stdout 可能已重定向）；控制台进度监视已停止，翻译进程继续运行。")
-                break
-
-            width = max(int(csbi.dwSize.X), 1)
-            buffer_rows = max(int(csbi.dwSize.Y), 1)
-            cursor_y = int(csbi.dwCursorPosition.Y)
-
-            start_row = max(0, cursor_y - WINDOWS_CONSOLE_SCAN_ROWS)
-            end_row = min(buffer_rows - 1, cursor_y + 2)
-            if end_row < start_row:
-                start_row, end_row = 0, min(buffer_rows - 1, WINDOWS_CONSOLE_SCAN_ROWS)
-
-            pair_candidates = []
-            latest_step = None
-            latest_step_row = -1
-            translate_line_sample = None
-
-            for row in range(start_row, end_row + 1):
-                buf = ctypes.create_unicode_buffer(width)
-                chars_read = wintypes.DWORD(0)
-                ok = read_console(
-                    handle,
-                    buf,
-                    width,
-                    COORD(0, row),
-                    ctypes.byref(chars_read),
-                )
-                if not ok or chars_read.value <= 0:
-                    continue
-
-                line = buf.value[: chars_read.value].strip()
-                if not line:
-                    continue
-
-                if translate_line_sample is None and "translate" in line.lower():
-                    translate_line_sample = line[:220]
-
-                step_m = STEP_PROGRESS_RE.search(line)
-                if step_m and row >= latest_step_row:
-                    latest_step = step_m.group(1).strip()
-                    latest_step_row = row
-
-                m = MAIN_PROGRESS_RE.search(line)
-                if not m:
-                    continue
-
-                curr, total = int(m.group(1)), int(m.group(2))
-                if total <= 0:
-                    continue
-                if locked_total is not None and total != locked_total:
-                    continue
-
-                pair_candidates.append((row, curr, total))
-
-            if pair_candidates:
-                idle_ticks = 0
-                if locked_total is None:
-                    max_total = max(c[2] for c in pair_candidates)
-                    pair_candidates = [c for c in pair_candidates if c[2] == max_total]
-                    pair_candidates.sort(key=lambda c: (abs(c[0] - cursor_y), -c[0], -c[1]))
-                    row, curr, total = pair_candidates[0]
-                    locked_total = total
-                    # _debug_progress_log("LOCK_TOTAL", task_id=task_id, row=row, total=total)
-                else:
-                    def _rank(candidate):
-                        row = candidate[0]
-                        dist_prev = abs(row - last_row) if last_row is not None else abs(row - cursor_y)
-                        dist_cursor = abs(row - cursor_y)
-                        return (dist_prev, dist_cursor, -row)
-
-                    pair_candidates.sort(key=_rank)
-                    row, curr, total = pair_candidates[0]
-
-                if last_curr is None or curr >= last_curr:
-                    last_row = row
-                    if last_curr is None or curr != last_curr:
-                        last_curr = curr
-                        # Keep 100% for final completion update only.
-                        pct = 99 if curr >= total else int((curr / total) * 100)
-                        task_manager.update_task(task_id, {
-                            "progress": pct,
-                            "status": "running",
-                            "message": f"translate {curr}/{total}",
-                        })
-                        # _debug_progress_log(
-                        #     "PARSE_PROGRESS",
-                        #     task_id=task_id,
-                        #     row=row,
-                        #     curr=curr,
-                        #     total=total,
-                        #     pct=pct,
-                        #     locked_total=locked_total,
-                        # )
-            else:
-                idle_ticks += 1
-                if idle_ticks % 40 == 0:
-                    pass  # _debug_progress_log(
-                    #     "PARSE_IDLE",
-                    #     task_id=task_id,
-                    #     cursor=cursor_y,
-                    #     start=start_row,
-                    #     end=end_row,
-                    #     locked_total=locked_total,
-                    #     sample=translate_line_sample,
-                    # )
-
-            if latest_step and latest_step != last_step:
-                last_step = latest_step
-                task_manager.update_task(task_id, {
-                    "status": "running",
-                    "message": latest_step,
-                })
-                # _debug_progress_log("PARSE_STEP", task_id=task_id, step=latest_step)
-        except Exception as e:
-            err_text = str(e)
-            if err_text != last_error:
-                last_error = err_text
-                # _debug_progress_log("MONITOR_ERROR", task_id=task_id, error=err_text)
-
-        stop_event.wait(WINDOWS_MONITOR_INTERVAL)
-
-
-def _guard_windows_console_min_width(stop_event, min_cols):
-    """
-    Restore the window width we started with if the user shrinks it mid-run.
-    Do not force a fake 160-column window: that only widens the buffer and
-    makes rich wrap even harder on the visible area.
-    """
-    try:
-        import ctypes
-        from ctypes import wintypes
-    except Exception:
-        return
-
-    STD_OUTPUT_HANDLE = -11
-    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-
-    class COORD(ctypes.Structure):
-        _fields_ = [("X", wintypes.SHORT), ("Y", wintypes.SHORT)]
-
-    class SMALL_RECT(ctypes.Structure):
-        _fields_ = [
-            ("Left", wintypes.SHORT),
-            ("Top", wintypes.SHORT),
-            ("Right", wintypes.SHORT),
-            ("Bottom", wintypes.SHORT),
-        ]
-
-    class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", COORD),
-            ("dwCursorPosition", COORD),
-            ("wAttributes", wintypes.WORD),
-            ("srWindow", SMALL_RECT),
-            ("dwMaximumWindowSize", COORD),
-        ]
-
-    try:
-        kernel32 = ctypes.windll.kernel32
-
-        get_std_handle = kernel32.GetStdHandle
-        get_std_handle.argtypes = [wintypes.DWORD]
-        get_std_handle.restype = wintypes.HANDLE
-
-        get_csbi = kernel32.GetConsoleScreenBufferInfo
-        get_csbi.restype = wintypes.BOOL
-
-        set_buffer_size = kernel32.SetConsoleScreenBufferSize
-        set_buffer_size.argtypes = [wintypes.HANDLE, COORD]
-        set_buffer_size.restype = wintypes.BOOL
-
-        set_window_info = kernel32.SetConsoleWindowInfo
-        set_window_info.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.POINTER(SMALL_RECT)]
-        set_window_info.restype = wintypes.BOOL
-    except Exception:
-        return
-
-    handle = get_std_handle(STD_OUTPUT_HANDLE)
-    if handle in (None, 0, INVALID_HANDLE_VALUE):
-        return
-
-    while not stop_event.is_set():
-        try:
-            csbi = CONSOLE_SCREEN_BUFFER_INFO()
-            if not get_csbi(handle, ctypes.byref(csbi)):
-                break
-
-            win = csbi.srWindow
-            width = int(win.Right - win.Left + 1)
-            height = int(win.Bottom - win.Top + 1)
-
-            if width < min_cols:
-                max_w = max(int(csbi.dwMaximumWindowSize.X) or min_cols, 1)
-                target_width = min(int(min_cols), max_w)
-                if width >= target_width:
-                    stop_event.wait(0.08)
-                    continue
-                target_height = max(int(csbi.dwSize.Y), height)
-                target_buffer_width = max(int(csbi.dwSize.X), target_width)
-
-                set_buffer_size(handle, COORD(target_buffer_width, target_height))
-
-                new_top = max(0, min(int(win.Top), target_height - height))
-                new_rect = SMALL_RECT(
-                    0,
-                    new_top,
-                    target_width - 1,
-                    new_top + height - 1,
-                )
-                set_window_info(handle, True, ctypes.byref(new_rect))
-        except Exception:
-            pass
-
-        stop_event.wait(0.08)
-
-
-def _execute_with_inherit(final_cmd, final_env, task_id, cols):
-    """
-    Windows: inherit stdout/stderr so terminal keeps native multi-progress UI.
-    Progress parsing is done by a side monitor reading console buffer.
-    """
-    # stdout 保持直通以保留原生进度条; stderr 捕获后原样转发终端,
-    # 同时留一份尾部用于错误解读(引擎报错都走 stderr)。
+def _execute_with_pipes(final_cmd, final_env, task_id):
+    """Capture both Windows child streams for progress and terminal diagnostics."""
+    # The private render needs room for Rich's longest stage names and counts.
+    # Cursor updates are consumed below, so the visible window can stay narrow.
+    env = {**final_env, "COLUMNS": "160", "PYTHONIOENCODING": "utf-8", "TTY_INTERACTIVE": "1"}
     process = subprocess.Popen(
-        final_cmd,
-        stdout=None,
-        stderr=subprocess.PIPE,
-        env=final_env,
-        bufsize=0,
-        text=False,
+        final_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0,
     )
+    finished = threading.Event()
+    report_lock = threading.Lock()
+    last_progress = -1
+    last_message = None
 
-    def _drain_stderr():
-        try:
-            for raw in iter(process.stderr.readline, b''):
-                line = raw.decode('utf-8', errors='replace')
-                sys.stderr.write(line)
-                sys.stderr.flush()
-                _record_engine_text(line, task_id)
-        except Exception:
-            pass
+    def report(current_task, update):
+        nonlocal last_progress, last_message
+        with report_lock:
+            if finished.is_set():
+                return
+            if "progress" in update:
+                progress = min(update["progress"], 99)
+                if progress <= last_progress:
+                    return
+                last_progress = update["progress"] = progress
+            elif update.get("message") == last_message and "warnings" not in update:
+                return
+            if "message" in update:
+                last_message = update["message"]
+            task_manager.update_task(current_task, update)
 
-    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    stderr_thread.start()
+    def handle(line, stream):
+        text = ANSI_ESCAPE.sub("", _ANSI_OSC_RE.sub("", line))
+        if finished.is_set() or not text.strip():
+            return
+        if not _DIAGNOSTIC_RE.search(text) and _parse_progress(text, task_id, update_task=report):
+            return
+        _record_engine_text(text, task_id)
+        if stream is not None:
+            try:
+                stream.write(text + "\n")
+                stream.flush()
+            except (OSError, UnicodeError, ValueError):
+                pass
 
-    # _debug_progress_log("EXECUTE_START", task_id=task_id, cmd=" ".join(final_cmd))
+    def drain(pipe, stream):
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        pending = ""
+        with pipe:
+            while data := pipe.read(4096):
+                *lines, pending = re.split(r"[\r\n]+", pending + decoder.decode(data))
+                for line in lines:
+                    handle(line, stream)
+            handle(pending + decoder.decode(b"", final=True), stream)
 
-    stop_event = threading.Event()
-    monitor_thread = threading.Thread(
-        target=_monitor_windows_console_translate_progress,
-        args=(task_id, stop_event),
-        daemon=True,
-    )
-    monitor_thread.start()
-
-    width_guard_thread = threading.Thread(
-        target=_guard_windows_console_min_width,
-        args=(stop_event, cols),
-        daemon=True,
-    )
-    width_guard_thread.start()
-
-    return_code = None
+    readers = [
+        threading.Thread(target=drain, args=(process.stdout, sys.stdout), daemon=True),
+        threading.Thread(target=drain, args=(process.stderr, sys.stderr), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
     try:
         return_code = process.wait()
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        raise
     finally:
-        stop_event.set()
-        monitor_thread.join(timeout=1.5)
-        width_guard_thread.join(timeout=1.0)
-        stderr_thread.join(timeout=2.0)
-
-    # _debug_progress_log("EXECUTE_END", task_id=task_id, return_code=return_code)
+        # A surviving descendant may still hold a copy of a pipe handle.
+        for reader in readers:
+            reader.join(timeout=2)
+        finished.set()
 
     if return_code != 0:
         raise subprocess.CalledProcessError(
@@ -880,8 +544,12 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
 
 def run_delegated_next():
     """Prepare policies inside the separate Docker engine environment."""
-    command = prepare_deepseek_runtime_command(["pdf2zh_next", *sys.argv[1:]], os.environ)
+    arguments = sys.argv[1:]
+    replace_api_config = _REPLACE_COMPATIBLE_CONFIG_FLAG in arguments
+    command = ["pdf2zh_next", *(arg for arg in arguments if arg != _REPLACE_COMPATIBLE_CONFIG_FLAG)]
+    command = prepare_deepseek_runtime_command(command, os.environ)
     command = prepare_table_runtime_command(command)
+    prepare_llm_api_runtime(command, os.environ, replace_api_config=replace_api_config)
     os.execvp(command[0], command)
 
 

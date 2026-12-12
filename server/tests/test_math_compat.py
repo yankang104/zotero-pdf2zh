@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pymupdf
-from utils import math_compat, math_fonts, table_runtime
+from utils import math_compat, math_fonts, math_rules, math_variables, table_runtime
 from utils.config import Config
 
 
@@ -35,12 +35,12 @@ class MathCompatibilityTests(unittest.TestCase):
 
     def test_cli_flag_is_consumed_and_combines_with_existing_policies(self):
         base=["python", "-m", "pdf2zh_next", "paper.pdf"]
-        self.assertEqual(table_runtime.prepare_table_runtime_command(base),base)
+        self.assertEqual(table_runtime.prepare_table_runtime_command(base)[3:], ["none", "paper.pdf"])
         result=table_runtime.prepare_table_runtime_command(base+[math_compat.FLAG])
         self.assertEqual(result[3:],["none",math_compat.FLAG,"paper.pdf"])
         combined=table_runtime.prepare_table_runtime_command(base+[
-            "--zotero-reference-skip","--zotero-table-mode","fixed",math_compat.FLAG])
-        self.assertEqual(combined[3:],["fixed","--zotero-reference-skip",math_compat.FLAG,"paper.pdf"])
+            "--zotero-table-mode","fixed",math_compat.FLAG])
+        self.assertEqual(combined[3:],["fixed",math_compat.FLAG,"paper.pdf"])
         with self.assertRaises(ValueError):
             table_runtime.prepare_table_runtime_command(["pdf2zh",math_compat.FLAG])
 
@@ -49,6 +49,55 @@ class MathCompatibilityTests(unittest.TestCase):
             self.assertFalse(math_compat.policy_supported())
             with patch.dict("sys.modules",{"pdf2zh_next":None}):
                 math_compat.install_math_policy()()
+
+    def test_rebuilt_082_engine_pair_is_recognized_by_release_version(self):
+        values = {"pdf2zh-next": "2.10.2", "BabelDOC": "0.8.2+inline.1"}
+        with patch.object(math_compat, "version", side_effect=values.__getitem__):
+            self.assertTrue(math_compat.policy_supported())
+
+    def test_advance_font_compatibility_accepts_the_rebuilt_082_bridge(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "advance.pdf"
+            with pymupdf.open() as doc:
+                doc.new_page().insert_text((30, 40), "x + y", fontname="helv")
+                doc.save(source)
+            config = SimpleNamespace(
+                input_file=source,
+                formular_font_pattern=None,
+                ocr_workaround=False,
+                auto_enable_ocr_workaround=False,
+                should_translate_page=lambda _: True,
+                doc_layout_model=object(),
+            )
+            with (
+                patch.object(math_compat, "version", side_effect={
+                    "pdf2zh-next": "2.10.2",
+                    "BabelDOC": "0.8.2+inline.1",
+                }.__getitem__),
+                patch.object(math_fonts, "detect", return_value=["AdvMacMthSyN"]),
+                patch.object(math_fonts, "tex_roman_math_fonts", return_value=[]),
+                patch.object(math_rules, "has_tex_math", return_value=False),
+                patch.object(math_variables, "protect_variables", return_value=0),
+            ):
+                temporary, additions, _ = math_compat.prepare_input(config)
+            try:
+                self.assertIsNotNone(temporary)
+                self.assertTrue(config.input_file.is_file())
+                self.assertIn("AdvMacMthSyN", config.formular_font_pattern)
+                self.assertEqual(additions, {"AdvMacMthSyN"})
+            finally:
+                if temporary is not None:
+                    temporary.cleanup()
+
+    def test_unverified_prerelease_or_patch_does_not_inherit_082_support(self):
+        for candidate in ("0.8.2rc1", "0.8.2.dev1", "0.8.2.post1", "0.8.3", "invalid"):
+            with self.subTest(version=candidate), patch.object(
+                math_compat, "version", side_effect={
+                    "pdf2zh-next": "2.10.2",
+                    "BabelDOC": candidate,
+                }.__getitem__,
+            ):
+                self.assertFalse(math_compat.policy_supported())
 
     def test_math_fonts_do_not_include_body_italic_fonts(self):
         names=["ABCDEF+AdvMacMthSyN","ABCDEF+AdvOT123.I","ABCDEF+AdvOT123.I+20",
@@ -117,8 +166,10 @@ class MathCompatibilityTests(unittest.TestCase):
 
     def test_rust_bridge_receives_the_extended_pattern(self):
         from importlib.metadata import version
-        if not math_compat.policy_supported() or version("BabelDOC") != "0.7.1":
-            self.skipTest("Rust bridge belongs to BabelDOC 0.7.1")
+        from packaging.version import Version
+        if (not math_compat.policy_supported()
+                or Version(version("BabelDOC")).public not in {"0.7.1", "0.8.2"}):
+            self.skipTest("requires a validated Rust BabelDOC bridge")
         from babeldoc.format.pdf.high_level import _rust_stage_configs
         config=SimpleNamespace(**{key:False for key in (
             "skip_formula_offset_calculation", "ocr_workaround", "remove_non_formula_lines",
@@ -126,6 +177,11 @@ class MathCompatibilityTests(unittest.TestCase):
             "formular_char_pattern", "debug", "merge_alternating_line_numbers",
             "split_short_lines", "short_line_split_factor", "lang_out")})
         config.formular_font_pattern=math_fonts.extend_native_pattern({"AdvMacMthSyN"})
-        result=_rust_stage_configs(config,SimpleNamespace(font_source_styles={}))
+        config.typography = None
+        run_context=SimpleNamespace(
+            font_source_styles={},
+            document_links=SimpleNamespace(regions=lambda _: []),
+        )
+        result=_rust_stage_configs(config,run_context)
         self.assertEqual(result['styles']['config_fields']['formular_font_pattern'],config.formular_font_pattern)
         self.assertEqual(result['paragraph']['formular_font_pattern'],config.formular_font_pattern)

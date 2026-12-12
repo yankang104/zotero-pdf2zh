@@ -25,7 +25,7 @@ features:
   - title: 🔄 安全环境更新
     details: 自动沿用已有 uv/conda，并在当前环境中直接安装/更新 Python 翻译依赖。
   - title: 📄 PDF 状态管理
-    details: 正确处理 LR/TB、Crop、Compare、Crop-Compare，阻止终态 PDF 被重复加工。
+    details: 右键选择单语译文或同页左右双语对照，每份原文生成一个所选附件。
   - title: 🌐 多服务支持
     details: 支持 OpenAI 兼容格式、DeepSeek、智谱、阿里云等多种翻译服务，并可获取部分服务的模型列表。
   - title: 🔐 更安全的默认值

@@ -1,5 +1,6 @@
 import { MenuitemOptions } from "zotero-plugin-toolkit";
 import { getString } from "../utils/locale";
+import type { TranslationOutput } from "./pdf2zhTypes";
 
 export class PDF2zhBasicFactory {
     static registerPrefs() {
@@ -29,38 +30,26 @@ export class PDF2zhUIFactory {
         const menuId = "zotero-itemmenu-" + addon.data.config.addonRef;
         if (win.document.querySelector(`#${menuId}`)) return;
         const menuIcon = `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.svg`;
-        const MENU_ITEMS = [
+        const menuItems = [
             {
-                id: "translate-pdf",
-                label: getString("prefs-menu-translate"),
-                command: "translatePDF",
+                output: "mono",
+                label: getString("prefs-menu-translate-mono"),
             },
             {
-                id: "crop-pdf",
-                label: getString("prefs-menu-cut"),
-                command: "cropPDF",
+                output: "dual",
+                label: getString("prefs-menu-translate-dual"),
             },
-            {
-                id: "compare-pdf",
-                label: getString("prefs-menu-compare"),
-                command: "comparePDF",
-            },
-            {
-                id: "crop-compare-pdf",
-                label: getString("prefs-menu-crop-compare"),
-                command: "crop-comparePDF",
-            },
-        ];
+        ] satisfies { output: TranslationOutput; label: string }[];
         const pdf2zhMenu: MenuitemOptions = {
             tag: "menu",
             id: menuId,
             icon: menuIcon,
             label: addon.data.config.addonName,
-            children: MENU_ITEMS.map(({ id, label, command }) => ({
+            children: menuItems.map(({ label, output }) => ({
                 tag: "menuitem",
-                id: `${menuId}-${id}`,
-                label: `PDF2zh: ${label}`,
-                commandListener: () => addon.hooks.onDialogEvents(command),
+                id: `${menuId}-translate-${output}`,
+                label,
+                commandListener: () => addon.hooks.onDialogEvents(output),
             })),
         };
         ztoolkit.Menu.register(popup, pdf2zhMenu);

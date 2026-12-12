@@ -66,11 +66,29 @@ test("presentableError falls back to local classification", () => {
     assert.ok(out.includes("OCR"));
 });
 
-test("unknown errors keep original text", () => {
+test("an older Server's wrapped HTTP 502 overload gets a cache-aware hint", () => {
+    const raw =
+        "翻译结果不完整。缺少文件：paper.no_watermark.zh-CN.mono.pdf。\n" +
+        "progress_monitor handle translate_error: Error code: 502 - Our servers\n" +
+        "                             are currently overloaded. Please try again later.";
     assert.equal(
-        presentableError("some brand new failure"),
-        "some brand new failure",
+        classifyErrorFromText(raw).errorCode,
+        "API_PROVIDER_OVERLOADED",
     );
+    const out = presentableError(raw);
+    assert.match(out, /^模型服务商暂时过载（HTTP 502）/);
+    assert.match(out, /「跳过翻译缓存」关闭/);
+    assert.ok(out.endsWith(raw));
+});
+
+test("unknown errors keep original text", () => {
+    for (const raw of [
+        "some brand new failure",
+        "HTTP 502 Bad Gateway",
+        "Our servers are currently overloaded. Please try again later.",
+    ]) {
+        assert.equal(presentableError(raw), raw);
+    }
 });
 
 test("known BitStream and provider errors get specific codes", () => {
@@ -121,6 +139,30 @@ test("known Server errors render once in the Zotero language and keep the raw de
             /Technical details: AuthenticationError: invalid_api_key$/,
         );
         assert.doesNotMatch(out, /模型服务商/);
+    } finally {
+        globals.Zotero = original;
+    }
+});
+
+test("the Server overload code shows localized English even without engine details", () => {
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    globals.Zotero = { locale: "en-US" };
+    try {
+        const out = presentableError("Missing output file paper.mono.pdf", {
+            errorCode: "API_PROVIDER_OVERLOADED",
+            userMessage: "模型服务商暂时过载（HTTP 502），翻译未完成。",
+            hint: "请稍后重新翻译。",
+        });
+        assert.match(
+            out,
+            /^The model provider is temporarily overloaded \(HTTP 502\)/,
+        );
+        assert.match(out, /Skip translation cache.*reuse cached translations/);
+        assert.match(
+            out,
+            /Technical details: Missing output file paper\.mono\.pdf$/,
+        );
     } finally {
         globals.Zotero = original;
     }

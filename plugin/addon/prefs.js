@@ -31,7 +31,7 @@ pref("__prefsPrefix__.fontFile", "");
 
 // pdf2x
 pref("__prefsPrefix__.fontFamily", "auto");
-pref("__prefsPrefix__.dualMode", "LR");
+pref("__prefsPrefix__.typography", "");
 // Match BabelDOC's default: original page/content first. In LR mode this means original on the left.
 pref("__prefsPrefix__.transFirst", false);
 pref("__prefsPrefix__.ocr", false);
@@ -42,15 +42,12 @@ pref("__prefsPrefix__.glossaryFile", "");
 // 选择文件那一刻就把内容存进设置; 翻译时不再读磁盘, 原文件移动/删除均不影响。
 pref("__prefsPrefix__.glossaryCsv", "");
 pref("__prefsPrefix__.disableGlossary", false);
-pref("__prefsPrefix__.noDual", false);
-pref("__prefsPrefix__.noMono", false);
 pref("__prefsPrefix__.skipClean", false);
 pref("__prefsPrefix__.disableRichTextTranslate", false);
 pref("__prefsPrefix__.enhanceCompatibility", false);
 pref("__prefsPrefix__.translateTableText", false);
 // Keep new features opt-in for existing installations.
 pref("__prefsPrefix__.prettierTables", false);
-pref("__prefsPrefix__.skipReferences", false);
 pref("__prefsPrefix__.ignoreCache", false);
 pref("__prefsPrefix__.onlyIncludeTranslatedPage", false);
 
@@ -61,25 +58,11 @@ pref("__prefsPrefix__.wenyi.translation_mode", "standard");
 pref("__prefsPrefix__.wenyi.polish", "false");
 pref("__prefsPrefix__.wenyi.review", "false");
 pref("__prefsPrefix__.wenyi.annotation_alignment", "false");
-pref("__prefsPrefix__.wenyi.mono", "true");
-pref("__prefsPrefix__.wenyi.bilingual", "false");
 pref("__prefsPrefix__.wenyi.bilingual_order", "target_first");
 
-// generate
-pref("__prefsPrefix__.mono", true);
-pref("__prefsPrefix__.dual", true);
-pref("__prefsPrefix__.mono-cut", false);
-pref("__prefsPrefix__.dual-cut", false);
-pref("__prefsPrefix__.crop-compare", false);
-pref("__prefsPrefix__.compare", false);
-
-// generate open
+// Open the selected translation after import.
 pref("__prefsPrefix__.mono-open", false);
 pref("__prefsPrefix__.dual-open", false);
-pref("__prefsPrefix__.mono-cut-open", false);
-pref("__prefsPrefix__.dual-cut-open", false);
-pref("__prefsPrefix__.crop-compare-open", false);
-pref("__prefsPrefix__.compare-open", false);
 
 // llmapi
 pref("__prefsPrefix__.dialog-service", "openaliked");

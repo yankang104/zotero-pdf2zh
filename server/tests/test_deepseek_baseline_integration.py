@@ -23,6 +23,8 @@ from utils.deepseek_thinking import prepare_deepseek_runtime_command
 )
 class DeepSeekBaselineIntegrationTest(unittest.TestCase):
     def test_plugin_choices_reach_the_upstream_api_request(self):
+        from httpx import URL
+
         # Upstream initializes its cache database while importing. Keep both
         # packages' config/cache files out of the developer's real profile.
         profile = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -45,8 +47,9 @@ class DeepSeekBaselineIntegrationTest(unittest.TestCase):
             from pdf2zh_next.translator.translator_impl.openai import OpenAITranslator
             from babeldoc.translator.cache import db
             from pdf2zh_next.translator.cache import db as next_db
-        self.addCleanup(db.close)
-        self.addCleanup(next_db.close)
+        # BabelDOC opens its cache lazily. Peewee cannot close an unbound DB.
+        for database in (db, next_db):
+            self.addCleanup(lambda db=database: None if db.is_closed() else db.close())
 
         cases = (
             ({}, "disabled", None),
@@ -124,14 +127,16 @@ class DeepSeekBaselineIntegrationTest(unittest.TestCase):
                     return_value=SimpleNamespace(
                         choices=[
                             SimpleNamespace(
-                                message=SimpleNamespace(content="translated")
+                                message=SimpleNamespace(content="translated"),
+                                finish_reason="stop",
                             )
                         ],
                         usage=None,
                     )
                 )
                 client = SimpleNamespace(
-                    chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+                    base_url=URL("https://api.deepseek.com/"),
+                    chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
                 )
                 with (
                     patch(

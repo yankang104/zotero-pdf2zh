@@ -225,8 +225,7 @@ def _runtime_supports_thinking(
 
     python_path = _python_for_invocation_prefix(invocation_prefix)
     if python_path is not None:
-        # Normal uv/conda/system-Python installations can be inspected through
-        # their distribution metadata without starting the heavyweight CLI.
+        # Resolve the engine source without starting the heavyweight CLI.
         from utils.environment_lifecycle import runtime_supports_deepseek_thinking
 
         supported = runtime_supports_deepseek_thinking(

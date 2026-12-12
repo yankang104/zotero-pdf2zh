@@ -3,6 +3,69 @@ import os
 import traceback
 import shutil
 import math
+from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass
+class _Placement:
+    clip: fitz.Rect
+    page: int
+    matrix: fitz.Matrix
+
+    @classmethod
+    def fitted(cls, clip, page, dest):
+        # show_pdf_page centers a uniform fit in the requested rectangle.
+        scale = min(dest.width / clip.width, dest.height / clip.height)
+        dx = (dest.x0 + dest.x1 - scale * (clip.x0 + clip.x1)) / 2
+        dy = (dest.y0 + dest.y1 - scale * (clip.y0 + clip.y1)) / 2
+        return cls(clip, page, fitz.Matrix(scale, 0, 0, scale, dx, dy))
+
+    def nearest(self, point):
+        return fitz.Point(max(self.clip.x0, min(point.x, self.clip.x1)),
+                          max(self.clip.y0, min(point.y, self.clip.y1)))
+
+
+def _restore_links(src, dst, placements):
+    # get_links uses displayed page coordinates, like the crop rectangles.
+    for source, panels in placements.items():
+        for link in src[source].get_links():
+            kind = link["kind"]
+            if kind != fitz.LINK_URI:
+                if kind == fitz.LINK_GOTO:
+                    target, point = link["page"], link.get("to")
+                elif kind == fitz.LINK_NAMED and link.get("nameddest"):
+                    resolved = src.resolve_link("#nameddest=" + link["nameddest"])
+                    if not resolved or resolved[0] < 0:
+                        continue
+                    target, x, y = resolved
+                    point = fitz.Point(x, y)
+                else:
+                    continue
+                if target not in placements or not isinstance(point, fitz.Point):
+                    continue
+            for index, panel in enumerate(panels):
+                hotspot = link["from"] & panel.clip
+                if hotspot.is_empty:
+                    continue
+                output = dst[panel.page]
+                area = hotspot * panel.matrix
+                if kind == fitz.LINK_URI:
+                    # insert_link interpolates URI bytes into a PDF literal. Set
+                    # the real string as a PDF object so parentheses stay intact.
+                    output.insert_link({"kind": kind, "from": area, "uri": "about:blank"})
+                    xref = output.annot_xrefs()[-1][0]
+                    dst.xref_set_key(xref, "A/URI", fitz.get_pdf_str(link["uri"]))
+                    continue
+                # In an overlapping gutter, prefer the matching column. For
+                # jumps into a trimmed margin use the nearest visible edge.
+                _, dest = min(enumerate(placements[target]), key=lambda pair: (
+                    abs(point - pair[1].nearest(point)), abs(index - pair[0]),
+                ))
+                output.insert_link({
+                    "kind": fitz.LINK_GOTO, "from": area, "page": dest.page,
+                    "to": dest.nearest(point) * dest.matrix, "zoom": link.get("zoom", 0),
+                })
 
 # --- 辅助函数 ---
 def _apply_redactions_outside_clip(page, clip_rect):
@@ -30,7 +93,26 @@ def _apply_redactions_outside_clip(page, clip_rect):
         text=fitz.PDF_REDACT_TEXT_REMOVE
     )
 
-def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, target_rect=None):
+
+def _copy_display_page(source, index, normalized):
+    page = source[index]
+    output = normalized.new_page(width=page.rect.width, height=page.rect.height)
+    if not page.get_contents():
+        return output
+    # remove_rotation() expands a cropped page to its MediaBox. Import the
+    # visible CropBox explicitly so content and restored links share the same
+    # zero-origin display coordinates, including on rotated pages.
+    with fitz.open() as unrotated:
+        unrotated.insert_pdf(source, from_page=index, to_page=index, links=False)
+        copy = unrotated[0]
+        crop = copy.cropbox
+        copy.set_rotation(0)
+        copy.set_cropbox(copy.mediabox)
+        output.show_pdf_page(output.rect, unrotated, 0, clip=crop, rotate=-page.rotation)
+    return output
+
+
+def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, placements, target_rect=None):
     """
     从源文档提取指定页面的 clip_rect 区域，并粘贴到目标文档。
     如果 target_rect 为 None，则创建新页面；
@@ -38,10 +120,7 @@ def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, target_rect=No
     """
     # Keep the source intact and release the temporary document on failure too.
     with fitz.open() as temp_doc:
-        temp_doc.insert_pdf(src_doc, from_page=page_num, to_page=page_num)
-        temp_page = temp_doc[0]
-        if temp_page.rotation:
-            temp_page.remove_rotation()
+        temp_page = _copy_display_page(src_doc, page_num, temp_doc)
         _apply_redactions_outside_clip(temp_page, clip_rect)
         if target_rect is None:
             new_page = target_doc.new_page(width=clip_rect.width, height=clip_rect.height)
@@ -54,6 +133,21 @@ def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, target_rect=No
             new_page.show_pdf_page(dest_rect, temp_doc, 0, clip=clip_rect)
         if target_rect is None:
             new_page.clean_contents()
+        placements[page_num].append(_Placement.fitted(clip_rect, new_page.number, dest_rect))
+
+
+def _paste_whole_page(src, dst, index, dest, placements):
+    page = src[index]
+    target = dst[-1]
+    if page.get_contents():
+        if page.rotation or page.cropbox != page.mediabox:
+            # Normalize the display orientation so content and links use one transform.
+            with fitz.open() as temp:
+                _copy_display_page(src, index, temp)
+                target.show_pdf_page(dest, temp, 0)
+        else:
+            target.show_pdf_page(dest, src, index)
+    placements[index].append(_Placement.fitted(page.rect, target.number, dest))
 
 # --- 主类 ---
 
@@ -90,19 +184,19 @@ class Cropper():
                 if len(src_doc) == 0:
                     raise ValueError("输入 PDF 没有页面")
 
-                if outfile_type == 'mono-cut':
-                    self._process_mono_cut(src_doc, new_doc, config)
+                placements = defaultdict(list)
+                if outfile_type in ('mono-cut', 'origin-cut'):
+                    self._process_mono_cut(src_doc, new_doc, config, placements)
                 elif outfile_type == 'dual-cut':
-                    self._process_dual_cut(src_doc, new_doc, config)
+                    self._process_dual_cut(src_doc, new_doc, config, placements)
                 elif outfile_type == 'crop-compare':
-                    self._process_crop_compare(src_doc, new_doc, config)
-                elif outfile_type == 'origin-cut':
-                    self._process_mono_cut(src_doc, new_doc, config)
+                    self._process_crop_compare(src_doc, new_doc, config, placements)
                 else:
                     raise ValueError(f"未知的裁剪模式: {outfile_type}")
 
                 if len(new_doc) == 0:
                     raise ValueError(f"PDF 处理没有生成页面: {outfile_type}")
+                _restore_links(src_doc, new_doc, placements)
                 new_doc.save(output_pdf, garbage=4, deflate=True, clean=True)
                 print(f"✅ 处理完成: {output_pdf}")
         except Exception:
@@ -112,26 +206,26 @@ class Cropper():
     # Mode: LR -> TB (将宽页拆分成两张窄页)
     # 输入: LR_dual (P1 = [Trans | Origin])
     # 输出: TB_dual (P1 = Trans, P2 = Origin)
-    def _process_LR_to_TB(self, src_doc, new_doc):
+    def _process_LR_to_TB(self, src_doc, new_doc, placements):
         for page_num, page in enumerate(src_doc):
             w, h = page.rect.width, page.rect.height
-            _paste_clipped_page(new_doc, src_doc, page_num, fitz.Rect(0, 0, w / 2, h))
-            _paste_clipped_page(new_doc, src_doc, page_num, fitz.Rect(w / 2, 0, w, h))
+            _paste_clipped_page(new_doc, src_doc, page_num, fitz.Rect(0, 0, w / 2, h), placements)
+            _paste_clipped_page(new_doc, src_doc, page_num, fitz.Rect(w / 2, 0, w, h), placements)
 
-    def _process_mono_cut(self, src_doc, new_doc, config):
+    def _process_mono_cut(self, src_doc, new_doc, config, placements):
         for page_num, page in enumerate(src_doc):
             for clip in self._get_clips(page, config)[:2]:
-                _paste_clipped_page(new_doc, src_doc, page_num, clip)
+                _paste_clipped_page(new_doc, src_doc, page_num, clip, placements)
 
-    def _process_dual_cut(self, src_doc, new_doc, config):
+    def _process_dual_cut(self, src_doc, new_doc, config, placements):
         for i in range(0, len(src_doc), 2):
             pair = list(range(i, min(i + 2, len(src_doc))))
             clips = {p: self._get_clips(src_doc[p], config)[:2] for p in pair}
             for column in (0, 1):
                 for p in pair:
-                    _paste_clipped_page(new_doc, src_doc, p, clips[p][column])
+                    _paste_clipped_page(new_doc, src_doc, p, clips[p][column], placements)
 
-    def _process_crop_compare(self, src_doc, new_doc, config):
+    def _process_crop_compare(self, src_doc, new_doc, config, placements):
         trans_first = getattr(config, 'trans_first', True)
         source_first = getattr(config, 'dual_source_trans_first', None)
         for i in range(0, len(src_doc), 2):
@@ -151,7 +245,7 @@ class Cropper():
                 x = 0
                 for p, width in zip(pair, widths):
                     dest = fitz.Rect(x, 0, x + width, clips[p][column].height)
-                    _paste_clipped_page(new_doc, src_doc, p, clips[p][column], dest)
+                    _paste_clipped_page(new_doc, src_doc, p, clips[p][column], placements, dest)
                     x += width
                 new_doc[-1].clean_contents()
 
@@ -171,6 +265,7 @@ class Cropper():
             output_pdf = fitz.open()
 
             total_pages = len(dual_pdf)
+            placements = defaultdict(list)
 
             # 修改循环范围，确保能取到最后一页 (如果总数是5，range就是 0, 2, 4)
             for i in range(0, total_pages, 2):
@@ -188,7 +283,7 @@ class Cropper():
                     new_w = rect_trans.width + rect_orig.width
                     new_h = max(rect_trans.height, rect_orig.height)
 
-                    new_page = output_pdf.new_page(width=new_w, height=new_h)
+                    output_pdf.new_page(width=new_w, height=new_h)
 
                     p_left_idx = p_trans_idx if trans_first else p_orig_idx
                     p_right_idx = p_orig_idx if trans_first else p_trans_idx
@@ -196,10 +291,8 @@ class Cropper():
                     right_size = dual_pdf[p_right_idx].rect
                     rect_left = fitz.Rect(0, 0, left_size.width, left_size.height)
                     rect_right = fitz.Rect(left_size.width, 0, new_w, right_size.height)
-                    if dual_pdf[p_left_idx].get_contents():
-                        new_page.show_pdf_page(rect_left, dual_pdf, p_left_idx)
-                    if dual_pdf[p_right_idx].get_contents():
-                        new_page.show_pdf_page(rect_right, dual_pdf, p_right_idx)
+                    _paste_whole_page(dual_pdf, output_pdf, p_left_idx, rect_left, placements)
+                    _paste_whole_page(dual_pdf, output_pdf, p_right_idx, rect_right, placements)
 
                 # --- 情况 2: 最后一页落单 (奇数页) ---
                 else:
@@ -208,14 +301,14 @@ class Cropper():
                     new_w = rect_trans.width * 2
                     new_h = rect_trans.height
 
-                    new_page = output_pdf.new_page(width=new_w, height=new_h)
+                    output_pdf.new_page(width=new_w, height=new_h)
 
                     rect_left = fitz.Rect(0, 0, rect_trans.width, rect_trans.height)
 
-                    if page_trans.get_contents():
-                        new_page.show_pdf_page(rect_left, dual_pdf, p_trans_idx)
+                    _paste_whole_page(dual_pdf, output_pdf, p_trans_idx, rect_left, placements)
                     # print(f"ℹ️ 处理奇数尾页: 第 {p_trans_idx + 1} 页")
 
+            _restore_links(dual_pdf, output_pdf, placements)
             output_pdf.save(output_path, garbage=4, deflate=True)
             print(f"✅ 合并成功: {output_path}")
 
@@ -285,9 +378,11 @@ class Cropper():
 
             print(f"🐲 开始拆分(LR->TB): {source} -> {TB_dual_path}")
             with fitz.open(source) as src_doc, fitz.open() as new_doc:
-                self._process_LR_to_TB(src_doc, new_doc)
+                placements = defaultdict(list)
+                self._process_LR_to_TB(src_doc, new_doc, placements)
                 if len(new_doc) == 0:
                     raise ValueError("LR -> TB 没有生成页面")
+                _restore_links(src_doc, new_doc, placements)
                 if os.path.exists(TB_dual_path):
                     os.remove(TB_dual_path)
                 new_doc.save(TB_dual_path, garbage=4, deflate=True)

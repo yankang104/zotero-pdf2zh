@@ -25,7 +25,7 @@ features:
   - title: 🔄 Safe Environment Updates
     details: Keeps existing uv/conda environments and installs Python translation dependencies in place.
   - title: 📄 PDF State Management
-    details: Correct LR/TB, Crop, Compare and Crop-Compare transitions, with terminal-result guards against repeated processing.
+    details: Choose a translated-only PDF or a side-by-side bilingual PDF from the context menu.
   - title: 🌐 Multiple Services
     details: Supports OpenAI-compatible providers, DeepSeek, Zhipu, Aliyun and more, including model-list fetching for supported providers.
   - title: 🔐 Safer Defaults

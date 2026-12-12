@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pypdf import PdfReader, PdfWriter
 from utils.config import Config
-from utils.wenyi import WenyiAdapter
+from utils.wenyi import WenyiAdapter, read_json
 from utils.wenyi_runner import LOGICAL_BRIDGE_URL
 
 import server
@@ -434,6 +434,40 @@ class WenyiTests(unittest.TestCase):
         path.write_text(json.dumps({"protocol_version": 1, "run_id": "another"}))
         with self.assertRaisesRegex(ValueError, "invocation"):
             self.adapter._progress(path, "previous", lambda _: None)
+
+    def test_translation_recovers_after_reading_a_partial_live_progress_snapshot(self):
+        def release_writer_after_partial_read(path):
+            try:
+                return read_json(path)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self.assertEqual(path.name, "progress.json")
+                path.with_suffix(".observed").touch()
+                raise
+
+        for mode in ("partial-progress", "partial-utf8-progress"):
+            with (
+                self.subTest(mode=mode),
+                patch.dict(os.environ, {"WENYI_TEST_MODE": mode}),
+                patch("utils.wenyi.read_json", side_effect=release_writer_after_partial_read),
+            ):
+                _, source, files = self.resubmit()
+                self.assertTrue((source.parent / "progress.observed").is_file())
+                self.assertEqual(len(files), 1)
+                self.assertEqual(Path(files[0]).read_bytes(), source.read_bytes())
+
+    def test_corrupt_final_progress_blocks_publication_after_valid_live_progress(self):
+        frames = []
+
+        def observe(frame):
+            frames.append(frame)
+            (self.source.parent / "progress.observed").touch()
+
+        with patch.dict(os.environ, {"WENYI_TEST_MODE": "corrupt-final-progress"}):
+            with self.assertRaisesRegex(ValueError, "valid final progress snapshot"):
+                self.adapter.translate(self.source, self.config, self.task_id, observe)
+        self.assertTrue(frames)
+        self.assertTrue((self.source.parent / "result.json").is_file())
+        self.assertFalse(self.adapter.output_root.exists())
 
     def test_flask_async_protocol_returns_downloadable_mono_and_dual_attachments(self):
         with (

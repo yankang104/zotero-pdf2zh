@@ -100,18 +100,19 @@ export async function withServerTransport<T>(
     }
 }
 
-// A short GET probe is safe to repeat. Translation POSTs are never retried here.
-// The transport is injected so this module works with Zotero's existing Axios
-// adapter, without requiring AbortController in the plugin sandbox.
-export async function probeServerHealth(
-    value: string,
-    get: (url: string) => Promise<{ status: number; data: unknown }>,
-): Promise<{
-    serverUrl: string;
-    version: string;
-    supportsGlossaryUpload?: true;
-    engines?: string[];
-}> {
+export interface ServerCapabilities {
+    customServices?: unknown;
+    llmApiProtocols?: unknown;
+    deepseekFlashThinkingPatch?: unknown;
+    tableModes?: unknown;
+}
+
+type HealthTransport = (
+    url: string,
+) => Promise<{ status: number; data: unknown }>;
+
+// Inject the transport to support Zotero's existing Axios adapter.
+export async function fetchServerHealth(value: string, get: HealthTransport) {
     const serverUrl = normalizeServerAddress(value);
     const response = await withServerTransport(serverUrl, "check", () =>
         get(`${serverUrl}/health`),
@@ -125,18 +126,27 @@ export async function probeServerHealth(
             response.status,
         );
     }
-    const data = response.data as {
+    const data = response.data as (ServerCapabilities & {
         status?: unknown;
         version?: unknown;
         supportsGlossaryUpload?: unknown;
+        recoverableJobs?: unknown;
         engines?: unknown;
-    } | null;
-    if (
-        !data ||
-        data.status !== "ok" ||
-        typeof data.version !== "string" ||
-        !data.version.trim()
-    ) {
+    }) | null;
+    if (data?.status !== "ok") {
+        throw new ServerRequestError(
+            "unexpected-response",
+            serverUrl,
+            "check",
+            "Unexpected health response",
+        );
+    }
+    return { serverUrl, data };
+}
+
+export async function probeServerHealth(value: string, get: HealthTransport) {
+    const { serverUrl, data } = await fetchServerHealth(value, get);
+    if (typeof data.version !== "string" || !data.version.trim()) {
         throw new ServerRequestError(
             "unexpected-response",
             serverUrl,
@@ -147,8 +157,12 @@ export async function probeServerHealth(
     return {
         serverUrl,
         version: data.version,
+        capabilities: data,
         ...(data.supportsGlossaryUpload === true
             ? { supportsGlossaryUpload: true as const }
+            : {}),
+        ...(data.recoverableJobs === true
+            ? { recoverableJobs: true as const }
             : {}),
         ...(Array.isArray(data.engines)
             ? { engines: data.engines.filter((e) => typeof e === "string") }

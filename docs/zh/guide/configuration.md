@@ -151,43 +151,11 @@ Thinking Control 需要实际 `pdf2zh_next` runtime 支持。新配置默认关�
 
 旧版的 `pool size = qps × 10` 已废弃，不要继续使用。 Bing / Google 下单个 Worker 和“仅保留实际翻译页面”的限制见[已知问题](./faq/plugin-features.md#known-issues)。
 
-## Dual PDF 布局
+## 双语对照顺序
 
-### Side by Side / LR
+双语对照在同一页左右显示原文与译文。PDF2zh Next 默认原文在左，开启「双语对照时译文在左」可交换两侧。开启增强兼容性也可能使译文在左。
 
-同一页左右排列。
-
-默认顺序使用上游原文优先行为，通常是：
-
-```text
-原文 | 译文
-```
-
-开启「译文在前」后顺序相反。
-
-### Alternating Pages / TB
-
-原文页与译文页交替出现。
-
-::: info 旧文案
-历史 UI 曾把 TB 写成 “Top & Bottom / 上下对照”，但当前含义是 **Alternating Pages**，不是在同一页上下排版。
-:::
-
-## PDF 后处理操作
-
-v4.1.0 会识别附件状态，避免重复处理：
-
-```text
-origin
-→ mono / dual(LR/TB)
-→ mono-cut / dual-cut / compare / crop-compare
-```
-
-`compare` 与 `crop-compare` 是终态；对结果文件再次执行同一操作会直接提示，不会再次上传/生成重复附件。
-
-LR dual 执行 Crop 或 Crop-Compare 时，Server 会先内部转换为适合处理的 TB 结构，然后继续完成真正的 `dual-cut` / `crop-compare`，不会把“LR→TB”错误当成最终结果。
-
-详见 [翻译选项](/zh/guide/translation-options)。
+两种翻译入口与自动打开设置见[翻译选项](./translation-options.md)。
 
 ## 其他 pdf2zh_next 选项
 

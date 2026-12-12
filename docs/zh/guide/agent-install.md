@@ -98,9 +98,8 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 | 用户习惯 | 推荐设置或操作 |
 | --- | --- |
-| 只读译文，想少生成附件 | 选择单语译文（mono），关闭用不到的双语和派生输出；经常译完就读，可启用该输出的自动打开。 |
-| 在电脑上逐句核对原文 | 用 `pdf2zh_next` 生成双语 PDF（dual），布局选 LR，原译文同页左右排列。喜欢整页切换，则选 TB，原文页和译文页交替。 |
-| 用平板或小屏看双栏论文 | 在原文或已有 dual 附件上右键进入 PDF2zh。想把两栏拆开读，可试「裁剪」；想拆栏后再看原译文对照，可试「双语对照(裁剪后拼接)」。[输入和输出对照表](./translation-options.md) |
+| 只读译文 | 在原文 PDF 上右键选择「翻译为单语 PDF」。译完就读时，可启用「自动打开单语译文」。 |
+| 在电脑上逐段核对原文 | 在原文 PDF 上右键选择「翻译为双语对照 PDF」。原译文同页左右排列。[翻译选项](./translation-options.md) |
 | 经常读同一领域，术语需要统一 | 用 `pdf2zh_next`，在设置中选 UTF-8 术语表 CSV，含 `source`、`target` 两列。先查 Server 的 `/health` 是否声明 `supportsGlossaryUpload`，再用含该术语的一页验证。[术语表配置](./configuration.md#自定义术语表) |
 | 批量翻论文，或者常遇到限流 | 先用一个原文附件验证服务和输出，再在 Zotero 多选条目或附件执行同一操作。Next 的 QPS 控制请求速率，Pool Size 可先留 0；遇到 429 先降低 QPS 并稍后重试，记录哪些文件已成功。[翻译选项](./translation-options.md) |
 | 扫描件、复杂表格或想用文译 | 扫描件先确认能否选中文字，再按 OCR 指南试一页；表格错位时按当前引擎支持的表格选项逐项对比。用户明确需要文译时再查独立指南，核对 Server 的 `engines` 是否含 `wenyi`。[功能 FAQ](./faq/plugin-features.md) · [配置说明](./configuration.md) · [文译指南](./wenyi.md) |

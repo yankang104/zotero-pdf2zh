@@ -49,7 +49,11 @@ test("a successful health check uses the normalized address", async () => {
         assert.equal(url, `${address}/health`);
         return { status: 200, data: { status: "ok", version: "4.1.7" } };
     });
-    assert.deepEqual(result, { serverUrl: address, version: "4.1.7" });
+    assert.deepEqual(result, {
+        serverUrl: address,
+        version: "4.1.7",
+        capabilities: { status: "ok", version: "4.1.7" },
+    });
 });
 
 test("address validation can use Zotero's window URL constructor", () => {

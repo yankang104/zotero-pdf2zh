@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import { tableModeFromPref } from "../src/modules/pdf2zhTableMode.ts";
-import { classifyPDFFileName } from "../src/modules/pdf2zhAttachmentUtils.ts";
+import * as attachmentUtils from "../src/modules/pdf2zhAttachmentUtils.ts";
 import { inspect } from "node:util";
 import vm from "node:vm";
 import ts from "typescript";
@@ -13,21 +13,21 @@ import {
 } from "../src/modules/wenyiConfig.ts";
 import type { ServerConfig } from "../src/modules/pdf2zhTypes.ts";
 
-test("Wenyi produces mono output without changing the user's other-engine preferences", () => {
+test("Wenyi keeps the requested mono output while scoping engine-specific options", () => {
     const preferences = {
         engine: "wenyi",
         service: "google",
         next_service: "openai",
         targetLang: "zh-CN",
-        dual: "true",
-        mono: "false",
-        mono_cut: "true",
+        dual: "false",
+        mono: "true",
+        noDual: "true",
+        noMono: "false",
         skipLastPages: "3",
         ocr: "true",
         autoOcr: "true",
         onlyIncludeTranslatedPage: "true",
         translateTableText: "true",
-        skipReferences: "true",
         tableMode: "fixed",
         ignoreCache: "true",
     } as ServerConfig;
@@ -36,57 +36,46 @@ test("Wenyi produces mono output without changing the user's other-engine prefer
     assert.equal(actual.service, "deepseek");
     assert.equal(actual.mono, "true");
     assert.equal(actual.dual, "false");
-    assert.equal(actual.mono_cut, "false");
+    assert.equal(actual.noDual, "true");
+    assert.equal(actual.noMono, "false");
     assert.equal(actual.skipLastPages, "0");
     assert.equal(actual.ocr, "false");
     assert.equal(actual.autoOcr, "false");
     assert.equal(actual.onlyIncludeTranslatedPage, "false");
     assert.equal(actual.translateTableText, "false");
-    assert.equal(actual.skipReferences, "false");
     assert.equal(actual.tableMode, "");
     assert.equal(actual.ignoreCache, "false");
     assert.equal(actual.targetLang, "zh-CN");
     assert.deepEqual(preferences, before);
 });
 
-test("Wenyi controls alignment, editions and bilingual order independently of PDF2zh", () => {
+test("Wenyi keeps the requested bilingual output and its saved page order", () => {
     for (const order of ["target_first", "source_first"]) {
-        for (const [mono, bilingual] of [
-            [true, true],
-            [false, true],
-            [true, false],
-        ]) {
-            const prefs: Record<string, string> = {
-                "wenyi.annotation_alignment": "true",
-                "wenyi.mono": String(mono),
-                "wenyi.bilingual": String(bilingual),
-                "wenyi.bilingual_order": order,
-            };
-            const before = { ...prefs };
-            const actual = translationConfig(
-                {
-                    engine: "wenyi",
-                    mono: "false",
-                    dual: "true",
-                } as ServerConfig,
-                (key) => prefs[key],
-            );
-            assert.equal(actual.wenyi!.pipeline!.annotation_alignment, true);
-            assert.deepEqual(actual.wenyi!.output, { bilingual_order: order });
-            assert.equal(actual.mono, String(mono));
-            assert.equal(actual.dual, String(bilingual));
-            assert.equal(actual.noMono, String(!mono));
-            assert.equal(actual.noDual, String(!bilingual));
-            assert.deepEqual(prefs, before);
-        }
+        const prefs: Record<string, string> = {
+            "wenyi.annotation_alignment": "true",
+            "wenyi.mono": "true",
+            "wenyi.bilingual": "false",
+            "wenyi.bilingual_order": order,
+        };
+        const before = { ...prefs };
+        const actual = translationConfig(
+            {
+                engine: "wenyi",
+                mono: "false",
+                dual: "true",
+                noMono: "true",
+                noDual: "false",
+            } as ServerConfig,
+            (key) => prefs[key],
+        );
+        assert.equal(actual.wenyi!.pipeline!.annotation_alignment, true);
+        assert.deepEqual(actual.wenyi!.output, { bilingual_order: order });
+        assert.equal(actual.mono, "false");
+        assert.equal(actual.dual, "true");
+        assert.equal(actual.noMono, "true");
+        assert.equal(actual.noDual, "false");
+        assert.deepEqual(prefs, before);
     }
-    assert.throws(
-        () =>
-            translationConfig({ engine: "wenyi" } as ServerConfig, (key) =>
-                key === "wenyi.mono" ? "false" : undefined,
-            ),
-        /at least one/i,
-    );
 });
 
 test("legacy engines keep their configuration without reading Wenyi preferences", () => {
@@ -201,8 +190,6 @@ test("invalid Wenyi workflow settings are not silently coerced", () => {
         ["wenyi.translation_mode", "true"],
         ["wenyi.translation_mode", "best_of_five"],
         ["wenyi.annotation_alignment", "enabled"],
-        ["wenyi.mono", "sometimes"],
-        ["wenyi.bilingual", "enabled"],
         ["wenyi.bilingual_order", "top"],
     ]) {
         assert.throws(() =>
@@ -276,6 +263,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
             body = JSON.parse(request.body);
             return {
                 ok: true,
+                status: 200,
                 text: async () =>
                     JSON.stringify({
                         status: "success",
@@ -292,26 +280,27 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         "wenyi.thinking": "false",
         "wenyi.max_concurrency": "6",
         "wenyi.prompt_genre": "literary",
-        "wenyi.bilingual": "true",
+        "wenyi.bilingual": "false",
         "wenyi.bilingual_order": "source_first",
         "wenyi.annotation_alignment": "true",
     };
     const imports: Record<string, any> = {
         "./pdf2zhServerErrors": serverErrors,
         "../../package.json": { version: "test" },
-        "../utils/prefs": {
-            getPref: (key: string) =>
-                key === "skipReferences" ? true : preferences[key],
-        },
+        "../utils/prefs": { getPref: (key: string) => preferences[key] },
         "./pdf2zhTableMode": { tableModeFromPref },
-        "./pdf2zhAttachmentUtils": { classifyPDFFileName },
+        "./pdf2zhAttachmentUtils": attachmentUtils,
         "../utils/locale": { getString: (key: string) => key },
         "./wenyiConfig": { translationConfig, wenyiModelOptions },
         "./llmApiManager": { llmApiManager: { updateLLMApi() {} } },
-        "../modules/pdf2zhAttachmentUtils": { classifyPDFFileName },
-        "./pdf2zhAttachmentUtils": { classifyPDFFileName },
+        "../modules/pdf2zhAttachmentUtils": attachmentUtils,
     };
-    for (const name of ["pdf2zhTypes", "preferenceScript", "pdf2zhHelper"]) {
+    for (const name of [
+        "pdf2zhTypes",
+        "preferenceScript",
+        "pdf2zhTaskClient",
+        "pdf2zhHelper",
+    ]) {
         const source = fs.readFileSync(
             new URL(`../src/modules/${name}.ts`, import.meta.url),
             "utf8",
@@ -346,7 +335,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
             },
         },
     ]);
-    const config = helper.getServerConfig();
+    const config = helper.getServerConfig("dual");
     const send = () =>
         helper.sendRequest(
             { fileName: "paper.pdf", base64: "offline-fixture" },
@@ -357,10 +346,9 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
     assert.equal(result.status, "success");
     assert.equal(body.engine, "wenyi");
     assert.equal(body.asyncJob, true);
-    assert.equal(body.mono, "true");
+    assert.equal(body.mono, "false");
     assert.equal(body.dual, "true");
     assert.equal(body.noDual, "false");
-    assert.equal(Object.hasOwn(body, "skipReferences"), false);
     assert.deepEqual(body.wenyi, {
         prompt_genre: "literary",
         pipeline: {
@@ -387,19 +375,18 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         {
             status: "success",
             fileList: ["paper.zh.mono.pdf", "paper.zh.dual.pdf"],
+            filePaths: ["/test/mono.pdf", "/test/dual.pdf"],
         },
         {},
         config,
     );
     assert.deepEqual(
-        attachments.map(({ type, options }) => [
+        attachments.map(({ type, options, localPath }) => [
             type,
             options.openAfterProcess,
+            localPath,
         ]),
-        [
-            ["mono", false],
-            ["dual", true],
-        ],
+        [["dual", true, "/test/dual.pdf"]],
     );
     assert.doesNotMatch(logs.join("\n"), /fake-plugin-key|ignored-key/);
     const active = JSON.parse(preferences.llmApis);

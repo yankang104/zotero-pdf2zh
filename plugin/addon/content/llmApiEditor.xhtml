@@ -219,6 +219,20 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 </div>
             </div>
 
+            <div class="form-group" id="custom-api-type-group" hidden="hidden">
+                <label id="custom-api-type-label" for="custom-api-type"
+                    >API 协议</label
+                >
+                <select id="custom-api-type">
+                    <option value="openai-compatible">
+                        OpenAI Chat Completions
+                    </option>
+                    <option value="openai-responses">OpenAI Responses</option>
+                    <option value="anthropic-messages">
+                        Anthropic Messages
+                    </option>
+                </select>
+            </div>
             <p
                 id="custom-service-name-hint"
                 class="extra-fields-hint"
@@ -298,6 +312,13 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 </div>
             </div>
 
+            <div class="form-group" id="custom-reasoning" hidden="hidden">
+                <label id="custom-reasoning-label" for="custom-reasoning-effort"
+                    >思考强度（pdf2zh_next）</label
+                >
+                <select id="custom-reasoning-effort"></select>
+            </div>
+
             <div class="form-group">
                 <label
                     style="
@@ -312,7 +333,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         style="margin-right: 8px"
                     />
                     <span id="activate-label"
-                        >激活此配置 (相同服务类型的其他配置将被自动停用)</span
+                        >激活此配置（当前引擎支持时切换到该服务）</span
                     >
                 </label>
             </div>
@@ -572,6 +593,26 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 "xhigh",
                 "max",
             ];
+            const CHAT_API_TYPE = "openai-compatible";
+            const CUSTOM_API_TYPE_HINTS = {
+                [CHAT_API_TYPE]: "customServiceHint",
+                "openai-responses": "customResponsesHint",
+                "anthropic-messages": "customAnthropicHint",
+            };
+            const ANTHROPIC_EFFORT_VALUES = [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+            ];
+            const COMPATIBLE_EFFORT = "openai_compatible_reasoning_effort";
+            const COMPATIBLE_SEND_EFFORT =
+                "openai_compatible_send_reasoning_effort";
+            const COMPATIBLE_EFFORT_FIELDS = [
+                COMPATIBLE_EFFORT,
+                COMPATIBLE_SEND_EFFORT,
+            ];
             const PDF2ZH_NEXT_EXTRA_FIELDS = {
                 openai: [
                     {
@@ -766,23 +807,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         en: "Temperature",
                     },
                     {
-                        key: "openai_compatible_reasoning_effort",
-                        type: "enum",
-                        values: REASONING_EFFORT_VALUES,
-                        zh: "推理强度（none 仅部分模型支持）",
-                        en: "Reasoning effort (none: select models only)",
-                    },
-                    {
                         key: "openai_compatible_send_temperature",
                         type: "bool",
                         zh: "发送 temperature",
                         en: "Send temperature",
-                    },
-                    {
-                        key: "openai_compatible_send_reasoning_effort",
-                        type: "bool",
-                        zh: "发送 reasoning effort",
-                        en: "Send reasoning effort",
                     },
                     {
                         key: "openai_compatible_enable_json_mode",
@@ -807,15 +835,22 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     deleteApiKey: "删除 API Key 记录",
                     baseUrl: "LLM BASE URL",
                     deleteCustomUrl: "删除自定义 URL",
-                    activate: "激活此配置 (相同服务类型的其他配置将被自动停用)",
+                    activate: "激活此配置（当前引擎支持时切换到该服务）",
                     extraParams: "额外参数",
                     addParam: "+ 添加参数",
                     zhipuFree:
                         "GLM-4.7-Flash 免费；登录智谱创建 API Key，填入后激活并保存。其他模型不一定免费。",
                     getApiKey: "注册 / 获取智谱 API Key",
-                    customServiceChoice: "自定义（请自行输入名称）",
+                    customServiceChoice: "自定义接口（输入服务名）",
                     customServiceHint:
-                        "名称可自定，使用 OpenAI 兼容接口；请填写模型、API Key 和 Base URL。额外参数按 OpenAI-compatible 配置。",
+                        "使用 OpenAI Chat Completions 协议。Base URL 填写服务商提供的 API 根地址。",
+                    customApiType: "API 协议",
+                    customResponsesHint:
+                        "仅支持 pdf2zh_next。可填写 API 根地址或完整的 /responses 地址。",
+                    customAnthropicHint:
+                        "仅支持 pdf2zh_next。可填写 API 根地址或完整的 /messages 地址。",
+                    customReasoningEffort: "思考强度（pdf2zh_next）",
+                    customReasoningDefault: "默认（不发送）",
                     modelList: "查看支持的模型列表",
                     cancel: "取消",
                     save: "保存",
@@ -864,15 +899,22 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     baseUrl: "LLM BASE URL",
                     deleteCustomUrl: "Delete custom URL",
                     activate:
-                        "Activate this configuration (other configurations of the same service will be disabled)",
+                        "Activate this configuration and select its service if supported by the current engine",
                     extraParams: "Extra Parameters",
                     addParam: "+ Add Parameter",
                     zhipuFree:
                         "GLM-4.7-Flash is free. Sign in to BigModel, create an API key, then activate and save it here. Other models may incur charges.",
                     getApiKey: "Sign up / Get a BigModel API key",
-                    customServiceChoice: "Custom (enter a name)",
+                    customServiceChoice: "Custom API (enter a service name)",
                     customServiceHint:
-                        "Choose a name for your OpenAI-compatible service. Enter the model, API key and Base URL; extra parameters use OpenAI-compatible settings.",
+                        "Uses OpenAI Chat Completions. Enter the provider's API base URL.",
+                    customApiType: "API protocol",
+                    customResponsesHint:
+                        "Requires pdf2zh_next. Enter the API base URL or the full /responses URL.",
+                    customAnthropicHint:
+                        "Requires pdf2zh_next. Enter the API base URL or the full /messages URL.",
+                    customReasoningEffort: "Reasoning effort (pdf2zh_next)",
+                    customReasoningDefault: "Default (omit)",
                     modelList: "View Supported Models",
                     cancel: "Cancel",
                     save: "Save",
@@ -958,6 +1000,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     t("deleteApiKey");
                 document.getElementById("label-base-url").textContent =
                     t("baseUrl");
+                document.getElementById("custom-api-type-label").textContent =
+                    t("customApiType");
+                document.getElementById("custom-reasoning-label").textContent =
+                    t("customReasoningEffort");
                 document.getElementById("btn-del-url").title =
                     t("deleteCustomUrl");
                 document.getElementById("activate-label").textContent =
@@ -1238,13 +1284,6 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 if (!hint) return;
                 if (!catalog.length) {
                     hint.textContent = t("extraFieldsHintEmpty");
-                    return;
-                }
-                if (
-                    getCurrentServiceKey() &&
-                    !DEFAULT_SERVICES[getCurrentServiceKey()]
-                ) {
-                    hint.textContent = t("customServiceHint");
                     return;
                 }
                 const names = catalog.map((field) => field.key).join(", ");
@@ -1648,15 +1687,70 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 updateSelectOptions("apiKeySelect", list, currentVal, true);
             }
 
-            function updateCustomServiceHint(value, force = false) {
+            function selectedApiType(service) {
+                return DEFAULT_SERVICES[service]
+                    ? CHAT_API_TYPE
+                    : document.getElementById("custom-api-type").value ||
+                          CHAT_API_TYPE;
+            }
+
+            function compatibleEffortValues(apiType) {
+                return apiType === "anthropic-messages"
+                    ? ANTHROPIC_EFFORT_VALUES
+                    : REASONING_EFFORT_VALUES;
+            }
+
+            function usesSavedChatEffort(apiType, effort) {
+                return (
+                    apiType === CHAT_API_TYPE &&
+                    (currentData.apiType || CHAT_API_TYPE) === CHAT_API_TYPE &&
+                    effort === savedCompatibleEffort()
+                );
+            }
+
+            function updateCustomApiFields(value, force = false, effort) {
                 const hint = document.getElementById(
                     "custom-service-name-hint",
                 );
-                hint.textContent = t("customServiceHint");
-                hint.style.display =
-                    force || (value && !DEFAULT_SERVICES[value])
-                        ? "block"
-                        : "none";
+                const custom =
+                    force || Boolean(value && !DEFAULT_SERVICES[value]);
+                const apiType = selectedApiType(value);
+                hint.textContent = t(CUSTOM_API_TYPE_HINTS[apiType]);
+                hint.style.display = custom ? "block" : "none";
+                document.getElementById("custom-api-type-group").hidden =
+                    !custom;
+                document.getElementById("custom-reasoning").hidden =
+                    !custom && value !== "openailiked";
+
+                const select = document.getElementById(
+                    "custom-reasoning-effort",
+                );
+                effort ??= select.value;
+                const values = [...compatibleEffortValues(apiType)];
+                if (
+                    effort &&
+                    usesSavedChatEffort(apiType, effort) &&
+                    !values.includes(effort)
+                ) {
+                    values.push(effort);
+                }
+                select.replaceChildren();
+                appendSelectOption(select, "", t("customReasoningDefault"));
+                for (const value of values) {
+                    appendSelectOption(select, value, value);
+                }
+                select.value = values.includes(effort) ? effort : "";
+            }
+
+            function savedCompatibleEffort() {
+                const extra = currentData.extraData;
+                const send = String(extra?.[COMPATIBLE_SEND_EFFORT] ?? "")
+                    .trim()
+                    .toLowerCase();
+                // Saving the default clears an old enabled flag lacking a value.
+                return ["true", "1", "yes", "on", "t", "y"].includes(send)
+                    ? String(extra?.[COMPATIBLE_EFFORT] ?? "").trim() || null
+                    : "";
             }
 
             function bindInputSelectValue(value, type) {
@@ -1664,7 +1758,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     document.getElementById("service").value = value;
                     document.getElementById("serviceselect").value =
                         value && !mergedServices[value] ? "__custom__" : value;
-                    updateCustomServiceHint(value);
+                    updateCustomApiFields(value);
                 } else if (type == "model") {
                     document.getElementById("model").value = value;
                     document.getElementById("modelselect").value = value;
@@ -1714,6 +1808,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 document.getElementById("dialog-title").textContent = isEditMode
                     ? t("editTitle")
                     : t("addTitle");
+                document.getElementById("custom-api-type").value =
+                    Object.hasOwn(CUSTOM_API_TYPE_HINTS, currentData.apiType)
+                        ? currentData.apiType
+                        : CHAT_API_TYPE;
 
                 populateServiceOptions();
 
@@ -1739,16 +1837,24 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     document.getElementById("apiKey").value,
                 );
                 updateDocLink(currentService);
-                updateCustomServiceHint(currentService);
+                updateCustomApiFields(
+                    currentService,
+                    false,
+                    savedCompatibleEffort() || "",
+                );
 
                 document.getElementById("activate").checked =
                     currentData.activate !== undefined
                         ? currentData.activate
                         : true;
 
-                if (currentData.extraData) {
-                    for (const key in currentData.extraData)
-                        addExtraFieldRow(key, currentData.extraData[key]);
+                for (const [key, value] of Object.entries(
+                    currentData.extraData || {},
+                )) {
+                    if (COMPATIBLE_EFFORT_FIELDS.includes(key)) {
+                        continue;
+                    }
+                    addExtraFieldRow(key, value);
                 }
                 syncDeepSeekThinkingFields(currentService);
                 refreshExtraFieldSuggestions();
@@ -1786,6 +1892,14 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 // Service Listener
                 const sInput = document.getElementById("service");
                 const sSelect = document.getElementById("serviceselect");
+                document
+                    .getElementById("custom-api-type")
+                    .addEventListener("change", () =>
+                        updateCustomApiFields(
+                            sInput.value,
+                            sSelect.value === "__custom__",
+                        ),
+                    );
 
                 sInput.addEventListener("input", (e) => {
                     const val = e.target.value;
@@ -1813,7 +1927,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     if (!val) return;
                     if (val === "__custom__") {
                         sInput.value = "";
-                        updateCustomServiceHint("", true);
+                        updateCustomApiFields("", true);
                         updateModelOptions("");
                         updateUrlSelectOptions(
                             "",
@@ -2055,6 +2169,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 }
 
                 const customService = !DEFAULT_SERVICES[s];
+                const apiType = customService ? selectedApiType(s) : undefined;
                 if (customService) {
                     if (!m.trim()) {
                         alert(t("customServiceModelRequired"));
@@ -2074,11 +2189,35 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         return;
                     }
                 }
+                if (customService || s === "openailiked") {
+                    const effort = document.getElementById(
+                        "custom-reasoning-effort",
+                    ).value;
+                    const effortApiType = apiType || CHAT_API_TYPE;
+                    const preserveSaved = usesSavedChatEffort(
+                        effortApiType,
+                        effort,
+                    );
+                    for (const key of COMPATIBLE_EFFORT_FIELDS) {
+                        delete extraDataObject[key];
+                        const saved = currentData.extraData?.[key];
+                        if (preserveSaved && saved !== undefined) {
+                            extraDataObject[key] = saved;
+                        }
+                    }
+                    if (
+                        !preserveSaved &&
+                        compatibleEffortValues(effortApiType).includes(effort)
+                    ) {
+                        extraDataObject[COMPATIBLE_EFFORT] = effort;
+                        extraDataObject[COMPATIBLE_SEND_EFFORT] = true;
+                    }
+                }
                 saveUserHistory(s, m, u, k);
 
                 const formData = {
                     service: s,
-                    apiType: customService ? "openai-compatible" : undefined,
+                    apiType,
                     model: m,
                     apiKey: k,
                     apiUrl: u,

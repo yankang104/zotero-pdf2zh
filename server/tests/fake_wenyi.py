@@ -59,18 +59,35 @@ if mode == "duplicate-output":
 if mode == "unexpected-output":
     artifacts[-1] = {**artifacts[-1], "path": str(source)}
 run_id = str(uuid4())
-progress.write_text(
-    json.dumps(
-        {
-            "protocol_version": 1,
-            "run_id": run_id,
-            "status": "success",
-            "done": 1,
-            "total": 1,
-            "label": "Completed",
-        }
-    )
+frame = json.dumps(
+    {
+        "protocol_version": 1,
+        "run_id": run_id,
+        "status": "success",
+        "done": 1,
+        "total": 1,
+        "label": "Completed",
+    }
 )
+if mode in {"partial-progress", "partial-utf8-progress", "corrupt-final-progress"}:
+    marker = progress.with_suffix(".observed")
+    if mode == "corrupt-final-progress":
+        progress.write_text(frame, encoding="utf-8")
+    elif mode == "partial-utf8-progress":
+        progress.write_bytes(b'{"label":"\xe8')
+    else:
+        progress.write_bytes(b'{"protocol_version": 1,')
+    # Keep the first snapshot on disk until the test's reader has observed it.
+    deadline = time.monotonic() + 5
+    while not marker.exists():
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Test did not read the first progress snapshot")
+        time.sleep(0.01)
+
+if mode == "corrupt-final-progress":
+    progress.write_bytes(b'{"protocol_version": 1,')
+else:
+    progress.write_text(frame, encoding="utf-8")
 result.write_text(
     json.dumps(
         {

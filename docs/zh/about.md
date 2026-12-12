@@ -10,7 +10,7 @@ Zotero PDF2zh 是一个在 Zotero 中使用 PDF2zh 和 PDF2zh_next 进行 PDF �
 
 - 🚀 双引擎支持（PDF2zh 和 PDF2zh_next）
 - 📄 完美保留原文格式、公式和排版
-- 🔄 多种翻译模式（翻译、裁剪、双语对照等）
+- 🔄 单语译文与左右双语对照
 - 🌐 支持多种翻译服务（OpenAI、DeepSeek、智谱等）
 - ⚙️ 灵活的配置选项
 - 🆓 内置免费翻译服务

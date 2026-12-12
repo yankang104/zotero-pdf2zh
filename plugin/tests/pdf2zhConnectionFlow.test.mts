@@ -4,7 +4,6 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as tableMode from "../src/modules/pdf2zhTableMode.ts";
-import * as referenceSkip from "../src/modules/pdf2zhReferenceSkip.ts";
 import * as flash from "../src/modules/pdf2zhDeepSeekFlash.ts";
 import * as titleFormat from "../src/modules/pdf2zhTitleFormat.ts";
 import * as wenyi from "../src/modules/wenyiConfig.ts";
@@ -29,11 +28,47 @@ function moduleSource(filename: string) {
     ).outputText;
 }
 const source = moduleSource("pdf2zhHelper.ts");
+const taskClientSource = moduleSource("pdf2zhTaskClient.ts");
+const clientRequestId = "AlphaZoteroRequest0123456789Beta";
+const pdfTypes = { exports: {} };
+runInNewContext(moduleSource("pdf2zhTypes.ts"), pdfTypes);
+
+function uploadClock() {
+    let now = 0;
+    let nextTimer = 0;
+    const timers = new Map<number, { at: number; fire: () => void }>();
+    const scheduled: number[] = [];
+    return {
+        scheduled,
+        now: () => now,
+        pendingTimers: () => timers.size,
+        setTimeout(fire: () => void, delay: number) {
+            const timer = ++nextTimer;
+            timers.set(timer, { at: now + delay, fire });
+            scheduled.push(delay);
+            return timer;
+        },
+        clearTimeout(timer: number) {
+            timers.delete(timer);
+        },
+        advance(duration: number) {
+            now += duration;
+            for (const [id, timer] of timers) {
+                if (timer.at <= now) {
+                    timers.delete(id);
+                    timer.fire();
+                }
+            }
+        },
+    };
+}
 
 function harness(
     get: (url: string) => Promise<unknown>,
-    fetchImpl?: (options: RequestInit) => Promise<unknown>,
+    fetchImpl?: (options: RequestInit, url: string) => Promise<unknown>,
     glossary?: string,
+    preferences: Record<string, string | boolean> = {},
+    clock?: ReturnType<typeof uploadClock>,
 ) {
     // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
@@ -48,7 +83,7 @@ function harness(
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
             getPref: (key: string) =>
-                key === "glossaryCsv" ? glossary : false,
+                key === "glossaryCsv" ? glossary : (preferences[key] ?? false),
         },
         "../utils/locale": { getString: translate },
         "../../package.json": { version: "test" },
@@ -59,7 +94,7 @@ function harness(
                         tasks: Parameters<typeof helper.processSingleFile>[0][],
                     ) => {
                         calls.batch++;
-                        if (glossary) {
+                        if (fetchImpl) {
                             for (const task of tasks)
                                 await helper.processSingleFile(task);
                         }
@@ -74,7 +109,6 @@ function harness(
         },
         "./pdf2zhAttachmentUtils": attachmentUtils,
         "./pdf2zhTableMode": tableMode,
-        "./pdf2zhReferenceSkip": referenceSkip,
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
         "./wenyiConfig": wenyi,
@@ -83,7 +117,7 @@ function harness(
             readGlossaryFile: async () => "source,target\nattention,注意力\n",
         },
         "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
-        "./pdf2zhTypes": { PDFType: {} },
+        "./pdf2zhTypes": pdfTypes.exports,
         "./preferenceScript": { loadLLMApisFromPrefs: () => {} },
         "./pdf2zhServerErrors": serverErrors,
         axios: {
@@ -111,22 +145,46 @@ function harness(
         Error,
         TypeError,
         setTimeout,
-        fetch: async (_url: string, options: RequestInit) => {
+        Date: clock
+            ? class extends Date {
+                  static now() {
+                      return clock.now();
+                  }
+              }
+            : Date,
+        fetch: async (url: string, options: RequestInit) => {
             calls.posts++;
-            return fetchImpl?.(options);
+            return fetchImpl?.(options, url);
         },
         PathUtils: { filename: () => "paper.pdf" },
-        Zotero: { Promise: { delay: async () => {} } },
+        Zotero: {
+            Promise: { delay: async (delay: number) => clock?.advance(delay) },
+            Utilities: { randomString: () => clientRequestId },
+        },
         ztoolkit: {
             log: () => {},
-            getGlobal: (key: string) =>
-                key === "alert"
-                    ? (message: string) => alerts.push(message)
-                    : { getSelectedItems: () => selectedItems },
+            getGlobal(key: string) {
+                if (key === "alert") {
+                    return (message: string) => alerts.push(message);
+                }
+                if (key === "window") {
+                    return {
+                        AbortController,
+                        fetch: context.fetch,
+                        setTimeout: clock?.setTimeout ?? setTimeout,
+                        clearTimeout: clock?.clearTimeout ?? clearTimeout,
+                    };
+                }
+                return { getSelectedItems: () => selectedItems };
+            },
         },
     };
+    const taskClient = { ...context, exports: {} };
+    runInNewContext(taskClientSource, taskClient);
+    dependencies["./pdf2zhTaskClient"] = taskClient.exports;
     runInNewContext(source, context);
     const helper = context.exports.PDF2zhHelperFactory;
+    const readServerConfig = helper.getServerConfig.bind(helper);
     helper.getServerConfig = () => ({
         serverUrl: "http://localhost:8890/",
         engine: "pdf2zh_next",
@@ -137,10 +195,9 @@ function harness(
         attachment,
         filepath: "/tmp/paper.pdf",
     });
-    helper.getFileType = () => "origin";
-    helper.getOperationValidationError = () => null;
     const getActiveLLMApiConfig = helper.getActiveLLMApiConfig;
     helper.getActiveLLMApiConfig = () => null;
+    const importResponse = helper.handleResponse.bind(helper);
     helper.handleResponse = async () => {};
     helper.prepareFileData = async () => {
         calls.files++;
@@ -151,6 +208,8 @@ function harness(
         alerts,
         calls,
         getActiveLLMApiConfig,
+        importResponse,
+        readServerConfig,
         validatePDFAttachment,
         selectedItems,
         localFile,
@@ -158,11 +217,31 @@ function harness(
     };
 }
 
+test("only Next requests send the saved per-role typography overrides", () => {
+    const typography = '{"heading":{"scale":1.15,"latin_family":"serif"}}';
+    for (const engine of ["pdf2zh_next", "pdf2zh", "wenyi"]) {
+        const defaults = Object.fromEntries(Object.entries(wenyi.WENYI_DEFAULTS).map(
+            ([key, value]) => [`wenyi.${key}`, value],
+        ));
+        const { readServerConfig } = harness(async () => ({}), undefined, undefined, { ...defaults, engine, typography });
+        assert.equal(readServerConfig("mono").typography, engine === "pdf2zh_next" ? typography : undefined);
+    }
+    const { readServerConfig } = harness(async () => ({}), undefined, undefined, { engine: "pdf2zh_next" });
+    assert.equal(readServerConfig("mono").typography, undefined);
+});
+
+test("an explicitly reset typography profile is sent to Next", () => {
+    const { readServerConfig } = harness(async () => ({}), undefined, undefined, {
+        engine: "pdf2zh_next", typography: "{}",
+    });
+    assert.equal(readServerConfig("mono").typography, "{}");
+});
+
 test("Server off: one popup for a batch, no PDF read or translation POST", async () => {
     const { helper, calls, alerts } = harness(async () => {
         throw new TypeError("NetworkError when attempting to fetch resource.");
     });
-    await helper.processWorker("translate");
+    await helper.processWorker("mono");
     assert.deepEqual(calls, { batch: 0, files: 0, posts: 0, health: 1 });
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-unreachable-help/);
@@ -190,7 +269,7 @@ test("custom glossary is included in translation requests only on a supporting S
         },
         "source,target\nattention,注意力\n",
     );
-    await connected.helper.processWorker("translate");
+    await connected.helper.processWorker("mono");
     assert.equal(bodies.length, 3);
     assert.equal(connected.calls.health, 1);
     for (const body of bodies) {
@@ -198,17 +277,12 @@ test("custom glossary is included in translation requests only on a supporting S
         // 请求体原样携带, 全程不读磁盘。
         assert.equal(body.glossaryCsv, "source,target\nattention,注意力\n");
     }
-    bodies.length = 0;
-    await connected.helper.processWorker("crop");
-    assert.equal(bodies.length, 3);
-    assert.ok(bodies.every((body) => !("glossaryCsv" in body)));
-
     const old = harness(
         async () => ({ status: 200, data: { status: "ok", version: "4.1.7" } }),
         undefined,
         "source,target\nattention,注意力\n",
     );
-    await old.helper.processWorker("translate");
+    await old.helper.processWorker("dual");
     assert.equal(old.calls.posts, 0);
     assert.match(old.alerts[0], /glossary-error-server/);
 });
@@ -250,32 +324,130 @@ test("selecting a parent and its PDF submits the attachment once and keeps disti
         submitted.push(item.id);
         return { fileName: "paper.pdf", base64: "test-pdf" };
     };
-    await helper.processWorker("translate");
+    await helper.processWorker("mono");
     assert.deepEqual(submitted, [11, 12]);
     assert.equal(calls.posts, 2);
 });
 
-test("invalid translation output choices stop the whole batch before preflight, but cropping needs no translation output selection", async () => {
-    const { helper, alerts, calls } = harness(async () => ({
-        status: 200,
-        data: { status: "ok", version: "4.1.8" },
-    }));
-    const config = {
-        engine: "pdf2zh",
-        serverUrl: "http://localhost:8890",
-        babeldoc: "true",
-        compare: "false",
+test("each menu choice submits one edition per original PDF despite saved output settings from older versions", async () => {
+    const preferences = {
+        ...Object.fromEntries(
+            Object.entries(wenyi.WENYI_DEFAULTS).map(([key, value]) => [
+                `wenyi.${key}`,
+                value,
+            ]),
+        ),
+        engine: "pdf2zh_next",
+        new_serverip: "http://localhost:8890",
+        mono: false,
+        dual: false,
+        "mono-cut": true,
+        "dual-cut": true,
+        "crop-compare": true,
+        compare: true,
+        noMono: true,
+        noDual: true,
+        dualMode: "TB",
+        "wenyi.mono": "false",
+        "wenyi.bilingual": "false",
     };
-    helper.getServerConfig = () => config;
-    await helper.processWorker("translate");
-    assert.deepEqual(alerts, ["operation-error-no-output-selected"]);
-    config.compare = "true";
-    await helper.processWorker("translate");
-    assert.equal(alerts[1], "operation-error-babeldoc-compare");
-    assert.equal(calls.health, 0);
-    assert.equal(calls.posts, 0);
-    await helper.processWorker("crop");
-    assert.equal(calls.batch, 1);
+    const requests: Array<{ url: string; body: any }> = [];
+    const { helper, alerts, readServerConfig, selectedItems } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                version: "4.1.8",
+                supportsGlossaryUpload: true,
+            },
+        }),
+        async (options, url) => {
+            requests.push({ url, body: JSON.parse(String(options.body)) });
+            return {
+                ok: true,
+                text: async () =>
+                    '{"status":"success","fileList":["test.pdf"]}',
+            };
+        },
+        "source,target\na,b",
+        preferences,
+    );
+    helper.getServerConfig = readServerConfig;
+    helper.getActiveLLMApiConfig = (service: string) =>
+        service === "deepseek" ? { service, apiKey: "test-key" } : null;
+    selectedItems.splice(1);
+    for (const [engine, babeldoc, output, expected] of [
+        ["pdf2zh_next", false, "mono", "mono"],
+        ["pdf2zh_next", false, "dual", "dual"],
+        ["pdf2zh", false, "mono", "mono"],
+        ["pdf2zh", false, "dual", "compare"],
+        ["pdf2zh", true, "dual", "dual"],
+        ["wenyi", false, "mono", "mono"],
+        ["wenyi", false, "dual", "dual"],
+    ] as const) {
+        preferences.engine = engine;
+        Object.assign(preferences, { babeldoc });
+        requests.length = 0;
+        await helper.processWorker(output);
+        assert.deepEqual(alerts, []);
+        assert.equal(requests.length, 1, `${engine} ${output}`);
+        const [{ url, body }] = requests;
+        assert.match(url, /\/translate$/);
+        assert.deepEqual(
+            [
+                "mono",
+                "dual",
+                "compare",
+                "mono_cut",
+                "dual_cut",
+                "crop_compare",
+            ].filter((key) => body[key] === "true"),
+            [expected],
+        );
+        assert.equal(body.noMono, String(output !== "mono"));
+        assert.equal(body.noDual, String(output !== "dual"));
+        assert.equal(body.dualMode, "LR");
+    }
+});
+
+test("legacy comparison results import as one bilingual attachment with the bilingual open preference", async () => {
+    const { helper, importResponse, readServerConfig } = harness(
+        async () => ({}),
+        undefined,
+        undefined,
+        { engine: "pdf2zh", "dual-open": true },
+    );
+    const imports: any[] = [];
+    helper.fetchAndAttachPDF = async (attachment: any) => {
+        imports.push(attachment);
+    };
+    const config = readServerConfig("dual");
+    await importResponse(
+        {
+            status: "success",
+            fileList: ["paper-mono.pdf", "paper-compare.pdf"],
+            filePaths: ["/test/paper-mono.pdf", "/test/paper-compare.pdf"],
+        },
+        {},
+        config,
+    );
+    assert.deepEqual(
+        imports.map(({ type, localPath, options }) => [
+            type,
+            localPath,
+            options.openAfterProcess,
+        ]),
+        [["dual", "/test/paper-compare.pdf", true]],
+    );
+    await assert.rejects(
+        importResponse(
+            { status: "success", fileList: ["paper-mono.pdf"] },
+            {},
+            config,
+        ),
+        /operation-error-output-mismatch/,
+    );
+    assert.equal(imports.length, 1);
 });
 
 test("a mixed batch counts cancelled, failed and successful files separately and continues in order", async () => {
@@ -356,7 +528,7 @@ test("an unrelated service cannot receive the selected PDFs", async () => {
         status: 200,
         data: "<html>Login</html>",
     }));
-    await helper.processWorker("translate");
+    await helper.processWorker("mono");
     assert.equal(calls.batch, 0);
     assert.equal(calls.posts, 0);
     assert.match(alerts[0], /server-error-unexpected-response/);
@@ -367,7 +539,7 @@ test("a healthy Server is checked only once before starting the batch", async ()
         status: 200,
         data: { status: "ok", version: "4.1.7" },
     }));
-    await helper.processWorker("translate");
+    await helper.processWorker("mono");
     assert.equal(calls.health, 1);
     assert.equal(calls.batch, 1);
     assert.equal(alerts.length, 0);
@@ -465,6 +637,385 @@ test("one interrupted poll recovers without losing or resubmitting the task", as
     assert.equal(calls.posts, 0);
 });
 
+test("a recoverable job reads its restored record directly by task ID", async () => {
+    const paths: string[] = [];
+    const { helper } = harness(async (url) => {
+        paths.push(new URL(url).pathname);
+        return {
+            status: 200,
+            data: {
+                status: "success",
+                task: {
+                    taskId: "task-1",
+                    state: "succeeded",
+                    fileList: ["out.pdf"],
+                },
+            },
+        };
+    });
+    const result = await helper.waitForAcceptedTask(
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        "task-1",
+    );
+    assert.deepEqual(paths, ["/api/tasks/task-1"]);
+    assert.equal(result.fileList[0], "out.pdf");
+});
+
+test("an unknown recoverable task stops without repeatedly listing jobs", async () => {
+    const paths: string[] = [];
+    const { helper } = harness(async (url) => {
+        paths.push(new URL(url).pathname);
+        return {
+            status: 404,
+            data: { status: "error", errorType: "TaskNotFound" },
+        };
+    });
+    await assert.rejects(
+        helper.waitForAcceptedTask(
+            { ...helper.getServerConfig(), recoverableJobs: true },
+            "task-1",
+        ),
+        /operation-error-task-missing/,
+    );
+    assert.deepEqual(paths, ["/api/tasks/task-1"]);
+});
+
+test("a lost response retries the same submission ID only on a recoverable Server", async () => {
+    const submittedIds: string[] = [];
+    const { helper } = harness(
+        async () => assert.fail("a synchronous success does not need polling"),
+        async (options) => {
+            const requestId = (options.headers as Record<string, string>)[
+                "X-PDF2zh-Request-Id"
+            ];
+            submittedIds.push(requestId);
+            if (submittedIds.length === 1) throw new TypeError("NetworkError");
+            return {
+                ok: true,
+                status: 200,
+                text: async () => '{"status":"success","fileList":["out.pdf"]}',
+            };
+        },
+    );
+    const outcome = await helper.sendRequest(
+        { fileName: "paper.pdf", base64: "mock" },
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        "translate",
+    );
+    assert.equal(outcome.status, "success");
+    assert.deepEqual(submittedIds, [clientRequestId, clientRequestId]);
+});
+
+test("a stalled recoverable upload aborts after ten minutes and replays with the remaining window", async () => {
+    const clock = uploadClock();
+    const attempts: RequestInit[] = [];
+    const { helper } = harness(
+        async () => assert.fail("this synchronous result needs no polling"),
+        async (options) => {
+            attempts.push(options);
+            if (attempts.length === 1) {
+                return new Promise((_resolve, reject) =>
+                    options.signal?.addEventListener(
+                        "abort",
+                        () => reject(new Error("Fetch aborted")),
+                        { once: true },
+                    ),
+                );
+            }
+            return {
+                ok: true,
+                status: 200,
+                text: async () => '{"status":"success","fileList":["out.pdf"]}',
+            };
+        },
+        undefined,
+        {},
+        clock,
+    );
+    const submission = helper.sendRequest(
+        { fileName: "paper.pdf", base64: "mock" },
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        "translate",
+    );
+    assert.deepEqual(clock.scheduled, [600_000]);
+    clock.advance(599_999);
+    assert.equal(attempts[0].signal?.aborted, false);
+    clock.advance(1);
+    assert.equal((await submission).status, "success");
+    assert.deepEqual(clock.scheduled, [600_000, 29_000]);
+    assert.equal(attempts[0].signal?.aborted, true);
+    assert.equal(attempts[1].signal?.aborted, false);
+    assert.equal(attempts[1].body, attempts[0].body);
+    assert.deepEqual(attempts[1].headers, attempts[0].headers);
+    assert.equal(clock.pendingTimers(), 0);
+});
+
+test("the recoverable submission deadline also aborts stalled response bodies", async () => {
+    const clock = uploadClock();
+    const signals: AbortSignal[] = [];
+    const bodyReading = [
+        Promise.withResolvers<void>(),
+        Promise.withResolvers<void>(),
+    ];
+    const { helper, calls } = harness(
+        async () => assert.fail("no complete acknowledgement was received"),
+        async ({ signal }) => ({
+            ok: true,
+            status: 200,
+            text: () =>
+                new Promise((_resolve, reject) => {
+                    if (!signal) return;
+                    signals.push(signal);
+                    signal.addEventListener(
+                        "abort",
+                        () => reject(new Error("Body aborted")),
+                        { once: true },
+                    );
+                    bodyReading[signals.length - 1].resolve();
+                }),
+        }),
+        undefined,
+        {},
+        clock,
+    );
+    const submission = helper.sendRequest(
+        { fileName: "paper.pdf", base64: "mock" },
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        "translate",
+    );
+    assert.deepEqual(clock.scheduled, [600_000]);
+    const rejected = assert.rejects(
+        submission,
+        (error: unknown) =>
+            error instanceof serverErrors.ServerRequestError &&
+            error.kind === "timeout" &&
+            error.phase === "submit",
+    );
+    await bodyReading[0].promise;
+    clock.advance(600_000);
+    await bodyReading[1].promise;
+    assert.deepEqual(clock.scheduled, [600_000, 29_000]);
+    clock.advance(29_000);
+    await rejected;
+    assert.equal(calls.posts, 2);
+    assert.deepEqual(
+        signals.map((signal) => signal.aborted),
+        [true, true],
+    );
+    assert.equal(clock.pendingTimers(), 0);
+});
+
+test("a legacy synchronous upload keeps waiting without a deadline or a replay", async () => {
+    const clock = uploadClock();
+    const pendingResponse = Promise.withResolvers<unknown>();
+    const { helper, calls } = harness(
+        async () => assert.fail("this synchronous result needs no polling"),
+        async (options) => {
+            assert.equal(options.signal, undefined);
+            return pendingResponse.promise;
+        },
+        undefined,
+        {},
+        clock,
+    );
+    const submission = helper.sendRequest(
+        { fileName: "paper.pdf", base64: "mock" },
+        helper.getServerConfig(),
+        "translate",
+    );
+    clock.advance(600_001);
+    pendingResponse.resolve({
+        ok: true,
+        status: 200,
+        text: async () => '{"status":"success","fileList":["out.pdf"]}',
+    });
+    assert.equal((await submission).status, "success");
+    assert.equal(calls.posts, 1);
+    assert.deepEqual(clock.scheduled, []);
+});
+
+test("recoverable submission keeps the request body and polls the Server's task ID after repeated disconnects", async () => {
+    const taskId = "146356f7-7510-4823-a7d2-102f071220c7";
+    const submissions: RequestInit[] = [];
+    const polls: string[] = [];
+    const progress: string[] = [];
+    const { helper } = harness(
+        async (url) => {
+            polls.push(new URL(url).pathname);
+            return {
+                status: 200,
+                data: {
+                    task: { taskId, state: "succeeded", fileList: ["out.pdf"] },
+                },
+            };
+        },
+        async (options) => {
+            submissions.push(options);
+            if (submissions.length === 1) throw new Error("Request timed out");
+            if (submissions.length === 2)
+                throw new TypeError("Failed to fetch");
+            if (submissions.length === 3) {
+                return {
+                    ok: false,
+                    status: 502,
+                    text: async () => "Gateway restarting",
+                };
+            }
+            if (submissions.length === 4) {
+                return {
+                    ok: false,
+                    status: 429,
+                    text: async () =>
+                        '{"status":"error","message":"Queue full"}',
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify({ status: "accepted", taskId }),
+            };
+        },
+    );
+    const result = await helper.sendRequest(
+        { fileName: "paper.pdf", base64: "mock" },
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        "translate",
+        (event: { phase: string }) => progress.push(event.phase),
+    );
+    assert.equal(result.fileList[0], "out.pdf");
+    assert.equal(submissions.length, 5);
+    assert.equal(submissions[2].signal?.aborted, true);
+    assert.equal(submissions[3].signal?.aborted, true);
+    assert.equal(submissions[4].signal?.aborted, false);
+    for (const attempt of submissions) {
+        assert.equal(
+            (attempt.headers as Record<string, string>)["X-PDF2zh-Request-Id"],
+            clientRequestId,
+        );
+        assert.equal(attempt.body, submissions[0].body);
+    }
+    assert.deepEqual(polls, [`/api/tasks/${taskId}`]);
+    assert.equal(progress.filter((phase) => phase === "accepted").length, 1);
+});
+
+test("a recoverable submission reports an initial queue rejection without replaying it", async () => {
+    const { helper, calls } = harness(
+        async () => assert.fail("a rejected submission has no task to poll"),
+        async () => ({
+            ok: false,
+            status: 429,
+            text: async () => '{"status":"error","message":"Queue full"}',
+        }),
+    );
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "mock" },
+            { ...helper.getServerConfig(), recoverableJobs: true },
+            "translate",
+        ),
+        /Queue full/,
+    );
+    assert.equal(calls.posts, 1);
+});
+
+test("losing the body of an initial 429 does not make the submission ambiguous", async () => {
+    const { helper, calls } = harness(
+        async () => assert.fail("a rejected submission has no task to poll"),
+        async () => ({
+            ok: false,
+            status: 429,
+            text: async () => {
+                throw new TypeError("Incomplete response");
+            },
+        }),
+    );
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "mock" },
+            { ...helper.getServerConfig(), recoverableJobs: true },
+            "translate",
+        ),
+        (error: unknown) =>
+            error instanceof serverErrors.ServerRequestError &&
+            error.status === 429,
+    );
+    assert.equal(calls.posts, 1);
+});
+
+test("a recoverable poll waits through a transient gateway response without another POST", async () => {
+    const taskId = "task-1";
+    const paths: string[] = [];
+    const updates: string[] = [];
+    const { helper, calls } = harness(async (url) => {
+        paths.push(new URL(url).pathname);
+        if (paths.length === 1) {
+            return { status: 503, data: "Server restarting" };
+        }
+        return {
+            status: 200,
+            data: {
+                task: { taskId, state: "succeeded", fileList: ["out.pdf"] },
+            },
+        };
+    });
+    const result = await helper.waitForAcceptedTask(
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        taskId,
+        (update: { message: string }) => updates.push(update.message),
+    );
+    assert.equal(result.fileList[0], "out.pdf");
+    assert.deepEqual(paths, ["/api/tasks/task-1", "/api/tasks/task-1"]);
+    assert.deepEqual(updates, ["operation-progress-reconnecting"]);
+    assert.equal(calls.posts, 0);
+});
+
+test("an explicitly running recoverable task does not import stale success metadata", async () => {
+    const taskId = "task-1";
+    let polls = 0;
+    const { helper } = harness(async () => {
+        const task =
+            ++polls === 1
+                ? {
+                      taskId,
+                      state: "running",
+                      status: "success",
+                      fileList: ["stale.pdf"],
+                  }
+                : { taskId, state: "succeeded", fileList: ["out.pdf"] };
+        return { status: 200, data: { task } };
+    });
+    const result = await helper.waitForAcceptedTask(
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        taskId,
+    );
+    assert.equal(result.fileList[0], "out.pdf");
+    assert.equal(polls, 2);
+});
+
+test("cancellation waits for worker cleanup before returning a result", async () => {
+    const taskId = "task-1";
+    const frames = [
+        {
+            taskId,
+            state: "cancelling",
+            status: "success",
+            fileList: ["stale.pdf"],
+        },
+        { taskId, state: "cancelled" },
+    ];
+    const { helper } = harness(async () => ({
+        status: 200,
+        data: { task: frames.shift() },
+    }));
+    const result = await helper.waitForAcceptedTask(
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        taskId,
+    );
+    assert.equal(result.status, "cancelled");
+    assert.equal(frames.length, 0);
+});
+
 test("older Servers can still provide completed tasks through history", async () => {
     const { helper } = harness(async (url) =>
         url.endsWith("/tasks")
@@ -556,6 +1107,181 @@ test("custom providers are blocked before translation on old Servers and submitt
     }
 });
 
+test("native API protocols require explicit Server support before submitting the PDF", async () => {
+    for (const [apiType, protocols, submit, endpoint = "translate"] of [
+        ["openai-responses", undefined, false],
+        ["openai-responses", ["anthropic-messages"], false],
+        ["openai-responses", ["openai-responses"], true],
+        [
+            "anthropic-messages",
+            ["openai-responses", "anthropic-messages"],
+            true,
+        ],
+        ["openai-responses", undefined, false, "compare"],
+        ["anthropic-messages", ["anthropic-messages"], true, "crop-compare"],
+    ] as const) {
+        const submitted: any[] = [];
+        const { helper, calls, apis, getActiveLLMApiConfig } = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    status: "ok",
+                    customServices: true,
+                    llmApiProtocols: protocols,
+                },
+            }),
+            async (options) => {
+                submitted.push(JSON.parse(String(options.body)).llm_api);
+                return { ok: true, text: async () => '{"status":"success"}' };
+            },
+        );
+        apis.set("lab", {
+            service: "Lab Gateway",
+            activate: true,
+            apiType,
+            apiKey: "test-only",
+            apiUrl: "https://example.test/v1",
+            model: "test-model",
+            extraData: { openai_compatible_reasoning_effort: "low" },
+        });
+        helper.getActiveLLMApiConfig = getActiveLLMApiConfig;
+        const send = helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            { ...helper.getServerConfig(), next_service: "Lab Gateway" },
+            endpoint,
+        );
+        if (submit) {
+            await send;
+            assert.equal(submitted[0]?.apiType, apiType);
+            assert.equal(submitted[0]?.configMode, "replace");
+        } else {
+            await assert.rejects(
+                send,
+                /custom-service-protocol-server-required/,
+            );
+            assert.equal(calls.posts, 0);
+        }
+        assert.equal(calls.health, 1);
+    }
+});
+
+test("native API batches reuse the preflight health response", async () => {
+    const submitted: Record<string, unknown>[] = [];
+    const { helper, calls, alerts } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                version: "4.1.8",
+                llmApiProtocols: ["openai-responses"],
+            },
+        }),
+        async ({ body }) => {
+            submitted.push(JSON.parse(String(body)));
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+    );
+    helper.getActiveLLMApiConfig = () => ({
+        service: "Lab Gateway",
+        apiType: "openai-responses",
+        apiKey: "test-only",
+        model: "test-model",
+    });
+
+    await helper.processWorker("mono");
+
+    assert.equal(calls.health, 1);
+    assert.equal(submitted.length, 3);
+    assert.deepEqual(alerts, []);
+    for (const body of submitted) {
+        assert.equal(
+            (body.llm_api as { apiType: string }).apiType,
+            "openai-responses",
+        );
+        assert.equal("serverCapabilities" in body, false);
+    }
+});
+
+test("PDF-only operations submit to older Servers without the selected native API", async () => {
+    const submitted: { url: string; body: Record<string, unknown> }[] = [];
+    const { helper, calls, apis, getActiveLLMApiConfig } = harness(
+        async () => ({
+            status: 200,
+            data: { status: "ok", version: "4.1.8", customServices: true },
+        }),
+        async ({ body }, url) => {
+            submitted.push({ url, body: JSON.parse(String(body)) });
+            return {
+                ok: true,
+                text: async () =>
+                    '{"status":"success","fileList":["output.pdf"]}',
+            };
+        },
+    );
+    apis.set("lab", {
+        service: "Lab Gateway",
+        activate: true,
+        apiType: "anthropic-messages",
+        apiKey: "test-only",
+        apiUrl: "https://example.test/v1",
+        model: "test-model",
+    });
+    helper.getActiveLLMApiConfig = getActiveLLMApiConfig;
+    for (const [endpoint, fileName, engine = "pdf2zh_next"] of [
+        ["crop", "paper.pdf"],
+        ["compare", "paper-dual.pdf"],
+        ["crop-compare", "paper-dual.pdf"],
+        ["crop-compare", "paper-dual-cut.pdf"],
+        ["crop", "paper-dual.pdf", "pdf2zh"],
+    ] as const) {
+        const config = {
+            ...helper.getServerConfig(),
+            engine,
+            service: "Lab Gateway",
+            next_service: "Lab Gateway",
+        };
+        const result = await helper.sendRequest(
+            { fileName, base64: "offline-fixture" },
+            config,
+            endpoint,
+        );
+        const request = submitted.at(-1)!;
+        const serviceField = engine === "pdf2zh" ? "service" : "next_service";
+        assert.equal(result.status, "success");
+        assert.equal(request.url, `http://localhost:8890/${endpoint}`);
+        assert.equal(Object.hasOwn(request.body, "llm_api"), false);
+        assert.equal(request.body[serviceField], "bing");
+        assert.equal(config[serviceField], "Lab Gateway");
+    }
+    assert.equal(calls.health, 0);
+    assert.equal(calls.posts, 5);
+});
+
+test("legacy PDF2zh rejects a previously selected service that changes to a native API", async () => {
+    const { helper, calls } = harness(
+        async () => ({ status: 200, data: { status: "ok" } }),
+        async () => ({ ok: true, text: async () => '{"status":"success"}' }),
+    );
+    helper.getActiveLLMApiConfig = () => ({
+        service: "Lab Gateway",
+        apiType: "anthropic-messages",
+    });
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine: "pdf2zh",
+                service: "Lab Gateway",
+            },
+            "translate",
+        ),
+        /custom-service-protocol-engine-required/,
+    );
+    assert.equal(calls.health, 0);
+    assert.equal(calls.posts, 0);
+});
+
 test("local attachment fallback validates PDF bytes before importing into Zotero", async () => {
     const { helper, localFile } = harness(async () => ({}));
     let writes = 0;
@@ -602,7 +1328,7 @@ test("a capability-check outage is reported before sending the PDF", async () =>
     await assert.rejects(
         helper.sendRequest(
             { fileName: "paper.pdf", base64: "offline-fixture" },
-            { ...helper.getServerConfig(), skipReferences: "true" },
+            { ...helper.getServerConfig(), tableMode: "fixed" },
             "translate",
         ),
         (error: unknown) => {
@@ -613,6 +1339,40 @@ test("a capability-check outage is reported before sending the PDF", async () =>
         },
     );
     assert.equal(calls.posts, 0);
+});
+
+test("an old saved reference preference never affects Next PDF translation", async () => {
+    const { helper, calls, readServerConfig } = harness(
+        async () => ({ status: 503, data: {} }),
+        async ({ body }) => {
+            assert.equal(
+                Object.hasOwn(JSON.parse(String(body)), "skipReferences"),
+                false,
+            );
+            return {
+                ok: true,
+                text: async () =>
+                    JSON.stringify({
+                        status: "success",
+                        fileList: ["mono.pdf"],
+                    }),
+            };
+        },
+        undefined,
+        {
+            new_serverip: "http://localhost:8890/",
+            engine: "pdf2zh_next",
+            mono: true,
+            skipReferences: true,
+        },
+    );
+    await helper.sendRequest(
+        { fileName: "paper.pdf", base64: "offline-fixture" },
+        readServerConfig(),
+        "translate",
+    );
+    assert.equal(calls.health, 0);
+    assert.equal(calls.posts, 1);
 });
 
 test("missing and non-PDF attachments produce different preparation messages", async () => {

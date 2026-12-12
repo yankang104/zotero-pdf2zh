@@ -8,6 +8,7 @@ import copy
 import logging
 import re
 import shutil
+import sys
 from pathlib import Path
 
 from utils.deepseek_thinking import EFFORT_PATCH_FLAG, FLASH_PATCH_FLAG
@@ -52,7 +53,6 @@ from utils.table_structure import (
 )
 
 FLAG = "--zotero-table-mode"
-REFERENCE_FLAG = "--zotero-reference-skip"
 # 增强表格 hook 依赖 babeldoc.format.pdf.document_il.midend.* 的内部结构;
 # 0.7.1 重构后这些模块路径已移除(2026-11-28 实测 import 失败), 在新挂点
 # 落地前保持 fail-closed, 用户通过 [ZOTERO:TABLE-SKIP] 标记看到降级原因。
@@ -83,21 +83,22 @@ def warn_native_table_fallback():
 
 
 def prepare_table_runtime_command(command):
-    if (
-        FLAG not in command
-        and REFERENCE_FLAG not in command
-        and FLASH_PATCH_FLAG not in command
-        and MATH_FLAG not in command
-        and EFFORT_PATCH_FLAG not in command
-    ):
+    if not command:
+        return command
+    stem = Path(command[0]).stem.lower()
+    module_index = (
+        command.index("-m") + 1 if stem.startswith("python") and "-m" in command else 0
+    )
+    module = command[module_index] if module_index < len(command) else None
+    is_next = module == "pdf2zh_next" if module_index else stem == "pdf2zh_next"
+    if not is_next:
+        if any(flag in command for flag in (FLAG, FLASH_PATCH_FLAG, MATH_FLAG, EFFORT_PATCH_FLAG)):
+            raise ValueError("Translation policies require the pdf2zh_next Python engine")
         return command
     args = list(command)
     math_compat = MATH_FLAG in args
     if math_compat:
         args.remove(MATH_FLAG)
-    reference_skip = REFERENCE_FLAG in args
-    if reference_skip:
-        args.remove(REFERENCE_FLAG)
     # effort 旗标与 flash 补丁共用同一个安装器(含 validate_settings 绕过)
     flash_patch = FLASH_PATCH_FLAG in args or EFFORT_PATCH_FLAG in args
     for policy_flag in (FLASH_PATCH_FLAG, EFFORT_PATCH_FLAG):
@@ -110,25 +111,17 @@ def prepare_table_runtime_command(command):
             raise ValueError("Missing table mode")
         mode = parse_table_mode(args[index + 1])
         del args[index : index + 2]
-    if not mode and not reference_skip and not flash_patch and not math_compat:
-        return args
-    if not args:
-        raise ValueError("Missing engine command")
-
     executable = Path(shutil.which(args[0]) or args[0])
-    if executable.stem.lower() in ("python", "python3", "python3.12", "python3.11"):
-        module_index = args.index("-m") if "-m" in args else -1
-        if (
-            module_index < 0
-            or module_index + 1 >= len(args)
-            or args[module_index + 1] != "pdf2zh_next"
-        ):
-            raise ValueError("Table modes require a pdf2zh_next Python invocation")
-        engine_args = args[module_index + 2 :]
+    if module_index:
         python = executable
+        engine_args = args[module_index + 1 :]
+    elif executable.parent == Path("."):
+        # System mode can use the console entry point installed in the Server's
+        # interpreter even if its Scripts directory was not added to PATH.
+        python = Path(sys.executable)
+        engine_args = args[1:]
     else:
-        if executable.stem.lower() != "pdf2zh_next":
-            raise ValueError("Table modes require the pdf2zh_next Python engine")
+        executable = executable.resolve()
         candidates = (
             executable.parent / "python.exe",
             executable.parent.parent / "python.exe",
@@ -141,7 +134,6 @@ def prepare_table_runtime_command(command):
     runner = Path(__file__).with_name("table_runner.py")
     return [
         str(python), "-u", str(runner), mode or "none",
-        *([REFERENCE_FLAG] if reference_skip else []),
         *([FLASH_PATCH_FLAG] if flash_patch else []),
         *([MATH_FLAG] if math_compat else []),
         *engine_args,

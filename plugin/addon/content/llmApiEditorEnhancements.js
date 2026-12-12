@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-globals */
-/* global Zotero, DEFAULT_SERVICES, addExtraFieldRow, bindInputSelectValue, currentData, document, fetch, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, updateDeepSeekReasoningEffortState, updateModelOptions */
+/* global Zotero, CHAT_API_TYPE, DEFAULT_SERVICES, URL, addExtraFieldRow, bindInputSelectValue, currentData, document, fetch, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, selectedApiType, updateDeepSeekReasoningEffortState, updateModelOptions */
 
 (() => {
     "use strict";
@@ -107,10 +107,24 @@
         }
 
         if (!base) throw new Error(text("baseUrlRequired"));
-        return {
-            url: base.endsWith("/models") ? base : `${base}/models`,
-            headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-        };
+        const apiType = selectedApiType(service);
+        const url = new URL(base);
+        const path = url.pathname.replace(/\/+$/, "");
+        const prefix = path.replace(
+            /\/(?:chat\/completions|responses|messages)$/,
+            "",
+        );
+        const basePath = !path && apiType !== CHAT_API_TYPE ? "/v1" : prefix;
+        url.pathname = path.endsWith("/models") ? path : `${basePath}/models`;
+
+        const headers = {};
+        if (apiType === "anthropic-messages") {
+            headers["anthropic-version"] = "2023-06-01";
+            if (apiKey) headers["x-api-key"] = apiKey;
+        } else if (apiKey) {
+            headers.Authorization = `Bearer ${apiKey}`;
+        }
+        return { url: url.toString(), headers };
     }
 
     async function requestJson(url, headers) {

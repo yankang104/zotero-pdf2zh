@@ -44,7 +44,7 @@ python server.py --host 0.0.0.0
 | Status | Legacy compatibility | **Recommended** |
 | Config | `config.json` | `config.toml` |
 | Custom fonts | Supported | Primarily upstream font-family selection |
-| Dual layouts | Basic | LR side-by-side / TB alternating pages |
+| Bilingual output | The Server pairs the original and translated pages | The engine renders both side by side |
 | OCR / table / glossary features | Fewer | More complete |
 | DeepSeek V4 Thinking | N/A | Supported in 2.9.0+ |
 
@@ -87,17 +87,11 @@ Thinking controls appear only in the shared LLM configuration.
 annotation/link placement stage (`pipeline.annotation_alignment`), not PDF page
 geometry or side-by-side layout.
 
-Under **Default Generated File**, monolingual output defaults to checked and
-bilingual output to unchecked. Select either or both; at least one edition is
-required. Each edition uses the same **Automatically Open After Generation**
-preference as PDF2zh. Wenyi's edition choices are saved separately from PDF2zh's
-generation settings.
-Enabling bilingual output unlocks **Bilingual order (left to right)**:
-**Translation first** (default) puts the translation on the left, and
-**Original first** puts the original on the left. Disabling bilingual output
-retains the selected order for next time. This requires a Wenyi CLI that applies
-`output.bilingual_order` to PDF exports; older CLIs always put the original on
-the left and must be updated to use this option.
+Right-click the original PDF and choose **Translate to Monolingual PDF** or
+**Translate to Bilingual PDF**. Under **Translation Results**, you can enable
+automatic opening for either edition and set **Bilingual order (left to right)**.
+**Translation first** is the default. **Original first** puts the original on the left.
+This setting requires a Wenyi CLI that applies `output.bilingual_order` to PDF exports.
 
 The key is injected only into the task's CLI process, not task files or the bridge.
 Use a trusted Server and HTTPS for remote connections. The CLI and AGPL BabelDOC
@@ -262,43 +256,11 @@ Thinking Control requires a compatible actual `pdf2zh_next` runtime. New configu
 
 The old `pool size = qps × 10` guidance is obsolete. For the Bing and Google limitations on a single worker and translated pages, see [known issues](./faq/plugin-features.md#known-issues).
 
-## Dual PDF Layouts
+## Side-by-side bilingual order
 
-### Side by Side / LR
+In PDF2zh Next, the original appears on the left by default. Select **Put the translation on the left in bilingual PDFs** to reverse the order. Enhance Compatibility can also put the translation on the left.
 
-Original and translated content share one page side by side.
-
-With the upstream default order, this normally means:
-
-```text
-Original | Translation
-```
-
-Enabling **Translation First** reverses the order.
-
-### Alternating Pages / TB
-
-Original and translated pages alternate.
-
-::: info Historical label
-Older UI/docs called TB “Top & Bottom”. In the current upstream behavior it means **Alternating Pages**, not a same-page vertical layout.
-:::
-
-## PDF Post-processing
-
-v4.1.0 tracks PDF operation state to avoid invalid repeated processing:
-
-```text
-origin
-→ mono / dual(LR/TB)
-→ mono-cut / dual-cut / compare / crop-compare
-```
-
-`compare` and `crop-compare` are terminal results. Repeating the same operation on a terminal file is blocked before upload.
-
-When Crop or Crop-Compare is requested for an LR dual PDF, the Server first normalizes the layout internally and then completes the real `dual-cut` / `crop-compare` operation. The internal LR→TB conversion is no longer mistaken for the final result.
-
-See [Translation Options](/en/guide/translation-options).
+See [Translation Options](./translation-options.md) for the menu actions and automatic-open preferences.
 
 ## Other pdf2zh_next Options
 

@@ -3,13 +3,16 @@
 # zotero-pdf2zh
 import os
 from flask import Flask, request, jsonify, send_file, Response
+from werkzeug.exceptions import ClientDisconnected, RequestEntityTooLarge
 from werkzeug.serving import WSGIRequestHandler
 import base64
+import hashlib
 import subprocess
 import json, toml
 import shutil
 import tempfile
 from pathlib import Path
+from functools import partial
 from pypdf import PdfReader
 from utils.venv import VirtualEnvManager
 from utils.environment_lifecycle import (
@@ -19,7 +22,7 @@ from utils.environment_lifecycle import (
     pdf2zh_next_meets_minimum,
     read_versions,
 )
-from utils.config import Config, clear_saved_credential
+from utils.config import NATIVE_API_PROTOCOLS, Config, clear_saved_credential
 from utils.glossary_upload import temporary_glossary, validate_glossary_csv
 from utils.config_migration import prepare_config_files
 from utils.cropper import Cropper
@@ -38,13 +41,17 @@ from datetime import datetime  # 用于记录任务开始/结束时间
 from utils.auto_update import check_for_updates, fetch_and_show_notices, perform_update_optimized
 from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
-from utils.task_manager import task_manager
+from utils.task_manager import TaskRequestConflict, task_manager
+from utils.job_queue import JobQueue
 from utils.error_catalog import classify_error_blob
 from utils.execute import recent_engine_output
 from utils.execute import engine_tail_for_error
 from utils.execute import clear_engine_tail
 # 导入带进度解析的命令执行器
-from utils.execute import execute_with_progress
+from utils.execute import (
+    NATIVE_API_PROTOCOL_FLAG, execute_with_progress, llm_api_protocols_for_runtime,
+    prepare_llm_api_runtime,
+)
 from utils.table_mode import TABLE_MODES, validate_table_runtime
 from utils.pdf2zh_font_retry import execute_legacy_pdf_with_font_fallback
 from utils.wenyi import WenyiAdapter
@@ -183,6 +190,30 @@ class _QuietAccessHandler(WSGIRequestHandler):
         super().log_request(code, size)
 
 
+class InvalidPDFOperation(ValueError):
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _readable_pdf(path):
+    """Reject incomplete output before publishing it or using it for post-processing."""
+    try:
+        with open(path, 'rb') as stream:
+            if stream.read(5) != b'%PDF-':
+                return False
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, size - 4096))
+            if b'%%EOF' not in stream.read():
+                return False
+            stream.seek(0)
+            reader = PdfReader(stream)
+            return len(reader.pages) > 0 and all(page is not None for page in reader.pages)
+    except Exception:
+        # The parser raises different exception types for invalid xrefs and page trees.
+        return False
+
+
 class _JobFiles:
     """Isolate engine files and publish results under unique download names."""
     def __init__(self, output_root, input_name):
@@ -218,7 +249,7 @@ class _JobFiles:
         # fails. Never publish the uploaded source as a translated result.
         paths = [path for path in self.directory.iterdir()
                  if path.is_file() and path.name != self.input_name
-                 and (path.suffix.lower() == '.pdf'
+                 and ((path.suffix.lower() == '.pdf' and _readable_pdf(path))
                       or (save_glossary and path.name.endswith('.glossary.csv')))]
         self.publish(paths)
 
@@ -233,6 +264,16 @@ class PDFTranslator:
 
     def __init__(self, args):
         self.app = Flask(__name__)
+        self._args = args
+        self.app.config["MAX_CONTENT_LENGTH"] = getattr(args, "max_upload_mib", 256) * 1024**2
+        self._jobs = JobQueue(
+            getattr(args, "max_concurrent_jobs", 1),
+            getattr(args, "max_pending_jobs", 4),
+        )
+        if getattr(args, "port", 0):
+            task_manager.use_database(
+                Path(output_folder) / ".task-state" / f"{args.port}.sqlite3"
+            )
         if args.enable_venv:
             self.env_manager = VirtualEnvManager(config_path[venv], venv_name, args.env_tool, args.enable_mirror, args.skip_install, args.mirror_source)
         self.cropper = Cropper()
@@ -286,6 +327,7 @@ class PDFTranslator:
         # 新增：历史记录 API - 供 index.html 前端获取翻译历史
         self.app.add_url_rule('/api/history', 'history', self.get_history)
         self.app.add_url_rule('/api/tasks', 'tasks', self.get_tasks)
+        self.app.add_url_rule('/api/tasks/<task_id>', 'task', self.get_task)
         # Wenyi registers a separate stop event for each task.
         self.app.add_url_rule('/api/task/cancel', 'task_cancel', self.task_cancel, methods=['POST'])
         # 新增：配置信息 API - 供 index.html 前端显示当前服务配置
@@ -308,12 +350,15 @@ class PDFTranslator:
             'message': 'PDF2zh Server is running',
             'outputDir': os.path.abspath(output_folder),
             'tableModes': list(TABLE_MODES),
-            'referenceSkip': True,  # Protocol support; engine version checked per job.
             'deepseekFlashThinkingPatch': True,  # Runtime validated per job.
             'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi'],  # Runtime validated per job.
             'supportsGlossaryUpload': True,
             'customServices': True,
+            'llmApiProtocols': llm_api_protocols_for_runtime(
+                self._args, getattr(self, 'env_manager', None)
+            ),
             'requestScopedConfig': True,
+            'recoverableJobs': True,
         }), 200
 
     ##################################################################
@@ -375,12 +420,20 @@ class PDFTranslator:
                 'status': 'error',
                 'message': '当前只能取消正在运行的文译任务。',
             }), 400
-        cancelled = task_manager.cancel_task(task_id, message='用户已取消此任务。')
-        return jsonify({'status': 'success' if cancelled else 'error',
-                        'message': '已取消' if cancelled else '任务已结束, 无法取消'}), 200 if cancelled else 409
+        state = task_manager.cancel_task(task_id)
+        if state is None:
+            return jsonify({'status': 'error', 'message': '任务已结束，无法取消。'}), 409
+        return jsonify({'status': 'success', 'state': state,
+                        'message': '已取消' if state == 'cancelled' else '已请求取消'}), 200
 
     def get_tasks(self):
         return jsonify({'status': 'success', 'tasks': task_manager.get_active_tasks_list()})
+
+    def get_task(self, task_id):
+        task = task_manager.get_task_record(task_id)
+        if task is None:
+            return jsonify({'status': 'error', 'errorType': 'TaskNotFound'}), 404
+        return jsonify({'status': 'success', 'task': task})
 
     ##################################################################
     # 配置信息 API /api/config - 供 index.html 前端显示当前服务配置
@@ -541,7 +594,7 @@ class PDFTranslator:
     def _success_files_response(self, paths, config=None):
         return jsonify(self._success_files_payload(paths, config)), 200
 
-    def _build_task_info(self, task_id, input_path, config, engine, start_time, status='开始处理'):
+    def _build_task_info(self, task_id, input_path, config, engine, start_time):
         output_types = []
         if config.mono: output_types.append('mono')
         if config.dual: output_types.append('dual')
@@ -588,8 +641,9 @@ class PDFTranslator:
             'modelName': model_name,
             'startTime': start_time.astimezone().isoformat(),
             'progress': 0,
-            'status': status,
-            'message': '正在初始化...',
+            'state': 'queued',
+            'status': 'queued',
+            'message': '正在等待可用的运行槽位…',
             'config': config_summary,
             'warnings': list(getattr(config, 'warnings', []) or []),
         }
@@ -618,65 +672,82 @@ class PDFTranslator:
         protocol = str(data.get('clientProtocol') or '').strip().lower()
         return protocol in {'accepted', 'async'}
 
-    def _start_accepted_job(self, task_id, task_info, worker, context, config=None):
-        def run_worker():
-            try:
-                return worker()
-            finally:
-                self._cleanup_job_files(config)
-        # 新插件：POST 立刻 accepted，翻完后按 taskId 取结果，避免 Windows 长连接被掐。
-        # 旧插件：阻塞到完成，再返回 {status: success, fileList, ...}。
-        if task_info.get('engine') == 'wenyi':
-            config.cancel_event = threading.Event()
-            task_manager.add_task(task_id, task_info, stopper=config.cancel_event.set)
-        else:
-            task_manager.add_task(task_id, task_info)
-        if self._client_wants_async_job():
-            def run():
-                try:
-                    run_worker()
-                except Exception as exc:
-                    failure = self._exception_payload(exc, context=context, task_id=task_id)
-                    task_manager.complete_task(
-                        task_id, 'failed', failure['message'], error=failure['message'],
-                        result=failure,
-                    )
-                finally:
-                    # 尾部缓冲已随异常/完成消费完毕, 释放避免跨任务累积。
-                    clear_engine_tail(task_id)
-
-            try:
-                threading.Thread(target=run, daemon=True).start()
-            except Exception:
-                self._cleanup_job_files(config)
-                raise
-            payload = {'status': 'accepted', 'taskId': task_id}
-            warnings = task_info.get('warnings')
-            if warnings:
-                payload['warnings'] = warnings
-            return jsonify(payload), 200
-
-        print(f"ℹ️ [Zotero PDF2zh Server] 旧插件协议：同步等待完成后返回 fileList ({context})")
+    def _run_job(self, task_id, worker, context, config):
         try:
-            payload = run_worker() or {}
-            if payload.get('status') == 'error':
-                return jsonify(payload), 500
-            if payload.get('status') != 'success':
-                return jsonify({
-                    'status': 'error',
-                    'message': payload.get('message') or 'Server 未返回任务结果。请查看任务日志。',
-                }), 500
-            return jsonify(payload), 200
+            payload = worker() if task_manager.start_task(task_id) else {'status': 'cancelled'}
+            if not payload or payload.get('status') not in {'success', 'error', 'cancelled'}:
+                raise RuntimeError('Server 未返回任务结果。请查看任务日志。')
         except Exception as exc:
-            failure = self._exception_payload(exc, context=context, task_id=task_id)
-            task_manager.complete_task(
-                task_id, 'failed', failure['message'], error=failure['message'], result=failure,
-            )
-            return jsonify(failure), 500
+            if (task_manager.get_task(task_id) or {}).get('state') == 'cancelling':
+                payload = {'status': 'cancelled'}
+            else:
+                payload = self._exception_payload(exc, context=context, task_id=task_id)
+                task_manager.complete_task(
+                    task_id, 'failed', payload['message'], error=payload['message'], result=payload,
+                )
         finally:
+            self._cleanup_job_files(config)
             clear_engine_tail(task_id)
+        if task_manager.finish_cancellation(task_id):
+            return {'status': 'cancelled'}
+        return payload
+
+    def _submit_job(self, context, prepare):
+        """Apply the same admission and file ownership rules to every queued route."""
+        translation = context == '/translate'
+        request_id = request.headers.get('X-PDF2zh-Request-Id') if translation else None
+        task_id = str(uuid.uuid4())
+        config = future = None
+        try:
+            with self._jobs.reserve() as schedule:
+                if schedule is None and not (request_id and task_manager.has_submission(request_id)):
+                    return jsonify({
+                        'status': 'error', 'errorType': 'JobQueueFull',
+                        'message': '翻译队列已满。请等待已提交的任务完成后重试。',
+                    }), 429
+                if request_id and not re.fullmatch(r'[a-zA-Z0-9_-]{22,64}', request_id):
+                    raise ValueError('无效的翻译请求编号。')
+                async_job = self._client_wants_async_job()
+                if request_id:
+                    if not async_job:
+                        raise ValueError('翻译请求编号要求使用异步任务协议。')
+                    digest = hashlib.sha256(request.get_data()).hexdigest()
+                    original = task_manager.claim_request(request_id, digest, task_id)
+                    if original != task_id:
+                        return jsonify({'status': 'accepted', 'taskId': original}), 200
+
+                start_time = datetime.now()
+                input_path, config = self.process_request(task_id if translation else None)
+                worker = prepare(task_id, input_path, config)
+                info = self._build_task_info(task_id, input_path, config, config.engine, start_time)
+                stopper = None
+                if config.engine == 'wenyi':
+                    config.cancel_event = threading.Event()
+                    stopper = config.cancel_event.set
+                task_manager.add_task(task_id, info, stopper=stopper)
+                future = schedule(partial(self._run_job, task_id, worker, context, config))
+
+            if async_job:
+                payload = {'status': 'accepted', 'taskId': task_id}
+                if info.get('warnings'):
+                    payload['warnings'] = info['warnings']
+                return jsonify(payload), 200
+            payload = future.result()
+            return jsonify(payload), 500 if payload.get('status') == 'error' else 200
+        except TaskRequestConflict as exc:
+            return jsonify({'status': 'error', 'message': str(exc)}), 409
+        except InvalidPDFOperation as exc:
+            return jsonify({'status': 'error', 'errorType': 'InvalidPDFOperation',
+                            'message': str(exc)}), exc.status_code
+        except Exception as exc:
+            task_manager.complete_task(task_id, 'failed', str(exc), error=str(exc))
+            return self._handle_exception(exc, context=context)
+        finally:
+            if config is not None and future is None:
+                self._cleanup_job_files(config)
 
     def _complete_job_files(self, task_id, paths, message, config=None):
+        paths = self._require_output_files(paths, task_id)
         payload = self._success_files_payload(paths, config)
         warnings = (task_manager.get_task(task_id) or {}).get('warnings')
         if warnings:
@@ -685,7 +756,7 @@ class PDFTranslator:
             message = 'Server 没有生成可返回的 PDF。请先查看任务日志和输出目录。'
             task_manager.complete_task(task_id, 'failed', message, error=message)
             return {'status': 'error', 'message': message}
-        task_manager.complete_task(
+        committed = task_manager.complete_task(
             task_id,
             'success',
             message,
@@ -694,7 +765,11 @@ class PDFTranslator:
             output_dir=payload['outputDir'],
             result=payload,
         )
-        return payload
+        if committed:
+            return payload
+        if (task_manager.get_task_record(task_id) or {}).get('state') in {'cancelling', 'cancelled'}:
+            return {'status': 'cancelled'}
+        raise RuntimeError('无法确认任务结果。请在输出目录查看已生成的文件。')
 
     def translated_info(self):
         # 列出 translated 目录里的 PDF，供网页预览 / 排障使用
@@ -765,43 +840,19 @@ class PDFTranslator:
     ############################# 核心逻辑 #############################
     # 翻译 /translate
     def translate(self):
-        # 生成任务ID并记录开始时间（用于 index.html 前端进度显示）
-        task_id = str(uuid.uuid4())
-        start_time = datetime.now()
+        return self._submit_job('/translate', self._prepare_translation)
 
-        config = None
-        handed_off = False
-        try:
-            input_path, config = self.process_request(task_id)
-            infile_type = self.get_filetype(input_path)
-            engine = config.engine
-            if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare, config.compare)):
-                raise ValueError('请在「默认生成文件」中至少选择一种 PDF，再开始翻译。')
-            if engine == pdf2zh and config.babeldoc and config.compare:
-                if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare)):
-                    raise ValueError('pdf2zh 1.x 的 BabelDOC 模式不支持直接生成左右对照文件。请关闭 BabelDOC 或选择其他产物。')
-                config.compare = False
-                config.warnings.append('pdf2zh 1.x 的 BabelDOC 模式已跳过直接左右对照，其他选中的文件将正常生成。')
-            task_info = self._build_task_info(
-                task_id, input_path, config, engine, start_time, status='开始翻译'
-            )
-
-            if infile_type != 'origin':
-                return jsonify({'status': 'error', 'message': 'Input file must be an original PDF file.'}), 400
-
-            handed_off = True
-            return self._start_accepted_job(
-                task_id,
-                task_info,
-                lambda: self._execute_translate_job(task_id, input_path, config, engine),
-                '/translate', config=config,
-            )
-        except Exception as e:
-            task_manager.complete_task(task_id, 'failed', str(e), error=str(e))
-            return self._handle_exception(e, context='/translate')
-        finally:
-            if not handed_off:
-                self._cleanup_job_files(config)
+    def _prepare_translation(self, task_id, input_path, config):
+        if self.get_filetype(input_path) != 'origin':
+            raise ValueError('Input file must be an original PDF file.')
+        if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare, config.compare)):
+            raise ValueError('请在「默认生成文件」中至少选择一种 PDF，再开始翻译。')
+        if config.engine == pdf2zh and config.babeldoc and config.compare:
+            if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare)):
+                raise ValueError('pdf2zh 1.x 的 BabelDOC 模式不支持直接生成左右对照文件。请关闭 BabelDOC 或选择其他产物。')
+            config.compare = False
+            config.warnings.append('pdf2zh 1.x 的 BabelDOC 模式已跳过直接左右对照，其他选中的文件将正常生成。')
+        return partial(self._execute_translate_job, task_id, input_path, config, config.engine)
 
     def _execute_translate_job(self, task_id, input_path, config, engine):
         if engine == 'wenyi':
@@ -923,16 +974,17 @@ class PDFTranslator:
         else:
             raise ValueError(f"Unsupported translation engine: {engine}")
 
-        existing = self._require_output_files(fileList, task_id)
-        for f in existing:
-            size = os.path.getsize(f)
-            print(f"🐲 翻译成功, 生成文件: {f}, 大小为: {size/1024.0/1024.0:.2f} MB")
-
         return self._complete_job_files(
-            task_id, existing, f'成功生成 {len(existing)} 个文件', config=config,
+            task_id, fileList, f'成功生成 {len(fileList)} 个文件', config=config,
         )
 
     def _handle_exception(self, exc, status_code=None, context=None):
+        if isinstance(exc, ClientDisconnected):
+            return jsonify({'status': 'error', 'message': '连接在上传完成前中断。'}), 400
+        if isinstance(exc, RequestEntityTooLarge):
+            return jsonify({
+                'status': 'error', 'message': 'PDF 超出 Server 的上传请求大小上限。',
+            }), 413
         if status_code is None:
             status_code = 400 if isinstance(exc, ValueError) else 500
         return jsonify(self._exception_payload(exc, context=context)), status_code
@@ -1083,50 +1135,19 @@ class PDFTranslator:
             self._cleanup_job_files(config)
 
     def crop_compare(self):
-        task_id = str(uuid.uuid4())
-        start_time = datetime.now()
-        config = None
-        handed_off = False
-        try:
-            input_path, config = self.process_request()
-            infile_type = self.get_filetype(input_path)
-            engine = config.engine
+        return self._submit_job('/crop-compare', self._prepare_crop_compare)
 
-            if infile_type == 'crop-compare':
-                return jsonify({
-                    'status': 'error',
-                    'errorType': 'InvalidPDFOperation',
-                    'message': '该 PDF 已经是“裁剪后双语对照”结果，无需再次执行 crop-compare。请选择原文或 dual 附件。'
-                }), 409
-            if infile_type not in {'origin', 'dual', 'dual-cut'}:
-                return jsonify({
-                    'status': 'error',
-                    'errorType': 'InvalidPDFOperation',
-                    'message': f'当前 PDF 类型 {infile_type} 不能执行 crop-compare。请选择原文、dual 或 dual-cut 文件。'
-                }), 400
-
-            task_info = self._build_task_info(
-                task_id, input_path, config, engine, start_time, status='开始处理'
-            )
-            handed_off = True
-            return self._start_accepted_job(
-                task_id,
-                task_info,
-                lambda: self._execute_crop_compare_job(
-                    task_id, input_path, config, engine, infile_type
-                ),
-                '/crop-compare', config=config,
-            )
-        except Exception as e:
-            task_manager.complete_task(task_id, 'failed', str(e), error=str(e))
-            return self._handle_exception(e, context='/crop-compare')
-        finally:
-            if not handed_off:
-                self._cleanup_job_files(config)
+    def _prepare_crop_compare(self, task_id, input_path, config):
+        infile_type = self.get_filetype(input_path)
+        if infile_type == 'crop-compare':
+            raise InvalidPDFOperation('该 PDF 已经是“裁剪后双语对照”结果，无需再次执行 crop-compare。请选择原文或 dual 附件。', 409)
+        if infile_type not in {'origin', 'dual', 'dual-cut'}:
+            raise InvalidPDFOperation(f'当前 PDF 类型 {infile_type} 不能执行 crop-compare。请选择原文、dual 或 dual-cut 文件。')
+        return partial(self._execute_crop_compare_job, task_id, input_path, config, config.engine, infile_type)
 
     def _execute_crop_compare_job(self, task_id, input_path, config, engine, infile_type):
         if infile_type == 'origin':
-            if engine == pdf2zh or engine != pdf2zh_next:
+            if engine != pdf2zh_next:
                 config.engine = 'pdf2zh'
                 fileList = self.translate_pdf(input_path, config, task_id)
                 input_path = fileList[1]
@@ -1166,50 +1187,19 @@ class PDFTranslator:
 
     # /compare
     def compare(self):
-        task_id = str(uuid.uuid4())
-        start_time = datetime.now()
-        config = None
-        handed_off = False
-        try:
-            input_path, config = self.process_request()
-            infile_type = self.get_filetype(input_path)
-            engine = config.engine
+        return self._submit_job('/compare', self._prepare_compare)
 
-            if infile_type == 'compare':
-                return jsonify({
-                    'status': 'error',
-                    'errorType': 'InvalidPDFOperation',
-                    'message': '该 PDF 已经是双语对照结果，无需再次执行 compare。请选择原文或 dual 附件。'
-                }), 409
-            if infile_type not in {'origin', 'dual'}:
-                return jsonify({
-                    'status': 'error',
-                    'errorType': 'InvalidPDFOperation',
-                    'message': f'当前 PDF 类型 {infile_type} 不能执行 compare。请选择原文或 dual 文件。'
-                }), 400
-
-            task_info = self._build_task_info(
-                task_id, input_path, config, engine, start_time, status='开始处理'
-            )
-            handed_off = True
-            return self._start_accepted_job(
-                task_id,
-                task_info,
-                lambda: self._execute_compare_job(
-                    task_id, input_path, config, engine, infile_type
-                ),
-                '/compare', config=config,
-            )
-        except Exception as e:
-            task_manager.complete_task(task_id, 'failed', str(e), error=str(e))
-            return self._handle_exception(e, context='/compare')
-        finally:
-            if not handed_off:
-                self._cleanup_job_files(config)
+    def _prepare_compare(self, task_id, input_path, config):
+        infile_type = self.get_filetype(input_path)
+        if infile_type == 'compare':
+            raise InvalidPDFOperation('该 PDF 已经是双语对照结果，无需再次执行 compare。请选择原文或 dual 附件。', 409)
+        if infile_type not in {'origin', 'dual'}:
+            raise InvalidPDFOperation(f'当前 PDF 类型 {infile_type} 不能执行 compare。请选择原文或 dual 文件。')
+        return partial(self._execute_compare_job, task_id, input_path, config, config.engine, infile_type)
 
     def _execute_compare_job(self, task_id, input_path, config, engine, infile_type):
         if infile_type == 'origin':
-            if engine == pdf2zh or engine != pdf2zh_next:
+            if engine != pdf2zh_next:
                 config.engine = 'pdf2zh'
                 fileList = self.translate_pdf(input_path, config, task_id)
                 input_path = fileList[1]
@@ -1351,6 +1341,7 @@ class PDFTranslator:
 
     @staticmethod
     def _require_output_files(paths, task_id=None):
+        paths = list(paths or [])
         missing = [
             os.path.basename(path) for path in paths
             if not os.path.isfile(path) or os.path.getsize(path) == 0
@@ -1362,7 +1353,10 @@ class PDFTranslator:
             if tail:
                 message += f"\n\n[引擎错误]\n{tail}"
             raise RuntimeError(message)
-        return list(paths)
+        for path in paths:
+            if Path(path).suffix.lower() == '.pdf' and not _readable_pdf(path):
+                raise RuntimeError(f'翻译结果损坏或不完整，无法读取 PDF：{os.path.basename(path)}。')
+        return paths
 
     def translate_pdf(self, input_path, config, task_id=None):
         with config.runtime_config_file(config_path[pdf2zh]) as runtime_config:
@@ -1444,6 +1438,9 @@ class PDFTranslator:
             '--lang-out', str(config.targetLang),
             '--config-file', runtime_config,
         ]
+        api_type = getattr(config, 'api_type', None)
+        if api_type in NATIVE_API_PROTOCOLS:
+            cmd.extend([NATIVE_API_PROTOCOL_FLAG, api_type])
         if glossary_path:
             cmd.extend(['--glossaries', glossary_path])
         # pdf2zh-next reads known PDF2ZH_ variables and ignores unknown ones.
@@ -1483,11 +1480,6 @@ class PDFTranslator:
                 print('⚠️ 数学兼容模式需要 Python 引擎；Windows 独立 EXE 本次使用原生翻译。')
             else:
                 cmd.append('--zotero-math-compat')
-        if config.skip_references:
-            if args.enable_winexe and os.path.exists(args.winexe_path):
-                print('⚠️ 参考文献跳过需要 Python 引擎；Windows 独立 EXE 本次使用原生翻译。')
-            else:
-                cmd.append('--zotero-reference-skip')
         if config.ignore_cache:
             # 跳过翻译缓存: 每次都真实请求翻译服务(用户显式选择, 默认关闭)。
             cmd.append('--ignore-cache')
@@ -1497,6 +1489,8 @@ class PDFTranslator:
             cmd.append('--auto-enable-ocr-workaround')
         if config.font_family and config.font_family in ['serif', 'sans-serif', 'script']:
             cmd.extend(['--primary-font-family', config.font_family])
+        if getattr(config, 'typography', None) is not None:
+            cmd.extend(['--typography', json.dumps(config.typography, allow_nan=False, separators=(',', ':'))])
         if config.pool_size and config.pool_size > 1:
             cmd.extend(['--pool-max-worker', str(config.pool_size)])
 
@@ -1506,6 +1500,11 @@ class PDFTranslator:
             cmd = [os.path.normpath(arg) if os.path.isfile(arg) or os.path.isdir(arg) else arg for arg in cmd]
             # 设置工作目录为 exe 所在目录，确保相对路径解析正确
             exe_dir = os.path.dirname(args.winexe_path)
+            exe_env = {**os.environ, **watermark_env}
+            prepare_llm_api_runtime(
+                cmd, exe_env, cwd=exe_dir,
+                replace_api_config=getattr(config, 'replace_api_config', False),
+            )
 
             # 打印开关状态
             print(f"🔧 [winexe] winexe_attach_console={args.winexe_attach_console}")
@@ -1536,7 +1535,7 @@ class PDFTranslator:
                     cmd,
                     shell=False,
                     cwd=exe_dir,
-                    env={**os.environ, **watermark_env},
+                    env=exe_env,
                     stderr=subprocess.PIPE,
                     text=True,
                     bufsize=1,
@@ -1566,7 +1565,7 @@ class PDFTranslator:
                     cmd,
                     shell=False,
                     cwd=exe_dir,
-                    env={**os.environ, **watermark_env},
+                    env=exe_env,
                     creationflags=CREATE_NO_WINDOW,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -1580,7 +1579,10 @@ class PDFTranslator:
                     raise RuntimeError(f"pdf2zh.exe 退出码 {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}")
         else:
             manager = self.env_manager if args.enable_venv else None
-            execute_with_progress(cmd, task_id, args, manager, watermark_env)
+            execute_with_progress(
+                cmd, task_id, args, manager, watermark_env,
+                replace_api_config=getattr(config, 'replace_api_config', False),
+            )
 
         # Each request has a private job directory. Accept only the two known
         # names for this input, language and requested product.
@@ -1663,7 +1665,12 @@ if __name__ == '__main__':
     parser.add_argument('--wenyi-cache-dir', default=None, help='Managed bridge asset cache (default: <Wenyi data root>/cache; or ZOTERO_WENYI_CACHE_DIR)')
     parser.add_argument('--wenyi-bridge-url', default=None, help='Use an external bridge instead of starting one in the Wenyi environment')
     parser.add_argument('--wenyi-timeout', type=float, default=10800, help='Wenyi process timeout in seconds')
+    parser.add_argument('--max-concurrent-jobs', type=int, default=1, help='同时运行的翻译任务数，默认 1')
+    parser.add_argument('--max-pending-jobs', type=int, default=4, help='允许等待的翻译任务数，默认 4')
+    parser.add_argument('--max-upload-mib', type=int, default=256, help='上传请求体上限（MiB，含 Base64 开销），默认 256')
     args = parser.parse_args()
+    if args.max_concurrent_jobs < 1 or args.max_pending_jobs < 0 or args.max_upload_mib < 1:
+        parser.error('并发数和上传上限必须大于零，等待任务数不能小于零。')
     if args.port is None:
         args.port = PORT
         port_file = Path(root_path) / 'launcher-port.txt'
@@ -1752,6 +1759,7 @@ if __name__ == '__main__':
 
     # 4.3 Python版本检查
     print("\n--- Python环境检查 ---")
+    print(f"🐍 Python解释器: {sys.executable}")
     print(f"🐍 Python版本: {sys.version}")
     major, minor = sys.version_info[:2]
     if major < 3 or (major == 3 and minor < 8):

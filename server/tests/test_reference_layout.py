@@ -2,11 +2,14 @@
 import sys
 import subprocess
 import multiprocessing
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from importlib.metadata import version, PackageNotFoundError
 import unittest
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
+
+from packaging.version import Version
 
 try:
     import numpy as np
@@ -14,7 +17,7 @@ except ImportError:
     np = None
 import pymupdf
 
-from utils import reference_skip
+from utils import reference_layout
 from utils.reference_layout import ReferenceLayoutModel, _reading_order, install_reference_layout_policy
 
 
@@ -53,36 +56,222 @@ def fixture():
 
 @unittest.skipIf(np is None, 'layout adapter requires the engine numpy dependency')
 class NativeReferenceLayoutTests(unittest.TestCase):
+    def _split_layout(self, doc, page_limit, *, checkpoint=lambda: None):
+        from babeldoc.format.pdf.split_manager import PageCountStrategy, SplitManager
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / 'references.pdf'
+            doc.save(source)
+            prediction = SimpleNamespace(names={0: 'plain text'}, boxes=[box((40, 20, 560, 780))])
+            config = SimpleNamespace(
+                input_file=source,
+                doc_layout_model=Model([prediction] * len(doc)),
+                split_strategy=PageCountStrategy(page_limit),
+                raise_if_cancelled=checkpoint,
+                should_translate_page=lambda _: True,
+            )
+            engine = ModuleType('pdf2zh_next')
+            engine.high_level = SimpleNamespace(create_babeldoc_config=lambda: config)
+            with patch.dict(sys.modules, {'pdf2zh_next': engine}):
+                restore = install_reference_layout_policy()
+                try:
+                    config = engine.high_level.create_babeldoc_config()
+                    points = SplitManager(config).determine_split_points(config)
+                    output = []
+                    for point in points:
+                        with pymupdf.open() as part:
+                            part.insert_pdf(doc, from_page=point.start_page, to_page=point.end_page)
+                            pages = [SimpleNamespace(page_number=i) for i in range(len(part))]
+                            selected = []
+                            for page, result in config.doc_layout_model.handle_document(pages, part, config, None):
+                                selected.extend(
+                                    (label, part[page.page_number].get_text(clip=layout.xyxy).strip())
+                                    for layout in result.boxes
+                                    if (label := result.names[layout.cls]).startswith('reference_entry:')
+                                )
+                            output.append((point.start_page, point.end_page, selected))
+                finally:
+                    restore()
+        return output
+
+    def test_split_keeps_reference_context_on_the_second_page(self):
+        with pymupdf.open() as doc:
+            first = doc.new_page(width=600, height=800)
+            first.insert_text((50, 100), 'References')
+            first.insert_text((50, 140), '[1] A. Author. Title continues')
+            second = doc.new_page(width=600, height=800)
+            second.insert_text((65, 80), 'onto the next page, 2024.')
+            second.insert_text((50, 120), '[2] B. Author. A separate entry.')
+            second.insert_text((50, 160), 'Appendix A')
+            output = self._split_layout(doc, 1)
+        self.assertEqual(output, [
+            (0, 0, [('reference_entry:1:0', '[1] A. Author. Title continues')]),
+            (1, 1, [('reference_entry:1:1', 'onto the next page, 2024.'),
+                    ('reference_entry:2:0', '[2] B. Author. A separate entry.')]),
+        ])
+
+    def test_split_moves_a_cut_so_both_fragments_reach_the_same_part(self):
+        with pymupdf.open() as doc:
+            first = doc.new_page(width=600, height=800)
+            first.insert_text((50, 100), 'References')
+            first.insert_text((50, 140), '[1] A. Author. The complete first entry.')
+            second = doc.new_page(width=600, height=800)
+            second.insert_text((50, 750), '[2] B. Author. Title continues')
+            third = doc.new_page(width=600, height=800)
+            third.insert_text((65, 80), 'onto the next page, 2024.')
+            third.insert_text((50, 120), '[3] C. Author. A separate entry.')
+            output = self._split_layout(doc, 2)
+        self.assertEqual(output, [
+            (0, 0, [('reference_entry:1:0', '[1] A. Author. The complete first entry.')]),
+            (1, 2, [('reference_entry:2:0', '[2] B. Author. Title continues'),
+                    ('reference_entry:2:1', 'onto the next page, 2024.'),
+                    ('reference_entry:3:0', '[3] C. Author. A separate entry.')]),
+        ])
+
+    def test_split_keeps_a_citation_together_across_a_blank_page(self):
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((50, 70), 'Introduction')
+            page = doc.new_page()
+            page.insert_text((50, 100), 'References')
+            page.insert_text((50, 140), '[1] A. Author. Title continues')
+            doc.new_page()
+            page = doc.new_page()
+            page.insert_text((65, 80), 'onto the last page.')
+            output = self._split_layout(doc, 3)
+        self.assertEqual(output, [
+            (0, 0, []),
+            (1, 3, [('reference_entry:1:0', '[1] A. Author. Title continues'),
+                    ('reference_entry:1:1', 'onto the last page.')]),
+        ])
+
+    def test_numbered_table_rows_do_not_change_splits_without_a_reference_section(self):
+        with pymupdf.open() as doc:
+            for _ in range(3):
+                page = doc.new_page()
+                page.insert_text((50, 70), '1. Sample')
+                page.insert_text((230, 70), 'Measurement')
+                page.insert_text((50, 100), '2. Sample')
+                page.insert_text((230, 100), 'Control')
+            output = self._split_layout(doc, 2)
+        self.assertEqual(output, [(0, 1, []), (2, 2, [])])
+
+    def test_cancel_during_split_planning_stops_before_layout(self):
+        class Cancelled(Exception):
+            pass
+
+        def checkpoint():
+            raise Cancelled
+
+        with pymupdf.open() as doc:
+            doc.new_page()
+            doc.new_page()
+            with patch.object(Model, 'handle_document', side_effect=AssertionError('Layout started')):
+                with self.assertRaises(Cancelled):
+                    self._split_layout(doc, 1, checkpoint=checkpoint)
+
+    def test_unreadable_text_in_preflight_keeps_cuts_and_preserves_reference_context(self):
+        records = reference_layout._records
+
+        def unreadable_in_preflight(page, prediction):
+            if prediction is None:
+                raise RuntimeError('Cannot extract text from the unprepared page')
+            return records(page, prediction)
+
+        doc, _, _ = fixture()
+        with doc, patch.object(reference_layout, '_records', side_effect=unreadable_in_preflight):
+            output = self._split_layout(doc, 1)
+        self.assertEqual(output, [
+            (0, 0, [('reference_entry:1:0', '[1] ReferenceAlpha. A research paper, 2021.'),
+                    ('reference_entry:2:0', '[2] ReferenceBeta. Another paper, 2022.')]),
+            (1, 1, [('reference_entry:3:0', '[3] ReferenceGamma. Last paper, 2023.')]),
+        ])
+
+    def test_complete_entries_across_blocks_columns_and_pages(self):
+        with pymupdf.open() as doc:
+            for _ in range(2):
+                doc.new_page(width=600, height=800)
+            first, second = doc[0], doc[1]
+            # insert_text creates separate PDF text blocks. DOI and title
+            # continuation lines still belong to the preceding entry.
+            for x, y, text in (
+                (50, 600, 'References'),
+                (50, 630, '[1] A. Author. Wrapped title'),
+                (65, 645, 'with its publication venue.'),
+                (65, 660, 'https://doi.org/10.1000/example'),
+                (50, 748, '[2] B. Author. This title carries on'),
+                (345, 55, 'at the top of the right column.'),
+                (345, 71, 'Optics Journal 5 (2025).'),
+                (330, 748, '[3] C. Author. This title carries on'),
+            ):
+                first.insert_text((x, y), text, fontsize=10)
+            for x, y, text in (
+                (65, 55, 'at the top of the next page.'),
+                (65, 71, 'doi: 10.1000/continuation'),
+                (50, 110, '[4] D. Author. A single-line entry.'),
+                (50, 150, 'Appendix A'),
+                (50, 174, 'Appendix prose.'),
+            ):
+                second.insert_text((x, y), text, fontsize=10)
+            for page in (first, second):
+                page.insert_text((54, 24), 'Proceedings of the Society', fontsize=10)
+                page.insert_text((50, 790), 'https://doi.org/10.1000/paper-itself', fontsize=9)
+            predictions = [
+                SimpleNamespace(names={0: 'plain text', 1: 'abandon'}, boxes=[
+                    box((40, 10, 250, 32), 1),
+                    box((40, 775, 250, 798), 1),
+                    box((40, 20, 560, 780)),
+                ])
+                for _ in doc
+            ]
+            # The real detector sometimes labels bibliography blocks as abandon.
+            # Their extracted entry numbers and reading order are still valid.
+            predictions[0].boxes[:0] = [
+                box((45, 610, 275, 670), 1),
+                box((325, 730, 555, 765), 1),
+            ]
+            pages = [SimpleNamespace(page_number=i) for i in range(len(doc))]
+            model = ReferenceLayoutModel(Model(predictions))
+            grouped = []
+            for page, result in model.handle_document(pages, doc, None, None):
+                for layout in result.boxes:
+                    label = result.names[layout.cls]
+                    if label.startswith('reference_entry:'):
+                        text = ' '.join(doc[page.page_number].get_text(clip=layout.xyxy).split())
+                        grouped.append((label, text))
+            self.assertEqual(grouped, [
+                ('reference_entry:1:0', '[1] A. Author. Wrapped title with its publication venue. https://doi.org/10.1000/example'),
+                ('reference_entry:2:0', '[2] B. Author. This title carries on'),
+                ('reference_entry:2:1', 'at the top of the right column. Optics Journal 5 (2025).'),
+                ('reference_entry:3:0', '[3] C. Author. This title carries on'),
+                ('reference_entry:3:1', 'at the top of the next page. doi: 10.1000/continuation'),
+                ('reference_entry:4:0', '[4] D. Author. A single-line entry.'),
+            ])
+            self.assertEqual((model.entry_count, model.fragment_count), (4, 6))
+
     def test_policy_survives_worker_startup(self):
         try:
-            available = reference_skip.policy_supported() and version('BabelDOC') == '0.7.1'
+            available = (Version(version('pdf2zh-next')).public == '2.10.2'
+                         and Version(version('BabelDOC')).public in {'0.7.1', '0.8.2'})
         except PackageNotFoundError:
             available = False
         if not available:
-            self.skipTest('requires pdf2zh-next 2.10.2 / BabelDOC 0.7.1')
+            self.skipTest('requires pdf2zh-next 2.10.2 / BabelDOC 0.7.1 or 0.8.2')
         for method in multiprocessing.get_all_start_methods():
-            with self.subTest(method=method):
-                result = subprocess.run([sys.executable, str(Path(__file__).parent /
-                    'fixtures/reference_process_probe.py'), method], capture_output=True, text=True, timeout=60)
-                self.assertEqual(result.returncode, 0, result.stderr)
+            for mode in ('native', 'simulate-support', 'simulate-no-support'):
+                with self.subTest(method=method, mode=mode):
+                    result = subprocess.run([sys.executable, str(Path(__file__).parent /
+                        'fixtures/reference_process_probe.py'), method, mode], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_validated_runtime_pairs_only(self):
-        for engine, babel, expected in [('2.9.0', '0.6.4', True), ('2.10.2', '0.7.1', True),
-                                        ('2.10.2', '0.6.4', False), ('2.10.3', '0.7.1', False)]:
-            with self.subTest(engine=engine, babel=babel), patch.object(
-                reference_skip, 'version', side_effect=lambda name: engine if name == 'pdf2zh-next' else babel
-            ):
-                self.assertEqual(reference_skip.policy_supported(), expected)
-
-    def test_mixed_page_cross_page_and_appendix_keep_tight_original_line_boxes(self):
+    def test_mixed_page_and_appendix_keep_entry_boxes_around_references_only(self):
         doc, results, pages = fixture()
         with doc:
             model = ReferenceLayoutModel(Model(results))
             outputs = list(model.handle_document(pages, doc, None, None))
-            self.assertEqual(model.preserved_records, 3)
+            self.assertEqual(model.entry_count, 3)
             for page, result in outputs:
                 self.assertIsNot(result, results[page.page_number])
-                selected = [b for b in result.boxes if result.names[b.cls] == 'reference']
+                selected = [b for b in result.boxes if result.names[b.cls].startswith('reference_entry:')]
                 self.assertEqual(len(selected), 2 if page.page_number == 0 else 1)
                 for b in selected:
                     text = doc[page.page_number].get_text(clip=b.xyxy)
@@ -103,11 +292,11 @@ class NativeReferenceLayoutTests(unittest.TestCase):
             page.insert_text((330, 150), 'Appendix remains translatable.', fontsize=9)
             model = ReferenceLayoutModel(Model(results))
             outputs = list(model.handle_document(pages[:1], doc, None, None))
-            selected = [b for b in outputs[0][1].boxes if outputs[0][1].names[b.cls] == 'reference']
+            selected = [b for b in outputs[0][1].boxes if outputs[0][1].names[b.cls].startswith('reference_entry:')]
             self.assertEqual(len(selected), 4)
-            protected = ''.join(page.get_text(clip=b.xyxy) for b in selected)
-            self.assertIn('RightAlpha', protected)
-            self.assertNotIn('Appendix', protected)
+            entries = ''.join(page.get_text(clip=b.xyxy) for b in selected)
+            self.assertIn('RightAlpha', entries)
+            self.assertNotIn('Appendix', entries)
 
     def test_caption_boundary_even_when_title_is_not_detected(self):
         doc, results, pages = fixture()
@@ -123,20 +312,18 @@ class NativeReferenceLayoutTests(unittest.TestCase):
             results[1] = SimpleNamespace(names={0: 'figure_caption'}, boxes=[box((40, 20, 560, 150))])
             model = ReferenceLayoutModel(Model(results))
             outputs = list(model.handle_document(pages, doc, None, None))
-            self.assertEqual(model.preserved_records, 2)
+            self.assertEqual(model.entry_count, 2)
             self.assertIs(outputs[1][1], results[1])
 
-    def test_ambiguous_or_rotated_input_keeps_original_predictions(self):
-        for rotated in (False, True):
-            doc, results, pages = fixture()
-            with doc:
-                if rotated:
-                    doc[0].set_rotation(90)
-                else:
-                    # No bibliography heading on selected page.
-                    pages = pages[1:]
-                outputs = list(ReferenceLayoutModel(Model(results)).handle_document(pages, doc, None, None))
-                self.assertTrue(all(result is results[p.page_number] for p, result in outputs))
+    def test_rotation_preserves_reference_detection_in_unrotated_coordinates(self):
+        doc, results, pages = fixture()
+        with doc:
+            doc[0].set_rotation(90)
+            model = ReferenceLayoutModel(Model(results))
+            outputs = list(model.handle_document(pages, doc, None, None))
+            selected = [b for b in outputs[0][1].boxes if outputs[0][1].names[b.cls].startswith('reference_entry:')]
+            self.assertEqual(model.entry_count, 3)
+            self.assertIn('ReferenceAlpha', doc[0].get_text(clip=selected[0].xyxy))
 
     def test_reading_order_stays_column_major(self):
         def item(name, bounds):

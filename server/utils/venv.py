@@ -148,7 +148,7 @@ class VirtualEnvManager:
         if env_tool == "conda":
             self.conda_env_path[env_name] = str(env_dir)
 
-    def _existing(self, engine: str, env_tool: str):
+    def _existing(self, engine: str, env_tool: str, *, conda_lookup_timeout=None):
         expected = self.env_name.get(engine, ENGINE_ENV_NAMES[engine])
         if expected != ENGINE_ENV_NAMES[engine]:
             if env_tool == "uv":
@@ -157,13 +157,15 @@ class VirtualEnvManager:
                 if python_path.exists():
                     return env_tool, env_dir, python_path
             elif env_tool == "conda":
-                env_dir = find_conda_env_path(expected)
+                env_dir = find_conda_env_path(expected, timeout=conda_lookup_timeout or 60)
                 if env_dir:
                     python_path = resolve_environment_python(env_dir)
                     if python_path.exists():
                         return env_tool, env_dir, python_path
             return None
-        return find_existing_environment(engine, env_tool)
+        return find_existing_environment(
+            engine, env_tool, conda_lookup_timeout=conda_lookup_timeout,
+        )
 
     def _requirements_ok(self, engine: str, env_tool: str, python_path: Path) -> bool:
         """Check whether an existing environment is usable without upgrading it.
@@ -268,34 +270,46 @@ class VirtualEnvManager:
     def create_env(self, engine, envtool):
         return self.install_packages(engine, envtool)
 
-    def ensure_env(self, engine):
+    def _remembered_environment(self, engine):
         cached = self.ensured_env.get(engine)
         if cached:
             tool, _, cached_path = cached
-            existing = self._existing(engine, tool)
-            if existing and str(existing[1]) == cached_path:
-                self.curr_envtool = tool
-                self.curr_envname = self.env_name.get(engine, ENGINE_ENV_NAMES[engine])
-                self.curr_env_path = cached_path
-                return True
-            self.ensured_env[engine] = None
+            env_dir = Path(cached_path)
+            python_path = resolve_environment_python(env_dir)
+            if python_path.exists():
+                return tool, env_dir, python_path
+        return None
 
+    def _find_usable_existing(self, engine, *, conda_lookup_timeout=None):
         # Discover first, mutate second. In auto mode a healthy existing conda
         # environment must be usable even if an unrelated uv environment is
         # broken. Only after all existing candidates have been checked do we
         # select one candidate for transactional repair.
         repair_candidates = []
         for envtool in self._preferred_tools():
-            existing = self._existing(engine, envtool)
+            existing = self._existing(engine, envtool, conda_lookup_timeout=conda_lookup_timeout)
             if not existing:
                 continue
             if (self.skip_install and engine != "wenyi") or self._requirements_ok(
                 engine, envtool, existing[2]
             ):
-                self._remember_environment(engine, envtool, existing[1])
-                print(f"✅ 使用 {envtool} 环境: {existing[1]}")
-                return True
+                return existing, repair_candidates
             repair_candidates.append((envtool, existing))
+        return None, repair_candidates
+
+    def ensure_env(self, engine):
+        cached = self._remembered_environment(engine)
+        if cached:
+            self._remember_environment(engine, cached[0], cached[1])
+            return True
+
+        self.ensured_env[engine] = None
+        existing, repair_candidates = self._find_usable_existing(engine)
+        if existing:
+            envtool, env_dir, _ = existing
+            self._remember_environment(engine, envtool, env_dir)
+            print(f"✅ 使用 {envtool} 环境: {env_dir}")
+            return True
 
         if self.skip_install:
             print(f"❌ 未找到可用的 {engine} 环境，且 skip_install=True")
@@ -382,7 +396,7 @@ class VirtualEnvManager:
         env["PYTHONUNBUFFERED"] = "1"
         return python_path, env
 
-    def _resolved_command(self, command):
+    def _resolved_command(self, command, *, allow_install=True):
         if not command:
             raise ValueError("翻译命令不能为空")
         executable_name = str(command[0]).replace("\\", "/").rsplit("/", 1)[-1].lower()
@@ -394,7 +408,7 @@ class VirtualEnvManager:
                 module_index = index + 1
         module = str(command[module_index]) if module_index is not None else executable_name
         engine = "pdf2zh_next" if module == "pdf2zh_next" else "pdf2zh"
-        if not self.ensure_env(engine):
+        if allow_install and not self.ensure_env(engine):
             raise RuntimeError(
                 f"无法准备可用的 {engine} 托管翻译环境。Server 本身仍可运行，"
                 "但本次翻译无法执行。请稍后重试，或在 server 目录运行 "
@@ -402,10 +416,17 @@ class VirtualEnvManager:
                 "`--enable_venv=False` 启动 Server。"
             )
 
-        existing = self._existing(engine, self.curr_envtool)
+        existing = self._remembered_environment(engine)
+        if not existing and not allow_install:
+            # Health can inspect Conda's known environments without running an
+            # interpreter activation command to discover an unlisted prefix.
+            existing, _ = self._find_usable_existing(engine, conda_lookup_timeout=5)
+            if existing is None:
+                return None
+            self._remember_environment(engine, existing[0], existing[1])
         if not existing:
             raise RuntimeError(f"已选择的 {engine} 翻译环境在执行前不可用。")
-        _, env_dir, python_path = existing
+        envtool, env_dir, python_path = existing
         bin_dir = env_dir / ("Scripts" if self.is_windows else "bin")
 
         if module in {"pdf2zh", "pdf2zh_next"}:
@@ -420,7 +441,7 @@ class VirtualEnvManager:
 
         env = managed_python_env()
         env["PYTHONUNBUFFERED"] = "1"
-        path_entries = environment_path_entries(env_dir, self.curr_envtool)
+        path_entries = environment_path_entries(env_dir, envtool)
         if not path_entries:
             path_entries = [bin_dir]
         current_path = env.get("PATH", "")
@@ -428,6 +449,10 @@ class VirtualEnvManager:
             [str(value) for value in path_entries] + ([current_path] if current_path else [])
         )
         return final_cmd, env
+
+    def get_existing_command_and_env(self, command):
+        """Resolve the same existing runtime as a job without installing it."""
+        return self._resolved_command(command, allow_install=False)
 
     def get_command_and_env(self, command):
         try:

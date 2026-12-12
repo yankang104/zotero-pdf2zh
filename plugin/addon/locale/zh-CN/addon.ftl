@@ -3,17 +3,15 @@ startup-finish = 插件已就绪
 
 prefs-title = PDF2zh
 
-prefs-menu-translate = 翻译PDF
-prefs-menu-cut = 裁剪PDF
-prefs-menu-compare = 双语对照
-prefs-menu-crop-compare = 双语对照(裁剪后拼接)
+prefs-menu-translate-mono = 翻译为单语 PDF
+prefs-menu-translate-dual = 翻译为双语对照 PDF
 
 operation-progress-title = PDF2zh
 operation-progress-processing = 正在准备请求...
 operation-progress-submitting = 正在提交「{ $fileName }」...
 operation-progress-accepted = 已提交，正在{ $action }「{ $fileName }」
 operation-progress-running = 正在{ $action }「{ $fileName }」{ $suffix }
-operation-progress-importing = 服务器已完成，正在导入「{ $fileName }」的附件...
+operation-progress-importing = 服务器已完成，正在导入「{ $fileName }」的译文...
 operation-progress-file-done = 「{ $fileName }」已导入
 operation-progress-file-cancelled = 「{ $fileName }」已取消
 operation-progress-file-failed = 「{ $fileName }」失败：{ $message }
@@ -21,19 +19,11 @@ operation-progress-waiting = 等待处理「{ $fileName }」
 operation-progress-reconnecting = 与 Server 的连接暂时中断，正在重新检查；任务可能仍在运行
 operation-progress-summary = 正在处理 { $done }/{ $total } 个文件
 operation-action-translate = 翻译
-operation-action-crop = 裁剪
-operation-action-compare = 生成双语对照
-operation-action-crop-compare = 生成裁剪双语对照
 operation-batch-progress = 第 { $current }/{ $total } 个：{ $text }
 operation-error-translate = 请选择原文 PDF，或选择含原文附件的条目。
-operation-error-crop = 请选择原文、单语译文或双语 PDF 进行裁剪。
-operation-error-compare = 双语对照需要原文或双语 PDF。请选择其中一种附件。
-operation-error-crop-compare = 裁剪后对照需要原文、双语 PDF 或已裁剪的双语 PDF。
-operation-error-crop-compare-terminal = 这份 PDF 已经是裁剪后的双语对照。要重新生成，请选择原文或双语附件。
-operation-error-compare-terminal = 这份 PDF 已经是双语对照。要重新生成，请选择原文或双语附件。
 
 operation-error-no-selection = 请先选择一个条目或 PDF 附件。
-operation-error-wenyi-translate-only = Wenyi 只支持「翻译 PDF」。如需双语文件，请在 Wenyi 设置中开启双语输出。
+operation-error-wenyi-translate-only = Wenyi 仅支持 PDF 翻译。
 operation-error-wenyi-key-required = Wenyi 需要 DeepSeek API Key。请在「翻译服务配置」中填写并激活 DeepSeek 配置。
 operation-error-unknown = 操作失败，未收到错误原因。请查看 Server 日志。
 operation-error-single-file = 处理「{ $fileName }」时出错
@@ -47,15 +37,11 @@ operation-batch-completed =
         [mixed] 处理结束。成功 { $succeeded } 个，失败 { $failed } 个
        *[success] 全部完成。成功 { $succeeded } 个
     }
-operation-error-no-output-selected = 请在 PDF2zh 设置的「默认生成文件」中至少勾选一种 PDF，再开始翻译。
-operation-error-babeldoc-compare = pdf2zh 1.x 的 BabelDOC 模式无法直接生成左右对照文件。要生成直接左右对照，请关闭 BabelDOC。要继续使用 BabelDOC，请改选其他产物，例如单语译文。
 operation-error-no-files = Server 没有返回可导入的文件。请先检查任务记录和输出目录。
+operation-error-output-mismatch = Server 返回的文件与所选翻译类型不符。请检查任务记录和输出目录。
 operation-error-completed-no-files = Server 已标记任务完成，但没有返回文件。请先检查输出目录，确认结果后再决定是否重新翻译。
 operation-table-native-fallback = 当前 Server 不支持所选的增强表格模式。本次使用普通表格翻译。
-operation-error-partial-attachments = 已导入 { $attached }/{ $total } 个附件。请在 Server 输出目录中检查其余文件。
-operation-reference-native-fallback = 当前 Server 不支持跳过参考文献，本次会正常翻译参考文献。
 
-operation-error-no-attachments = 没有附件导入 Zotero。请先检查 Server 输出目录，找到文件后可手动添加。
 operation-error-no-attachment = 所选条目没有可用的 PDF 附件。请先添加 PDF，或直接选择 PDF 附件。
 operation-error-not-pdf = 当前附件格式无法处理。请直接选择要处理的 PDF 附件。
 operation-error-source-missing = 本机找不到原文 PDF。请先在 Zotero 中打开附件，等待同步下载，或重新链接本地文件。
@@ -64,6 +50,7 @@ operation-error-source-read = 原文 PDF 无法读取，文件尚未提交。请
     原始错误：{ $detail }
 operation-error-no-task-id = Server 已接收请求，但没有返回任务编号。请先在 Server 中查看任务状态，以免重复提交。
 operation-error-wait-timeout = 等待 Server 返回结果超时。任务可能仍在运行，请先查看 Server 的任务列表。
+operation-error-task-missing = Server 已找不到这项任务。请先检查输出目录，再决定是否重新翻译。
 operation-error-task-pending = 任务还在运行，结果尚未返回。请在 Server 中查看进度。
 operation-error-flash-server = 当前 Server 无法控制 deepseek-flash 的思考设置，翻译尚未提交。请使用支持该功能的 Server，再试一次。
 operation-error-result-empty = Server 返回的「{ $fileName }」是空文件。请先检查其输出目录中的文件。
@@ -112,3 +99,5 @@ glossary-template-saved = 模板已保存：{$path}，填好术语后回到插�
 glossary-template-failed = 模板保存失败：{$error}
 
 custom-service-server-required = 当前 Server 无法使用这项自定义模型配置。请更新 Server，或切换到预设服务商。
+custom-service-protocol-engine-required = 此 API 协议需要使用 PDF2zh_next 引擎。
+custom-service-protocol-server-required = 请更新 Server 以使用所选的 API 协议。

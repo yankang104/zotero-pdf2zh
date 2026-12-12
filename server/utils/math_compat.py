@@ -9,17 +9,30 @@ import tempfile
 from importlib.metadata import version, PackageNotFoundError
 from pathlib import Path
 
+from packaging.version import InvalidVersion, Version
+
 from utils import math_fonts, math_variables, math_rules
 
 FLAG = "--zotero-math-compat"
-SUPPORTED = {("2.9.0", "0.6.2"), ("2.9.0", "0.6.4"), ("2.10.2", "0.7.1")}
+SUPPORTED = {
+    ("2.9.0", "0.6.2"),
+    ("2.9.0", "0.6.4"),
+    ("2.10.2", "0.7.1"),
+    ("2.10.2", "0.8.2"),
+}
+NATIVE_MATH_RELEASES = {"0.7.1", "0.8.2"}
 logger = logging.getLogger(__name__)
 
 
 def policy_supported():
     try:
-        return (version("pdf2zh-next"), version("BabelDOC")) in SUPPORTED
-    except PackageNotFoundError:
+        # A rebuilt wheel carries a local suffix (for example +inline.1).
+        # Keep pre/dev/post releases distinct so unverified engines stay gated.
+        return (
+            Version(version("pdf2zh-next")).public,
+            Version(version("BabelDOC")).public,
+        ) in SUPPORTED
+    except (PackageNotFoundError, InvalidVersion):
         return False
 
 
@@ -46,8 +59,8 @@ def prepare_input(config):
     # after reclassification. Keep those documents native until that backend
     # has equivalent formula placement; do not advertise font detection as a
     # complete fix on a backend that fails the visual regression case.
-    if additions and version("BabelDOC") != "0.7.1":
-        logger.warning("Advance/MathType 字体兼容需 BabelDOC 0.7.1；当前版本保留原生处理。")
+    if additions and Version(version("BabelDOC")).public not in NATIVE_MATH_RELEASES:
+        logger.warning("Advance/MathType 字体兼容需已验证的 Rust 引擎；当前版本保留原生处理。")
         return None, set(), {}
     if not additions and not tex and not roman:
         return None, set(), {}

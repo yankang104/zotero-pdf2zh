@@ -1,6 +1,6 @@
 # Python 依赖测试基线
 
-本轮以 Python 3.12 验证以下组合，固定关键版本以便复现问题：
+正式包与环境管理器使用以下 Python 3.12 组合，固定关键版本以便复现问题：
 
 | 环境 | 关键依赖 |
 | --- | --- |
@@ -9,6 +9,12 @@
 | pdf2zh 旧翻译环境 | 保留 pdf2zh 1.9.11，遵循其 PyMuPDF <1.25.3 约束 |
 
 BabelDOC 0.7.1 要求 `PyMuPDF>=1.26.7,<2`。旧 pdf2zh 的约束不同，必须保持引擎环境隔离。其他传递依赖仍由包管理器解析；这不是完整的依赖锁文件。
+
+## 本机源码升级（2026-12-10）
+
+开发工作区使用修订版 PDF2zh Next 2.10.2、BabelDOC 0.8.2（本机构建后缀为 `+inline.1`）与 PyMuPDF 1.28.2。BabelDOC 0.8 系列最低要求 Python 3.11，本机继续使用 Python 3.12。工作区 Next 的依赖已同步为 `BabelDOC>=0.8.2,<0.9.0`。
+
+官方 Next 2.10.2 仍要求 `BabelDOC>=0.7.1,<0.8.0`。因此 `config/venv.json.example` 与 `environment_lifecycle.py` 的正式安装基线保持 0.7.1，不能把官方 Next 与 BabelDOC 0.8.2 作为可直接安装的组合。修订版引擎 wheel 发布并验证后，才更新对外安装清单。运行开发入口时保留 `--update-mode off`，并使用与源码匹配的原生扩展。
 
 ## 更新行为
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a Server archive from tracked, explicitly allowed files; never delete user data."""
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -40,42 +41,90 @@ def allowed(name):
     return False
 
 
+def package_contents(root):
+    names = subprocess.check_output(
+        ['git', 'ls-files', '-z', '--', 'server'], cwd=root
+    ).decode('utf-8').split('\0')
+    contents = {}
+    for name in sorted(set(names)):
+        if not name or not allowed(name):
+            continue
+        source = root / name
+        if source.is_symlink() or any((root / parent).is_symlink() for parent in Path(name).parents if parent != Path(".")):
+            raise ValueError('Symlinks are not distributable: ' + name)
+        if not source.exists():
+            continue
+        data = source.read_bytes()
+        if source.name == 'Start-Server.cmd':
+            # A ZIP built on Unix must also open correctly in Windows CMD.
+            data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+        contents[name] = data
+    missing = REQUIRED - contents.keys()
+    if missing:
+        raise ValueError('Missing required tracked files: ' + ', '.join(sorted(missing)))
+    return contents
+
+
+def verify_runtime_modules(contents):
+    """Check Server-owned imports, including those first used inside a job."""
+    for name, data in contents.items():
+        if not name.endswith('.py'):
+            continue
+        for node in ast.walk(ast.parse(data, filename=name)):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                if node.module == 'utils' and 'server/utils/__init__.py' not in contents:
+                    modules = ['utils.' + alias.name for alias in node.names if alias.name != '*']
+                else:
+                    modules = [node.module or '']
+            else:
+                continue
+            for module in modules:
+                if module.startswith('utils.'):
+                    prefix = 'server/' + module.replace('.', '/')
+                    if prefix + '.py' not in contents and prefix + '/__init__.py' not in contents:
+                        raise ValueError(f'{name} imports unpackaged module {module}')
+
+
+def server_manifest(archive_path, contents):
+    return {
+        'files': [
+            {'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+            for name, data in sorted(contents.items())
+        ],
+        'sha256': hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+    }
+
+
 def build(root, output):
     root, output = Path(root).resolve(), Path(output).resolve()
-    names = subprocess.check_output(['git', 'ls-files', '-z', '--', 'server'], cwd=root).decode('utf-8').split('\0')
-    files = sorted(name for name in names if name and allowed(name))
-    if REQUIRED - set(files):
-        raise ValueError('Missing required tracked files: ' + ', '.join(sorted(REQUIRED - set(files))))
+    contents = package_contents(root)
+    verify_runtime_modules(contents)
     output.parent.mkdir(parents=True, exist_ok=True)
-    entries = []
     # Atomic replacement: a failed build never replaces a previous valid ZIP.
     fd, temporary = tempfile.mkstemp(suffix='.zip', dir=output.parent)
     os.close(fd)
     try:
         with zipfile.ZipFile(temporary, 'w', zipfile.ZIP_DEFLATED) as archive:
-            for name in files:
+            for name, data in contents.items():
                 source = root / name
-                if source.is_symlink() or any((root / parent).is_symlink() for parent in Path(name).parents if parent != Path(".")):
-                    raise ValueError('Symlinks are not distributable: ' + name)
-                data = source.read_bytes()
-                if source.name == 'Start-Server.cmd':
-                    # A ZIP built on Unix must also open correctly in Windows CMD.
-                    data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
                 entry = zipfile.ZipInfo.from_file(source, arcname=name, strict_timestamps=False)
                 entry.create_system = 3
                 entry.external_attr = (0o100755 if source.name in UNIX_LAUNCHERS else 0o100644) << 16
                 archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
-                entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
         with zipfile.ZipFile(temporary) as archive:
-            if archive.testzip() or set(archive.namelist()) != set(files):
+            if archive.testzip() or set(archive.namelist()) != contents.keys():
                 raise ValueError('Archive verification failed')
         os.replace(temporary, output)
     finally:
         Path(temporary).unlink(missing_ok=True)
     manifest = output.with_suffix('.manifest.json')
-    manifest.write_text(json.dumps({'files': entries, 'sha256': hashlib.sha256(output.read_bytes()).hexdigest()}, indent=2) + '\n', encoding='utf-8')
-    print(f'Built {output}: {len(files)} files. Manifest: {manifest}')
-    return files
+    manifest.write_text(
+        json.dumps(server_manifest(output, contents), indent=2) + '\n', encoding='utf-8'
+    )
+    print(f'Built {output}: {len(contents)} files. Manifest: {manifest}')
+    return list(contents)
 
 
 if __name__ == '__main__':

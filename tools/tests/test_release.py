@@ -25,9 +25,13 @@ class ReleaseTests(unittest.TestCase):
         shutil.copytree(TOOLS, self.root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        scanner = self.bin / 'gitleaks'
-        scanner.write_text('#!' + sys.executable + '\nimport os,sys\nsys.exit(int(os.environ.get("FAKE_SCAN_RESULT", "0")))\n')
-        scanner.chmod(0o755)
+        if os.name == 'nt':
+            scanner = self.bin / 'gitleaks.cmd'
+            scanner.write_text('@if "%FAKE_SCAN_RESULT%"=="1" exit /b 1\n@exit /b 0\n')
+        else:
+            scanner = self.bin / 'gitleaks'
+            scanner.write_text('#!' + sys.executable + '\nimport os,sys\nsys.exit(int(os.environ.get("FAKE_SCAN_RESULT", "0")))\n')
+            scanner.chmod(0o755)
         self.env = {**os.environ, 'PATH': str(self.bin) + os.pathsep + os.environ['PATH'],
                     'GIT_AUTHOR_NAME': 'Fixture', 'GIT_AUTHOR_EMAIL': 'fixture@example.invalid',
                     'GIT_COMMITTER_NAME': 'Fixture', 'GIT_COMMITTER_EMAIL': 'fixture@example.invalid'}
@@ -65,6 +69,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_scan_failure_prevents_commit(self):
         self.env['FAKE_SCAN_RESULT'] = '1'
+        (self.root / 'server/server.py').write_text('# changed fixture')
         head = self.git('rev-parse', 'HEAD')
         result = self.release('--commit-message', 'blocked', '--paths', 'server/server.py')
         self.assertNotEqual(result.returncode, 0)

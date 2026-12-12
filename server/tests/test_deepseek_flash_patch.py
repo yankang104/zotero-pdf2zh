@@ -66,9 +66,9 @@ class DeepSeekFlashTests(unittest.TestCase):
             self._prepare(False)
 
     def test_python_runner_honors_flash_only_and_combined_modes(self):
-        legacy = [sys.executable, "-m", "pdf2zh_next"]
+        legacy = [sys.executable, "-m", "pdf2zh"]
         self.assertIs(prepare_table_runtime_command(legacy), legacy)
-        cmd = legacy + [
+        cmd = [sys.executable, "-m", "pdf2zh_next",
             "paper.pdf", "--deepseek", deepseek_thinking.FLASH_PATCH_FLAG,
         ]
         wrapped = prepare_table_runtime_command(cmd)
@@ -77,11 +77,11 @@ class DeepSeekFlashTests(unittest.TestCase):
             wrapped[3:5], ["none", deepseek_thinking.FLASH_PATCH_FLAG]
         )
         combined = prepare_table_runtime_command(
-            cmd + ["--zotero-table-mode", "fixed", "--zotero-reference-skip"]
+            cmd + ["--zotero-table-mode", "fixed"]
         )
         self.assertEqual(
-            combined[3:6],
-            ["fixed", "--zotero-reference-skip", deepseek_thinking.FLASH_PATCH_FLAG],
+            combined[3:5],
+            ["fixed", deepseek_thinking.FLASH_PATCH_FLAG],
         )
 
     def test_standalone_exe_is_refused_before_api(self):
@@ -102,10 +102,10 @@ class DeepSeekFlashTests(unittest.TestCase):
     def test_runner_removes_private_flag_and_restores_hook(self):
         calls = []
 
-        def install(mode, reference_skip=False, flash_patch=False):
+        def install(mode, flash_patch=False, math_compat=False):
             self.assertIsNone(mode)
-            self.assertFalse(reference_skip)
             self.assertTrue(flash_patch)
+            self.assertFalse(math_compat)
             calls.append("install")
             return lambda: calls.append("restore")
 

@@ -1,29 +1,47 @@
-"""Fail-open bibliography detection, including adjacent appendix headings."""
+"""Bibliography detection and section boundaries."""
 
 import unittest
-from types import SimpleNamespace
 
-from utils.reference_skip import find_reference_paragraph_ids
+from utils.reference_layout import _ReferenceLine, _group_entries
 
 
 def para(text, label="text"):
-    return SimpleNamespace(unicode=text, layout_label=label, debug_id=text)
+    return text, label
 
 
-def ids(*pages):
-    doc = SimpleNamespace(page=[
-        SimpleNamespace(pdf_paragraph=list(p)) for p in pages
+def grouped(*pages):
+    entries = _group_entries([
+        (page, 600, [
+            _ReferenceLine(text, label, (50, 20 * i, 300, 20 * i + 10))
+            for i, (text, label) in enumerate(lines)
+        ])
+        for page, lines in enumerate(pages)
     ])
-    skipped = find_reference_paragraph_ids(doc)
     return [
-        p.unicode for page in doc.page for p in page.pdf_paragraph
-        if id(p) in skipped
+        ' '.join(line.unicode for fragment in entry for line in fragment.lines)
+        for entry in entries
     ]
 
 
 class ReferenceSafetyTests(unittest.TestCase):
+    def test_references_and_links_ends_before_numbered_introduction(self):
+        entries = grouped(
+            [para("References and links", "title"),
+             para("1. Hayes, A beam shaping study,"),
+             para("Opt. Express 14(22), 10345–10350 (2006)."),
+             para("Optics Express  7506", "abandon")],
+            [para("2. Zhu, A second study, Opt. Express 16(21), 16632–16645 (2008)."),
+             para("1. Introduction", "title"),
+             para("Paragraphs in the body are ordinary prose."),
+             para("Optics Express  7507", "abandon")],
+        )
+        self.assertEqual(entries, [
+            "1. Hayes, A beam shaping study, Opt. Express 14(22), 10345–10350 (2006).",
+            "2. Zhu, A second study, Opt. Express 16(21), 16632–16645 (2008).",
+        ])
+
     def test_body_section_named_references_with_prose_years(self):
-        result = ids(
+        result = grouped(
             [para("Introduction"), para("This is a research document.")],
             [para("3 References", "heading"),
              para("In 2020, the interface changed for all users."),
@@ -34,7 +52,7 @@ class ReferenceSafetyTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_appendix_same_page_lettered_title_resumes(self):
-        result = ids(
+        result = grouped(
             [para("Introduction"), para("Methods"), para("Results"),
              para("Discussion"), para("Conclusion")],
             [para("References", "heading"),
@@ -50,7 +68,7 @@ class ReferenceSafetyTests(unittest.TestCase):
         )
 
     def test_appendix_letter_heading_without_period(self):
-        result = ids(
+        result = grouped(
             [para("Intro"), para("Methods"), para("Results"),
              para("Conclusion"), para("One more body paragraph")],
             [para("Bibliography", "heading"),
@@ -62,7 +80,7 @@ class ReferenceSafetyTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
 
     def test_appendix_A_on_same_page(self):
-        result = ids(
+        result = grouped(
             [para("Intro"), para("Methods"), para("Results")],
             [para("References", "title"),
              para("[1] Paper, 2021"), para("[2] Paper, 2022"),
@@ -71,17 +89,17 @@ class ReferenceSafetyTests(unittest.TestCase):
         )
         self.assertEqual(len(result), 2)
 
-    def test_proportion_fuse_disables_suspicious_large_skip(self):
-        result = ids(
+    def test_references_covering_most_of_the_document_are_grouped(self):
+        result = grouped(
             [para("References", "heading"),
              para("[1] One"), para("[2] Two"),
              para("[3] Three"), para("[4] Four"),
              para("[5] Five")],
         )
-        self.assertEqual(result, [])  # 5/6 > 40%, fail open.
+        self.assertEqual(len(result), 5)
 
     def test_realistic_author_year_entries_but_not_prose_years(self):
-        result = ids(
+        result = grouped(
             [para("Intro"), para("Main content"), para("Conclusion"),
              para("Acknowledgment")],
             [para("Bibliography", "title"),
@@ -92,8 +110,8 @@ class ReferenceSafetyTests(unittest.TestCase):
         )
         self.assertEqual(len(result), 2)
 
-    def test_no_heading_does_not_skip(self):
-        self.assertEqual(ids(
+    def test_no_reference_heading_leaves_body_unchanged(self):
+        self.assertEqual(grouped(
             [para("Our study references other work."), para("[1] One"),
              para("[2] Two")],
         ), [])

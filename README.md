@@ -18,7 +18,7 @@
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/guaguastandup/zotero-pdf2zh)
 
-在 Zotero 中直接使用 [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) 与 [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 翻译 PDF，保留公式与排版，并提供双语对照、裁剪阅读、批量翻译与多种 LLM 服务配置。
+在 Zotero 中直接使用 [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) 与 [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 翻译 PDF，保留公式与排版。右键可选择单语译文或左右双语对照，两种都支持批量翻译。
 
 **📚 项目文档：** [zotero-pdf2zh.github.io](https://zotero-pdf2zh.github.io)
 
@@ -325,7 +325,7 @@ python server.py --env_tool=conda
 | **翻译速度** | ⚡ 较快 | 速度适中 |
 | **自定义字体** | ✅ 支持更换自定义字体 | ❌ 不支持 |
 | **配置文件** | `config.json` | `config.toml` |
-| **双语模式** | 原文与译文交替分页（TB） | 默认为 Left&Right |
+| **双语对照** | 插件将对应的原文页和译文页左右合并 | 引擎直接输出左右对照 |
 | **术语表功能** | ❌ 不支持 | ✅ 自动提取术语；用当前 main 的配套插件和 Server 还可导入自定义 CSV |
 | **表格翻译** | ❌ 不支持 | ✅ 支持表格内容翻译 |
 | **OCR兼容** | ❌ 不支持 | ✅ 支持 OCR 兼容模式和自动 OCR |
@@ -375,26 +375,14 @@ python server.py --env_tool=conda
 
 ## 第六步： 关于翻译选项
 
-各引擎在 Zotero 设置页中的选项见[配置指南](https://zotero-pdf2zh.github.io/zh/guide/configuration.html)。
+在 Zotero 右键单击论文条目或原文 PDF，打开 **Zotero PDF2zh (YK)**。
 
-在Zotero中对条目/PDF右键，选择PDF2zh-翻译选项，进行翻译。
+| 菜单项 | 生成的 PDF |
+| --- | --- |
+| **翻译为单语 PDF** | 一份仅含译文的 PDF。 |
+| **翻译为双语对照 PDF** | 一份原文与译文同页左右并排的 PDF。 |
 
-对条目/附件单击右键, 可以看到四个翻译选项:
-
-<div align=center>
-<img src="./images/menu.png" width="400"/>
-</div>
-
-**💡 翻译选项解析**
-
-| 翻译选项                              | 解释                                                         | 示例图片                                                     |
-| ------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| **翻译PDF (translate PDF)**           | 点击原文PDF或论文条目, 将会生成在Zotero插件设置端所选择的默认生成文件 | <img src="./images/image3.png" alt="image3" style="width: 400px" align="center"/> |
-| **裁剪PDF (crop PDF)**                | 选择原文或 dual/mono 类型附件, 将会对选择的附件在宽度1/2处裁剪, 然后上下拼接, 此功能适合手机阅读<br />注意事项: <br />1. 本选项会将页面两侧空白处进行裁剪<br />2. 若产生截断了原文内容的情况, 可将`server/utils/config.py`中的`config.pdf_w_offset`值降低 | <img src="./images/image4-1.png" alt="image4" style="width: 400px" align="center"/> |
-| **双语对照 (compare PDF)**                | 选择原文或 dual 附件（原文会先翻译），点击此选项, 会生成左边为原文, 右边为翻译后文本的PDF<br />1. 选择"Dual文件翻译页在前"可以交换生成顺序<br />2. 此选项等同于翻译引擎为pdf2zh_next, 且`双语(Dual)文件显示模式`为**Left&Right**时生成的文件 | <img src="./images/image4-3.png" alt="image4" style="width: 400px" align="center"/> |
-| **双语对照(裁剪后拼接) (crop-compare PDF)** | 此选项适合**双栏PDF论文**，支持原文、dual 或 dual-cut 附件，已有 dual-cut 可直接拼接。它会先将PDF**竖向裁剪为单栏文件**，再左右拼接。 | <img src="./images/image4-2.png" alt="image4" style="width: 400px" align="center"/> |
-
-**您可以多选条目，右键菜单，然后进行批量PDF翻译**
+多选后可批量翻译，每份原文生成一份所选附件。阅读偏好见[翻译选项](./docs/zh/guide/translation-options.md)。
 
 ## 第七步: 关于包更新
 
@@ -610,7 +598,7 @@ source ~/.bashrc
 
 # 常见问题（FAQ）
 
-Server 重启后一直等待、裁剪长文件名失败，或设置对部分服务不生效时，可查[当前源码版已知问题和处理方法](https://zotero-pdf2zh.github.io/zh/guide/faq/plugin-features.html#known-issues)。
+Server 重启后一直等待，或设置对部分服务不生效时，可查[当前源码版已知问题和处理方法](./docs/zh/guide/faq/plugin-features.md#known-issues)。
 
 ### 关于网络
 

@@ -21,6 +21,22 @@ def _rule(code: str, user: str, hint: str, match: MatchFn) -> dict:
     return {"code": code, "user": user, "hint": hint, "match": match}
 
 
+def _client_access_restricted(_text: str, lower: str) -> bool:
+    if "permissiondeniederror" not in lower and not re.search(
+        r"\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*403\b|\b403\s+forbidden\b",
+        lower,
+    ):
+        return False
+
+    # Rich can insert a newline inside the provider's Chinese response.
+    compact = re.sub(r"\s+", "", lower)
+    return _any(
+        compact,
+        "本站仅支持编程客户端使用",
+        "脚本、sdk直连和第三方聊天客户端暂不支持",
+    )
+
+
 # 起步原则: 只收录经用户真实报错验证过的案例, 宁缺勿滥——
 # 错误的解读比没有解读更糟。新规则需先拿到真实错误文本再添加。
 ERROR_RULES: list[dict] = [
@@ -61,6 +77,24 @@ ERROR_RULES: list[dict] = [
             or "invalid api key" in l
             or "incorrect api key provided" in l
             or "401 unauthorized" in l
+        ),
+    ),
+    _rule(
+        "API_CLIENT_RESTRICTED",
+        "模型服务商限制了客户端类型，当前接口拒绝了翻译引擎的 SDK 请求。",
+        "请在「翻译服务配置」中使用服务商明确允许 SDK 调用的 API 地址，并选择与该接口匹配的协议。",
+        _client_access_restricted,
+    ),
+    _rule(
+        "API_PROVIDER_OVERLOADED",
+        "模型服务商暂时过载（HTTP 502），翻译未完成。",
+        "请稍后重新翻译，并保持「跳过翻译缓存」关闭，以复用已缓存的译文。",
+        lambda t, l: bool(
+            re.search(
+                r"\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*502\s*-\s*"
+                r"our\s+servers\s+are\s+currently\s+overloaded\b",
+                l,
+            )
         ),
     ),
     _rule(
@@ -136,4 +170,4 @@ def classify_error_blob(blob: Optional[str]) -> dict:
                     "hint": rule["hint"],
                 }
     # 兜底：整段拼接再匹配一次（覆盖跨行错误文本）。
-    return classify_error_message(" | ".join(interesting[-30:]))
+    return classify_error_message("\n".join(interesting[-30:]))

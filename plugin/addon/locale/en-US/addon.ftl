@@ -3,17 +3,15 @@ startup-finish = Addon is ready
 
 prefs-title = PDF2zh
 
-prefs-menu-translate = Translate PDF
-prefs-menu-cut = Cut PDF
-prefs-menu-crop-compare = Bilingual PDF(After Cropping)
-prefs-menu-compare = Bilingual PDF
+prefs-menu-translate-mono = Translate to Monolingual PDF
+prefs-menu-translate-dual = Translate to Bilingual PDF
 
 operation-progress-title = PDF2zh
 operation-progress-processing = Preparing request...
 operation-progress-submitting = Submitting “{ $fileName }”...
 operation-progress-accepted = Submitted. { $action } “{ $fileName }” now
 operation-progress-running = { $action } “{ $fileName }”{ $suffix }
-operation-progress-importing = Server finished. Importing attachments for “{ $fileName }”...
+operation-progress-importing = Server finished. Importing the translation of “{ $fileName }”...
 operation-progress-file-done = Imported “{ $fileName }”
 operation-progress-file-cancelled = Cancelled “{ $fileName }”
 operation-progress-file-failed = “{ $fileName }” failed: { $message }
@@ -21,19 +19,11 @@ operation-progress-waiting = Waiting to process “{ $fileName }”
 operation-progress-reconnecting = Rechecking the Server connection; the task may still be running
 operation-progress-summary = Processing { $done }/{ $total } file(s)
 operation-action-translate = Translating
-operation-action-crop = Cropping
-operation-action-compare = Building bilingual PDF
-operation-action-crop-compare = Building cropped bilingual PDF
 operation-batch-progress = { $current }/{ $total }: { $text }
 operation-error-translate = Select the original PDF or its parent item.
-operation-error-crop = Select an original, translated-only, or bilingual PDF to crop.
-operation-error-compare = Bilingual Compare needs an original or bilingual PDF. Select one of those attachments.
-operation-error-crop-compare = Cropped Bilingual Compare needs an original, bilingual, or cropped bilingual PDF.
-operation-error-crop-compare-terminal = This PDF is already a cropped bilingual comparison. Select the original or a bilingual PDF to run it again.
-operation-error-compare-terminal = This PDF is already a bilingual comparison. Select the original or a bilingual PDF to run it again.
 
 operation-error-no-selection = Select an item or PDF attachment first.
-operation-error-wenyi-translate-only = Use Translate PDF with Wenyi. For a bilingual file, enable bilingual output in Wenyi settings.
+operation-error-wenyi-translate-only = Wenyi only supports PDF translation.
 operation-error-wenyi-key-required = Wenyi needs a DeepSeek API key. Add and activate a DeepSeek entry in Translation Service Configuration.
 operation-error-unknown = The operation failed without an error message. Check the Server log.
 operation-error-single-file = Could not process { $fileName }
@@ -47,15 +37,11 @@ operation-batch-completed =
         [mixed] Finished. Succeeded: { $succeeded }, failed: { $failed }
        *[success] All done. Succeeded: { $succeeded }
     }
-operation-error-no-output-selected = Select at least one PDF under the output options in PDF2zh settings before translating.
-operation-error-babeldoc-compare = BabelDOC mode in pdf2zh 1.x cannot generate a direct side-by-side comparison. Turn off BabelDOC to generate that comparison, or choose another output such as a translated-only PDF.
 operation-error-no-files = The Server returned no files to import. Check the task record and output folder first.
+operation-error-output-mismatch = The Server did not return a single file of the selected type. Check the task record and output folder.
 operation-error-completed-no-files = The Server marked the task complete but returned no files. Check the output folder before translating again.
 operation-table-native-fallback = This Server does not support the selected enhanced table mode. Standard table translation is used for this task.
-operation-error-partial-attachments = Imported { $attached } of { $total } attachments. Check the Server output folder for the remaining files.
-operation-reference-native-fallback = This Server cannot skip references. References will be translated for this task.
 
-operation-error-no-attachments = No attachments were imported into Zotero. Check the Server output folder and add the files manually if available.
 operation-error-no-attachment = The selected item has no usable PDF attachment. Add a PDF or select a PDF attachment directly.
 operation-error-not-pdf = This attachment format is unsupported. Select the PDF you want to process.
 operation-error-source-missing = The source PDF is unavailable on this computer. Open it in Zotero to download it, or relink the local file.
@@ -64,6 +50,7 @@ operation-error-source-read = The source PDF could not be read. It was not submi
     Technical details: { $detail }
 operation-error-no-task-id = The Server accepted the request without a task ID. Check the Server task list before submitting again.
 operation-error-wait-timeout = Timed out waiting for the result. The task may still be running. Check the Server task list first.
+operation-error-task-missing = The Server no longer has this task. Check the output folder before translating the PDF again.
 operation-error-task-pending = The task is still running. Check its progress on the Server.
 operation-error-flash-server = This Server cannot control thinking for deepseek-flash. No translation was submitted. Use a Server that supports this feature and try again.
 operation-error-result-empty = The Server returned an empty file for { $fileName }. Check the file in the Server output folder first.
@@ -112,3 +99,5 @@ glossary-template-saved = Template saved: {$path} — fill in your terms and upl
 glossary-template-failed = Failed to save template: {$error}
 
 custom-service-server-required = This Server cannot use the custom model configuration. Update the Server or choose a built-in provider.
+custom-service-protocol-engine-required = This API protocol requires the PDF2zh_next engine.
+custom-service-protocol-server-required = Update the Server to use the selected API protocol.

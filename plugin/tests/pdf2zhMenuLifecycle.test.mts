@@ -104,7 +104,7 @@ function setup() {
             config: { addonRef: "pdf2zh" },
             ztoolkit: createZToolkit(),
         },
-        hooks: { onDialogEvents: (command: string) => commands.push(command) },
+        hooks: {},
     };
     const context: any = vm.createContext({
         addon,
@@ -141,10 +141,16 @@ function setup() {
     });
     const hooks = load("../src/hooks.ts", {
         "./modules/pdf2zh": factory,
+        "./modules/pdf2zhHelper": {
+            PDF2zhHelperFactory: {
+                processWorker: (output: string) => commands.push(output),
+            },
+        },
         "./utils/locale": locale,
         "./utils/ztoolkit": { createZToolkit },
         "./modules/preferenceScript": { initTableUI() {} },
     }).default;
+    addon.hooks = hooks;
     const menu = (win: any) => win.nodes.get("#zotero-itemmenu-pdf2zh");
     return { window, hooks, addon, menu, errors, commands, factory };
 }
@@ -166,13 +172,13 @@ test("closing an older window leaves the newer window menu usable", async () => 
     await s.hooks.onMainWindowUnload(a);
     assert.ok(s.menu(b));
     assert.equal(s.menu(a), undefined);
-    for (const item of s.menu(b).options.children) item.commandListener();
-    assert.deepEqual(s.commands, [
-        "translatePDF",
-        "cropPDF",
-        "comparePDF",
-        "crop-comparePDF",
-    ]);
+    const entries = s.menu(b).options.children;
+    assert.deepEqual(
+        Array.from(entries, (entry: any) => entry.label),
+        ["prefs-menu-translate-mono", "prefs-menu-translate-dual"],
+    );
+    for (const item of entries) item.commandListener();
+    assert.deepEqual(s.commands, ["mono", "dual"]);
 });
 test("shutdown removes menus from every window, then reload registers them", async () => {
     const s = setup();

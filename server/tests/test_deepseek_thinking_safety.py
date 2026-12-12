@@ -1,3 +1,5 @@
+import os
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -8,7 +10,7 @@ from unittest.mock import patch
 
 import toml
 
-from utils import execute
+from utils import environment_lifecycle, execute
 from utils.config import Config
 from utils.deepseek_thinking import normalize_deepseek_extra_data
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
@@ -17,6 +19,35 @@ from utils.deepseek_thinking import validate_winexe_runtime_if_selected
 
 
 class DeepSeekThinkingSafetyTest(unittest.TestCase):
+    def test_capability_probe_reads_editable_next_source_without_importing_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            installed = workspace / "editable_metadata"
+            metadata = installed / "pdf2zh_next-2.10.2.dist-info"
+            metadata.mkdir(parents=True)
+            (metadata / "METADATA").write_text(
+                "Name: pdf2zh-next\nVersion: 2.10.2\n", encoding="utf-8"
+            )
+            source = workspace / "source"
+            package = source / "pdf2zh_next"
+            config = package / "config"
+            config.mkdir(parents=True)
+            (package / "__init__.py").write_text(
+                'raise AssertionError("The probe must not import the engine")\n',
+                encoding="utf-8",
+            )
+            (config / "translate_engine_model.py").write_text(
+                "deepseek_thinking_mode = None\ndeepseek_reasoning_effort = None\n",
+                encoding="utf-8",
+            )
+            cli = config / "main.py"
+            cli.write_text('field_name.replace("_", "-").lower()\n', encoding="utf-8")
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (installed, source)))}
+            python = Path(sys.executable)
+            self.assertTrue(environment_lifecycle.runtime_supports_deepseek_thinking(python, env=env))
+            cli.write_text("", encoding="utf-8")
+            self.assertFalse(environment_lifecycle.runtime_supports_deepseek_thinking(python, env=env))
+
     def _config_path(self, root: str, mode: str = "disabled") -> Path:
         path = Path(root) / "config.toml"
         payload = {

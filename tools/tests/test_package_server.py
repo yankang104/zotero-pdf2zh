@@ -52,6 +52,46 @@ class PackageTests(unittest.TestCase):
                 package.build(root, output)
             self.assertEqual(output.read_bytes(), b'old-archive')
 
+    def test_runtime_import_must_be_packaged_before_replacing_previous_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            for name in package.REQUIRED:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture')
+            (root / 'server/server.py').write_text(
+                'def translate():\n    from utils.runtime import translate_pdf\n'
+            )
+            subprocess.run(['git', 'add', 'server'], cwd=root, check=True)
+            runtime = root / 'server/utils/runtime.py'
+            runtime.parent.mkdir()
+            runtime.write_text('def translate_pdf():\n    pass\n')
+            output = root / 'server.zip'
+            output.write_bytes(b'old-archive')
+            with self.assertRaisesRegex(ValueError, r'utils\.runtime'):
+                package.build(root, output)
+            self.assertEqual(output.read_bytes(), b'old-archive')
+            subprocess.run(['git', 'add', 'server/utils/runtime.py'], cwd=root, check=True)
+            package.build(root, output)
+            with zipfile.ZipFile(output) as archive:
+                self.assertIn('server/utils/runtime.py', archive.namelist())
+
+    def test_tracked_utility_removed_in_worktree_is_not_packaged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            for name in package.REQUIRED | {'server/utils/retired.py'}:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture')
+            subprocess.run(['git', 'add', 'server'], cwd=root, check=True)
+            (root / 'server/utils/retired.py').unlink()
+            output = root / 'server.zip'
+            package.build(root, output)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn('server/utils/retired.py', archive.namelist())
+
     def test_hidden_nested_files_are_never_allowed(self):
         for name in ['server/utils/.secret.py', 'server/utils/.cache/helper.py',
                      'server/utils/__pycache__/helper.py', 'server/config/.env.example']:

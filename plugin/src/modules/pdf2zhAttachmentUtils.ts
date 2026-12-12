@@ -82,7 +82,7 @@ export function validatePDFBytes(bytes: Uint8Array, fileName: string): void {
     }
 }
 
-function stringList(value: unknown): string[] {
+export function stringList(value: unknown): string[] {
     return Array.isArray(value)
         ? value.filter(
               (item): item is string =>
@@ -91,7 +91,7 @@ function stringList(value: unknown): string[] {
         : [];
 }
 
-function taskIdFromPayload(task: Record<string, unknown>): string {
+export function taskIdFromPayload(task: Record<string, unknown>): string {
     const raw = task.taskId ?? task.task_id ?? "";
     return typeof raw === "string" || typeof raw === "number"
         ? String(raw).trim()

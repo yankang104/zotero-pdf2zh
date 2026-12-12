@@ -1,6 +1,7 @@
 // lifecycle hooks
 import { PDF2zhBasicFactory, PDF2zhUIFactory } from "./modules/pdf2zh";
 import { PDF2zhHelperFactory } from "./modules/pdf2zhHelper";
+import type { TranslationOutput } from "./modules/pdf2zhTypes";
 import { getString, initLocale } from "./utils/locale";
 import { registerPrefsScripts } from "./modules/preferenceScript";
 
@@ -71,23 +72,8 @@ function onShortcuts(type: string) {
     }
 }
 
-function onDialogEvents(type: string) {
-    switch (type) {
-        case "translatePDF":
-            PDF2zhHelperFactory.processWorker("translate");
-            break;
-        case "cropPDF":
-            PDF2zhHelperFactory.processWorker("crop");
-            break;
-        case "crop-comparePDF":
-            PDF2zhHelperFactory.processWorker("crop-compare");
-            break;
-        case "comparePDF":
-            PDF2zhHelperFactory.processWorker("compare");
-            break;
-        default:
-            break;
-    }
+function onDialogEvents(output: TranslationOutput) {
+    return PDF2zhHelperFactory.processWorker(output);
 }
 
 export default {
