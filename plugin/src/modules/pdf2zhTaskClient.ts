@@ -3,23 +3,28 @@ import { getString } from "../utils/locale";
 import { presentableError } from "./errorCatalog";
 import { stringList, taskIdFromPayload } from "./pdf2zhAttachmentUtils";
 import {
+    FileProcessingError,
+    isConnectionFailure,
+    isGatewayInterruption,
     normalizeServerAddress,
     ServerRequestError,
     withServerTransport,
 } from "./pdf2zhServerErrors";
-import type { ServerConfig } from "./pdf2zhTypes";
+import type { ServerConfig, TranslationQuality } from "./pdf2zhTypes";
 
 type TaskServer = Pick<ServerConfig, "serverUrl" | "recoverableJobs">;
-type TaskRecord = Record<string, unknown>;
+type TaskRecord = Record<string, unknown> & { quality?: TranslationQuality };
 type TaskPayload = TaskRecord & { status?: string; message?: string };
 
 export interface TaskProgress {
     percent: number;
     message: string;
+    canCancel?: boolean;
+    cancelling?: boolean;
 }
 
 interface TaskCallbacks {
-    onAccepted?: () => void;
+    onAccepted?: (taskId: string, canCancel: boolean) => void;
     onRunning?: (progress: TaskProgress) => void;
     onWarnings?: (payload: TaskRecord) => void;
 }
@@ -31,7 +36,87 @@ const COMPLETED_FILE_GRACE_MS = 20_000;
 const JOB_TIMEOUT_MS = 3 * 60 * 60 * 1_000;
 const SUBMIT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 8_000];
 
+function failureReason(reason: unknown) {
+    if (typeof reason === "string" && /^[1-5]\d\d$/.test(reason)) {
+        if (["401", "403", "429", "502", "503"].includes(reason))
+            return getString(`failover-http-${reason}`);
+        return `HTTP ${reason}`;
+    }
+    switch (reason) {
+        case "quota":
+        case "timeout":
+        case "network":
+        case "invalid_response":
+            return getString(`failover-${reason}`);
+        default:
+            return getString("failover-unknown");
+    }
+}
+
+// Treat failover as optional extension data. An older or partial record must
+// never prevent importing an otherwise successful translation.
+export function formatFailover(value: unknown, complete: boolean) {
+    if (!value || typeof value !== "object") return "";
+    const status = value as Record<string, unknown>;
+    const { current, switches, round, state, history, providers } = status;
+    if (
+        typeof current !== "string" ||
+        typeof switches !== "number" ||
+        typeof round !== "number"
+    )
+        return "";
+    const parts = [
+        getString(complete ? "failover-summary" : "failover-current", {
+            args: { current, switches, round },
+        }),
+    ];
+    if (!complete && state === "waiting")
+        parts.push(getString("failover-waiting"));
+    if (Array.isArray(history)) {
+        for (const change of complete ? history : history.slice(-1)) {
+            if (
+                typeof change?.from !== "string" ||
+                typeof change.to !== "string"
+            )
+                continue;
+            parts.push(
+                `${change.from} → ${change.to} (${failureReason(change.reason)})`,
+            );
+        }
+    }
+    if (complete && Array.isArray(providers)) {
+        for (const entry of providers) {
+            if (
+                typeof entry?.service !== "string" ||
+                ![entry.requests, entry.failures, entry.tokens].every(
+                    Number.isFinite,
+                )
+            )
+                continue;
+            const { service, requests, failures, tokens, reason } = entry;
+            parts.push(
+                getString("failover-usage", {
+                    args: { service, requests, failures, tokens },
+                }) + (reason ? ` (${failureReason(reason)})` : ""),
+            );
+        }
+    }
+    return parts.join(complete ? "\n" : " · ");
+}
+
 export function formatJobError(payload: TaskRecord): string {
+    if (
+        (payload.failover as { state?: unknown } | undefined)?.state ===
+        "exhausted"
+    ) {
+        return [
+            getString("operation-error-failover-exhausted"),
+            payload.userMessage || payload.message,
+            formatFailover(payload.failover, true),
+        ]
+            .filter(Boolean)
+            .join("\n");
+    }
     return presentableError(String(payload.message || ""), payload);
 }
 
@@ -41,24 +126,6 @@ function parseTaskPayload(text: string): TaskPayload {
         throw new Error("Expected a task response object");
     }
     return payload as TaskPayload;
-}
-
-function isGatewayInterruption(status?: number): boolean {
-    return status === 502 || status === 503 || status === 504;
-}
-
-function canReconnect(
-    error: unknown,
-    recoverable = false,
-): error is ServerRequestError {
-    return (
-        error instanceof ServerRequestError &&
-        (error.kind === "unreachable" ||
-            error.kind === "timeout" ||
-            (recoverable &&
-                error.kind === "http" &&
-                isGatewayInterruption(error.status)))
-    );
 }
 
 async function withUploadTimeout<T>(
@@ -137,7 +204,7 @@ async function postTask(
                 return withUploadTimeout(serverUrl, timeoutMs, send);
             });
         } catch (error) {
-            if (!recoverable || !canReconnect(error, true)) throw error;
+            if (!recoverable || !isConnectionFailure(error, true)) throw error;
             recovery = {
                 deadline: recovery?.deadline ?? Date.now() + RECONNECT_GRACE_MS,
                 error,
@@ -211,15 +278,24 @@ export async function submitTask(
         payload.status === "error" ||
         payload.status === "failed"
     ) {
-        if (payload.message) throw new Error(formatJobError(payload));
+        if (
+            payload.message ||
+            payload.userMessage ||
+            payload.errorCode ||
+            payload.failover
+        )
+            throw new FileProcessingError(formatJobError(payload));
         throw httpError;
     }
     callbacks.onWarnings?.(payload);
+    if (payload.status === "success" || payload.status === "cancelled")
+        return payload;
     const taskId = taskIdFromPayload(payload);
-    if (payload.status === "success") return payload;
     if (!taskId) {
         if (payload.status === "accepted") {
-            throw new Error(getString("operation-error-no-task-id"));
+            throw new FileProcessingError(
+                getString("operation-error-no-task-id"),
+            );
         }
         throw new ServerRequestError(
             "unexpected-response",
@@ -228,8 +304,19 @@ export async function submitTask(
             "Unexpected task response",
         );
     }
-    callbacks.onAccepted?.();
+    callbacks.onAccepted?.(taskId, payload.canCancel === true);
     return waitForTask(server, taskId, callbacks);
+}
+
+export async function cancelTask(serverUrl: string, taskId: string) {
+    const response = await axios.post(
+        `${normalizeServerAddress(serverUrl)}/api/task/cancel`,
+        { taskId },
+        { timeout: 10_000, validateStatus: () => true },
+    );
+    if (response.status !== 200 || response.data?.status !== "success") {
+        throw new Error(response.data?.message || `HTTP ${response.status}`);
+    }
 }
 
 async function fetchTaskRecord(
@@ -337,6 +424,7 @@ function completedTaskPayload(task: TaskRecord): TaskPayload | null {
             ? (task.result as TaskPayload)
             : undefined;
     const state = taskState(task, nested);
+    const failover = nested?.failover ?? task.failover;
     if (state === "running") return null;
     if (state === "cancelled") return { status: "cancelled" };
     if (state === "failed") {
@@ -344,14 +432,20 @@ function completedTaskPayload(task: TaskRecord): TaskPayload | null {
             status: "error",
             message: formatJobError({
                 ...nested,
+                failover,
+                userMessage: nested?.userMessage || task.userMessage,
+                quality: task.quality ?? nested?.quality,
                 message: nested?.message || task.error || task.message,
             }),
         };
     }
     const files = stringList(nested?.fileList ?? task.fileList);
-    if (nested?.status === "success" && files.length > 0) return nested;
+    if (nested?.status === "success" && files.length > 0)
+        return failover ? { ...nested, failover } : nested;
     return {
         status: "success",
+        ...(failover ? { failover } : {}),
+        quality: task.quality,
         fileList: files,
         filePaths: stringList(nested?.filePaths ?? task.filePaths),
         outputDir: String(nested?.outputDir || task.outputDir || ""),
@@ -374,7 +468,8 @@ export async function waitForTask(
             connectionFailures = 0;
             reconnectDeadline = undefined;
         } catch (error) {
-            if (!canReconnect(error, server.recoverableJobs)) throw error;
+            if (!isConnectionFailure(error, server.recoverableJobs))
+                throw error;
             if (server.recoverableJobs) {
                 reconnectDeadline ??= Date.now() + RECONNECT_GRACE_MS;
                 if (Date.now() + POLL_INTERVAL_MS >= reconnectDeadline)
@@ -396,13 +491,14 @@ export async function waitForTask(
             continue;
         }
         if (!task && server.recoverableJobs) {
-            throw new Error(getString("operation-error-task-missing"));
+            throw new FileProcessingError(
+                getString("operation-error-task-missing"),
+            );
         }
         const payload = task && completedTaskPayload(task);
         if (payload?.status === "cancelled") return payload;
         if (payload?.status === "error") {
-            ztoolkit.log("Server task failed:", task);
-            throw new Error(
+            throw new FileProcessingError(
                 payload.message || getString("operation-error-unknown"),
             );
         }
@@ -421,7 +517,7 @@ export async function waitForTask(
                 Date.now() - completedWithoutFilesSince >=
                 COMPLETED_FILE_GRACE_MS
             ) {
-                throw new Error(
+                throw new FileProcessingError(
                     getString("operation-error-completed-no-files"),
                 );
             }
@@ -431,11 +527,21 @@ export async function waitForTask(
                 const percent = Number(task.progress);
                 callbacks.onRunning?.({
                     percent: Number.isFinite(percent) ? percent : 0,
-                    message: String(task.message || task.status || ""),
+                    message: [
+                        String(task.message || task.status || ""),
+                        formatFailover(task.failover, false),
+                    ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    canCancel:
+                        task.canCancel === true ||
+                        (task.canCancel === undefined &&
+                            task.engine === "wenyi"),
+                    cancelling: task.state === "cancelling",
                 });
             }
         }
         await Zotero.Promise.delay(POLL_INTERVAL_MS);
     }
-    throw new Error(getString("operation-error-wait-timeout"));
+    throw new FileProcessingError(getString("operation-error-wait-timeout"));
 }

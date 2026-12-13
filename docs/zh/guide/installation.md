@@ -1,8 +1,8 @@
 # 安装指南
 
-GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`；当前 `main` 源码同样显示 4.1.8，但固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+**Zotero PDF2zh (YK) v4.2.1** 使用独立插件 ID 和更新通道。首次切换请从[同一份 YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)下载 [Zotero 插件](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)和 [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip)。Docker 用户请改用 [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)，按包内说明在本地构建。
 
-本文档适用于 Zotero PDF2zh **v4.1.8**。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+Windows x64 的 CPython 3.12 配套 wheel 已放在 `server/wheels` 中。其他平台需先安装 Rust（含 Cargo）和系统编译工具，以便从源码构建 BabelDOC。首次安装仍需联网下载第三方依赖、模型和字体。使用在线翻译服务时，待译内容会发送给所选服务商。
 
 已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
 
@@ -19,10 +19,10 @@ GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh
 
 ## 1. 下载 Server
 
-优先从 GitHub Release 下载 `server.zip`。GitHub 下载失败时可使用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。
+下载 YK 发布附件 `server.zip`，不要下载 GitHub 自动生成的源码归档：
 
 ```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 ```
 
 下载后解压，目录结构应为：
@@ -79,15 +79,15 @@ uv --version
 
 | 系统 | 启动文件 |
 |---|---|
-| Windows | `Start-Server.cmd`（资源管理器） |
-| macOS | `Start-Server.command`（Finder） |
-| Linux 桌面 | `Start-Server.desktop`（文件管理器，如有提示请选择“允许启动”） |
+| Windows | `Start-Server-Windows.cmd`（资源管理器） |
+| macOS | `Start-Server-macOS.command`（Finder） |
+| Linux 桌面 | `Start-Server-Linux.desktop`（文件管理器，如有提示请选择“允许启动”） |
 
 启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
 
-想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可在解压目录打开终端运行 `sh ./Start-Server.command`。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`）。以后双击就会使用该端口。
+想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可按下方说明在终端手动启动。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`）。以后双击就会使用该端口。
 
-正式发布的 v4.1.8 安装包没有这些文件时，按下列命令启动。使用 Conda 管理 Server 自身环境的用户也可沿用已有方式。
+也可按下列命令手动启动，或沿用已有的 Conda 环境。
 
 **uv 用户**在 `server` 目录运行：
 
@@ -134,12 +134,12 @@ python server.py --host 0.0.0.0
 1. 选择环境管理器（无旧环境时优先 uv）；
 2. 测试 PyPI / USTC / TUNA / 阿里云等下载源；
 3. 找到或创建正式环境；
-4. 在当前环境中安装随 Server 配置的版本（当前 main 源码的测试组合为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`）；
+4. 安装 `pdf2zh_next 2.10.2+yk.1`、`BabelDOC 0.8.2+yk.1` 和 `PyMuPDF 1.28.2`；
 5. 验证依赖和 DeepSeek V4 capability。
 
 如果安装失败，可稍后运行 `python update_packages.py` 重试。
 
-## 6. 老用户升级到 v4.1.0 / v4.1.1
+## 6. 更新已有翻译环境
 
 交互式启动新版 Server 时，如果已有翻译环境与随附基线不匹配，会询问是否更新。旧版本的提示示例如下：
 
@@ -208,7 +208,7 @@ python server.py --enable_venv=False
 最新 XPI：
 
 ```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi
+https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi
 ```
 
 安装步骤：
@@ -229,7 +229,7 @@ https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-p
 | `--enable_venv` | `True` | 启用托管翻译环境 |
 | `--env_tool` | `auto` | 沿用已有 uv/conda；新环境优先 uv |
 | `--check_update` | `True` | 启动时检查 Server 更新 |
-| `--update_source` | `gitee` | 优先更新源；GitHub 与 Gitee 都会尝试 |
+| `--update_source` | `github` | 从 YK GitHub Releases 检查 Server 更新 |
 | `--enable_mirror` | `True` | 启用 Python 包下载源优化 |
 | `--skip_install` | `False` | 是否禁止自动创建/修复翻译环境 |
 
@@ -245,7 +245,7 @@ python server.py --env_tool=uv
 # 强制使用 conda
 python server.py --env_tool=conda
 
-# 优先用 GitHub 检查/下载 Server 更新（失败会自动试 Gitee）
+# 从 YK GitHub Releases 检查 Server 更新
 python server.py --update_source=github
 
 # 允许局域网访问（高级）
@@ -254,7 +254,7 @@ python server.py --host 0.0.0.0
 
 ## 11. Windows standalone exe（高级）
 
-Windows 用户也可以使用 `pdf2zh_next` 上游提供的 standalone exe，并通过：
+如果已有与 YK 兼容的独立可执行文件，可手动指定路径：
 
 ```shell
 python server.py --enable_winexe=True --winexe_path="<pdf2zh.exe 路径>"

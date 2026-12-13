@@ -1,5 +1,11 @@
-import { PDF2zhHelperFactory } from "./pdf2zhHelper";
-import { JobProgressUpdate, ServerConfig } from "./pdf2zhTypes";
+import { FileProcessingError, isConnectionFailure } from "./pdf2zhServerErrors";
+import type {
+    BatchResult,
+    JobProgressUpdate,
+    ReportProgress,
+    RunFile,
+    TranslationTask,
+} from "./pdf2zhTypes";
 
 export class FileProcessor {
     private static instance: FileProcessor;
@@ -32,41 +38,55 @@ export class FileProcessor {
 
     // 批量处理文件
     async processBatch(
-        tasks: Array<{
-            fileName: string;
-            item: Zotero.Item;
-            config: ServerConfig;
-            endpoint: string;
-        }>,
+        tasks: TranslationTask[],
+        runFile: RunFile,
         onProgress?: (update: JobProgressUpdate) => void,
-    ) {
+        isSkipped?: (index: number) => boolean,
+    ): Promise<BatchResult> {
         this.emit("batchStarted", { totalTasks: tasks.length });
-        let succeeded = 0;
-        let failed = 0;
-        let cancelled = 0;
+        const result = {
+            total: tasks.length,
+            succeeded: 0,
+            partial: 0,
+            failed: 0,
+            cancelled: 0,
+        };
+        let disconnected = false;
         for (let index = 0; index < tasks.length; index++) {
             const task = tasks[index];
-            const report = (
-                update: Omit<JobProgressUpdate, "current" | "total">,
-            ) => {
+            const report: ReportProgress = (update) => {
                 onProgress?.({
                     ...update,
                     current: index + 1,
                     total: tasks.length,
                 });
             };
+            if (disconnected || isSkipped?.(index)) {
+                result.cancelled++;
+                report({
+                    phase: disconnected
+                        ? "file-not-submitted"
+                        : "file-cancelled",
+                    fileName: task.fileName,
+                    endpoint: task.endpoint,
+                });
+                continue;
+            }
             try {
-                const outcome = await PDF2zhHelperFactory.processSingleFile(
-                    task,
-                    report,
-                );
-                if (outcome === "cancelled") cancelled++;
-                else succeeded++;
-            } catch {
-                failed++;
+                const outcome = await runFile(task, report);
+                result[outcome]++;
+            } catch (error) {
+                if (!(error instanceof FileProcessingError)) throw error;
+                disconnected = isConnectionFailure(error, true);
+                result.failed++;
+                report({
+                    phase: "file-failed",
+                    fileName: task.fileName,
+                    endpoint: task.endpoint,
+                    error,
+                });
             }
         }
-        const result = { total: tasks.length, succeeded, failed, cancelled };
         this.emit("batchCompleted", result);
         return result;
     }

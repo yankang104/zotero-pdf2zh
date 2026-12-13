@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers v4.1.8 and the current main source. The release and source builds have different capabilities; see [Installation](./installation.md).
+This page covers YK v4.2.1. See [Installation](./installation.md) for matching plugin and Server packages.
 
 ## Attachment title templates
 
@@ -57,7 +57,7 @@ and optional side-by-side bilingual output. Cropping, separate comparison action
 skipped pages and OCR are not supported.
 Your PDF2zh settings are retained when switching back.
 
-1. Use matching plugin and Server builds from main. The v4.1.8 release predates Wenyi. Check that `/health` lists `wenyi` in `engines`, then select **Wenyi** as the engine.
+1. Install the plugin and Server from the same YK release. Check that `/health` lists `wenyi` in `engines`, then select **Wenyi** as the engine.
 2. Add and activate **DeepSeek** in **LLM API Configuration Management**, supplying
    a key and choosing thinking mode and reasoning effort. The model is fixed to
    `deepseek-flash`; the configured model name, API URL and other extra parameters
@@ -312,7 +312,7 @@ The Server:
 | `--enable_venv` | `True` | Managed translation environments |
 | `--env_tool` | `auto` | Keep existing uv/conda; prefer uv for a fresh environment |
 | `--check_update` | `True` | Check Server updates on startup |
-| `--update_source` | `gitee` | Preferred `gitee` / `github`; both are tried |
+| `--update_source` | `github` | Check YK GitHub Releases for Server updates |
 | `--enable_mirror` | `True` | Optimize package download sources |
 | `--enable_winexe` | `False` | Windows standalone exe mode |
 | `--skip_install` | `False` | Disable automatic environment creation/repair |
@@ -329,7 +329,7 @@ python server.py --env_tool=conda
 # Force uv
 python server.py --env_tool=uv
 
-# Prefer GitHub for Server updates (Gitee is still tried if GitHub fails)
+# Check YK GitHub Releases for updates
 python server.py --update_source=github
 
 # LAN access (advanced)

@@ -31,6 +31,8 @@ export interface WenyiOptions {
 }
 
 export interface ServerConfig {
+    // Next batch snapshot, including the selected provider when failover is off.
+    failoverPlan?: import("./pdf2zhFailover").ProviderSnapshot[] | null;
     glossaryCsv?: string;
     recoverableJobs?: true;
     serverCapabilities?: import("./pdf2zhServerErrors").ServerCapabilities;
@@ -83,22 +85,56 @@ export interface PDFOperationOptions {
     openAfterProcess: boolean;
 }
 
-export type JobProgressPhase =
-    | "submitting"
-    | "accepted"
-    | "running"
-    | "importing"
-    | "file-done"
-    | "file-cancelled"
-    | "file-failed";
+export interface TranslationQuality {
+    outcome: "complete" | "partial" | "untranslated" | "no_content";
+    translated: number;
+    unresolved: number;
+    pages: number[];
+}
 
-export interface JobProgressUpdate {
-    phase: JobProgressPhase;
+export interface TranslationTask {
+    fileName: string;
+    item: Zotero.Item;
+    config: ServerConfig;
+    endpoint: string;
+}
+
+export type ReportProgress = (update: FileProgressUpdate) => void;
+
+export type FileOutcome = "succeeded" | "partial" | "cancelled";
+export type BatchResult = Record<FileOutcome | "failed" | "total", number>;
+export type RunFile = (
+    task: TranslationTask,
+    report: ReportProgress,
+) => Promise<FileOutcome>;
+
+type FileProgressUpdate = {
     fileName: string;
     endpoint: string;
-    current: number;
-    total: number;
     percent?: number;
     detail?: string;
-    error?: string;
-}
+    cancel?: () => Promise<void>;
+    cancelling?: boolean;
+} & (
+    | {
+          phase:
+              | "submitting"
+              | "accepted"
+              | "running"
+              | "importing"
+              | "file-done"
+              | "file-cancelled"
+              | "file-not-submitted";
+      }
+    | { phase: "file-partial"; quality: TranslationQuality }
+    | {
+          phase: "file-failed";
+          error: import("./pdf2zhServerErrors").FileProcessingError;
+      }
+);
+
+export type JobProgressPhase = FileProgressUpdate["phase"];
+export type JobProgressUpdate = FileProgressUpdate & {
+    current: number;
+    total: number;
+};

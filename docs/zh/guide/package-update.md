@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`；当前 `main` 源码同样显示 4.1.8，但固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。 下文的固定版本和 Wenyi 更新命令适用于源码版。
+YK 当前正式发布为 **v4.2.1**，使用 `pdf2zh_next 2.10.2+yk.1`、`BabelDOC 0.8.2+yk.1` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 
@@ -20,7 +20,7 @@ Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python �
 
 1. 沿用已有 uv/conda，没有则创建正式环境（新用户优先 uv）；
 2. 检测 PyPI、USTC、TUNA、阿里云等下载源；
-3. 在当前环境中安装 `pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2` 及其依赖；
+3. 在当前环境中安装 `pdf2zh_next==2.10.2+yk.1`、`BabelDOC==0.8.2+yk.1`、`PyMuPDF==1.28.2` 及其依赖；
 4. 检查依赖完整性和 CLI 入口；
 5. 对 `pdf2zh_next` 额外确认 DeepSeek V4 thinking 参数可用。
 
@@ -147,7 +147,7 @@ python manage_packages.py status
 
 ### 一键检查翻译环境（只读）
 
-先运行 `python manage_packages.py --help`。正式发布的 v4.1.8 提供 `status`；仅在帮助列出 `doctor` 时运行下方命令。
+先运行 `python manage_packages.py status` 查看版本；仅在 `python manage_packages.py --help` 列出 `doctor` 时运行下方命令。
 
 ```shell
 python manage_packages.py doctor
@@ -171,7 +171,7 @@ python manage_packages.py update
 
 > **安装当前 Zotero PDF2zh 提供的固定测试组合，并遵循上游依赖约束。**
 
-当前基线为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。BabelDOC 0.7.1 要求 `PyMuPDF>=1.26.7,<2`，因此不会单独将 PyMuPDF 升至 2.x。这不是完整的依赖锁文件；其他传递依赖仍由包管理器解析。
+Windows x64 的 CPython 3.12 配套 wheel 在 `server/wheels`。其他平台需要 Rust、Cargo 和系统编译工具来构建 BabelDOC。除固定版本外，其他传递依赖由包管理器解析，仍需联网获取第三方依赖、模型和字体。
 
 ## DeepSeek V4 Thinking
 
@@ -182,7 +182,7 @@ DeepSeek V4 显式 Thinking 控制要求实际执行的 `pdf2zh_next` 支持：
 --deepseek-reasoning-effort
 ```
 
-新安装使用 `pdf2zh_next==2.10.2`，DeepSeek 思考控制的最低版本判断仍为 2.9.0。安装后还会通过已安装 distribution 的静态 metadata/source 检查 runtime capability；不会为了检查能力启动 `pdf2zh_next --help`。
+新安装使用 `pdf2zh_next==2.10.2+yk.1`，DeepSeek 思考控制的最低版本判断仍为 2.9.0。安装后还会通过已安装 distribution 的静态 metadata/source 检查 runtime capability；不会为了检查能力启动 `pdf2zh_next --help`。
 
 如果已有用户拒绝更新，仍然可以继续使用旧环境支持的其他功能。DeepSeek V4 新配置默认关闭思考，已保存的开关会被保留。开启与关闭都需要支持思考控制的运行时（`pdf2zh_next >= 2.9.0`）；不支持时会在 API 调用前提示更新，因为省略控制参数会采用服务端默认的开启行为。
 
@@ -209,27 +209,21 @@ Expected dict-like object, got NoneType
 
 本版本不会默认重写、重打包或栅格化所有用户 PDF。出现个别异常 PDF 时，建议优先重新下载原文件，必要时只对该文件单独处理。
 
-## Server 源码更新
+## Server 更新
 
-Server 本身仍通过：
+手动指定 GitHub 更新源：
 
 ```shell
 python server.py --update_source=github
-python server.py --update_source=gitee
 ```
 
-GitHub 与 Gitee 都会用来检查版本和下载 `server.zip`。`--update_source` 只决定**优先尝试哪一个**；失败或该源版本更旧时，会自动改用另一个源。版本检查使用两边的正式发行记录，下载后会校验 ZIP 和 Server 版本。
-
-Gitee Release 附件可能弹出安全验证或返回 404，因此还会尝试 Gitee `raw/vX.Y.Z/server.zip`、GitHub Release，以及仓库里的 `raw.githubusercontent.com/.../vX.Y.Z/server.zip`。不要使用 Gitee 源码归档（`repository/archive/*.zip`），该地址经常返回 HTML 页面。
-
-手动下载：
+Server 从 YK GitHub Releases 检查更新。手动升级时，等待任务结束后关闭旧 Server，从[同一份正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)下载新版本。Docker 用户应按对应 `docker.zip` 内说明重新构建。
 
 ```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
-https://gitee.com/guaguastandup/zotero-pdf2zh/raw/v4.1.1/server.zip
+https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 ```
 
-源码更新与 Python 翻译环境更新仍然是两个独立动作。
+Server 更新与 Python 翻译环境更新是两个独立动作。Docker 发布附件是构建材料，不是预构建镜像。
 
 ## 项目通知
 

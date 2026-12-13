@@ -27,6 +27,8 @@ from __future__ import annotations
 import logging
 from importlib.metadata import PackageNotFoundError, version
 
+from packaging.version import Version
+
 from utils.deepseek_thinking import DEEPSEEK_EFFORT_VALUES
 from utils.deepseek_thinking import resolved_thinking_mode
 
@@ -46,7 +48,7 @@ def install_deepseek_flash_patch():
             "找不到 pdf2zh-next Python 环境，无法为 deepseek-flash 安全设置思考模式；"
             "翻译已在 API 调用前停止。"
         ) from exc
-    if installed not in SUPPORTED_PDF2ZH_NEXT:
+    if Version(installed).public not in SUPPORTED_PDF2ZH_NEXT:
         raise RuntimeError(
             f"deepseek-flash 思考控制补丁尚未验证 pdf2zh-next {installed}，"
             f"目前仅验证 {'、'.join(sorted(SUPPORTED_PDF2ZH_NEXT))}；"

@@ -183,10 +183,6 @@ def _server_download_urls(owner, repo, expected_version, update_source):
     for source in _source_order(update_source):
         if source == "github":
             urls.append(github_release)
-            if tag:
-                urls.append(
-                    f"https://raw.githubusercontent.com/{owner}/{repo}/{tag}/server.zip"
-                )
             continue
         if tag:
             urls.append(

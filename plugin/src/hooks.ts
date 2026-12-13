@@ -36,6 +36,7 @@ async function onPrefsEvent(type: string, data: { [key: string]: any }) {
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
+    win.document.querySelector("#pdf2zh-yk-progress")?.remove();
     // The toolkit is shared by all windows; only remove this window's menu.
     win.document
         .querySelector(`#zotero-itemmenu-${addon.data.config.addonRef}`)
@@ -44,6 +45,9 @@ async function onMainWindowUnload(win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
+    for (const win of Zotero.getMainWindows()) {
+        win.document.querySelector("#pdf2zh-yk-progress")?.remove();
+    }
     ztoolkit.unregisterAll();
     addon.data.dialog?.window?.close();
     // Remove addon object

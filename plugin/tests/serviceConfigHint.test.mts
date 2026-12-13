@@ -4,6 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import type { LLMApiData } from "../src/modules/llmApiManager.ts";
+import * as failover from "../src/modules/pdf2zhFailover.ts";
 
 const source = fs.readFileSync(
     new URL("../src/modules/preferenceScript.ts", import.meta.url),
@@ -85,11 +86,19 @@ function compileModule(text: string) {
 }
 
 const preferenceModule = compileModule(
-    source + "\nexports.bindPrefEvents = bindPrefEvents;",
+    source +
+        "\nObject.assign(exports, {bindPrefEvents, openLLMApiEditDialog});",
 );
 const managerModule = compileModule(
     fs.readFileSync(
         new URL("../src/modules/llmApiManager.ts", import.meta.url),
+        "utf8",
+    ),
+);
+
+const repositoryModule = compileModule(
+    fs.readFileSync(
+        new URL("../src/modules/llmApiPreferences.ts", import.meta.url),
         "utf8",
     ),
 );
@@ -151,14 +160,25 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
     ]);
     const hint = { style: { display: "" } };
     const listeners = new Map<string, () => void | Promise<void>>();
+    const confirmations: string[] = [];
+    let consent = false;
+    const preview = { textContent: "", hidden: false };
+    const toggle = {
+        checked: false,
+        addEventListener(event: string, listener: () => void) {
+            if (event === "command") listeners.set("failover", listener);
+        },
+    };
     const controls: Record<string, object> = {
         service,
         serviceSelect,
         next_service: nextService,
         next_serviceSelect: nextServiceSelect,
         serviceConfigHint: hint,
+        llmFailover: toggle,
+        llmFailoverPreview: preview,
     };
-    for (const button of ["add", "activate"]) {
+    for (const button of ["add", "activate", "totop"]) {
         controls[`llmapi-${button}`] = {
             addEventListener(event: string, listener: () => void) {
                 if (event === "command") listeners.set(button, listener);
@@ -172,12 +192,23 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
     };
     const window = {
         closed: false,
+        confirm(message: string) {
+            confirmations.push(message);
+            return consent;
+        },
         get document() {
             if (this.closed) throw new Error("Preferences window is closed");
             return document;
         },
     };
     let editorResult: Omit<LLMApiData, "key">;
+    let openedApi: Omit<LLMApiData, "key">;
+    const selection = {
+        selected: [0],
+        select(index: number) {
+            this.selected = [index];
+        },
+    };
     const context = vm.createContext({
         addon: {
             data: {
@@ -186,7 +217,7 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
                     window,
                     tableHelper: {
                         treeInstance: {
-                            selection: { selected: [0] },
+                            selection,
                             invalidate() {},
                         },
                     },
@@ -204,9 +235,11 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
                     args: {
                         _initPromise: PromiseWithResolvers<void>;
                         isEdit: boolean;
+                        data: Omit<LLMApiData, "key">;
                         result?: object;
                     },
                 ) => {
+                    openedApi = args.data;
                     args.result = {
                         success: true,
                         data: editorResult,
@@ -224,30 +257,62 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
         code: string,
         imports: Record<string, unknown> = {},
     ) => {
-        const exports: Record<string, () => void> = {};
+        const exports: Record<string, any> = {};
         vm.runInContext(`(function(require, exports) {${code}\n})`, context)(
             (name: string) => imports[name] ?? {},
             exports,
         );
         return exports;
     };
-    const module = loadModule(preferenceModule, {
+    let llmApiWrites = 0;
+    const dependencies = {
         "../../package.json": { config: { addonRef: "pdf2zh" } },
         "../utils/prefs": {
             getPref: (key: string) => prefs[key],
-            setPref: (key: string, value: unknown) => (prefs[key] = value),
+            setPref: (key: string, value: unknown) => {
+                if (key === "llmApis") llmApiWrites++;
+                return (prefs[key] = value);
+            },
         },
         "./llmApiManager": loadModule(managerModule),
+        "./pdf2zhFailover": failover,
+        "../utils/locale": {
+            getString: (name: string, options?: { args: object }) =>
+                [name, ...Object.values(options?.args ?? {})].join(" "),
+        },
+    };
+    const repository = loadModule(repositoryModule, dependencies);
+    const module = loadModule(preferenceModule, {
+        ...dependencies,
+        "./llmApiPreferences": repository,
     });
     module.bindPrefEvents();
-    module.loadLLMApisFromPrefs();
+    repository.loadLLMApisFromPrefs();
     return {
+        repository,
+        get llmApiWrites() {
+            return llmApiWrites;
+        },
+        manager: dependencies["./llmApiManager"].llmApiManager,
+        cache: context.addon.data.llmApis,
         prefs,
         service,
         serviceSelect,
         nextService,
         nextServiceSelect,
         hint,
+        preview,
+        confirmations,
+        toggle,
+        setFailover(enabled: boolean, agree = true) {
+            consent = agree;
+            toggle.checked = enabled;
+            listeners.get("failover")?.();
+        },
+        pin(index: number) {
+            selection.select(index);
+            listeners.get("totop")!();
+        },
         activate: () => listeners.get("activate")!(),
         closePreferences() {
             window.closed = true;
@@ -255,6 +320,11 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
         save: (data: Omit<LLMApiData, "key">) => {
             editorResult = data;
             return listeners.get("add")!();
+        },
+        async edit(key: string, data: Omit<LLMApiData, "key">) {
+            editorResult = data;
+            await module.openLLMApiEditDialog(key);
+            return openedApi;
         },
     };
 }
@@ -277,6 +347,158 @@ const gatewayApi = {
     activate: true,
     extraData: {},
 } satisfies Omit<LLMApiData, "key">;
+
+test("clearing preferences drops the active provider, both maps and cached row keys", () => {
+    const ui = preferences("pdf2zh_next", [{ ...deepSeekApi, activate: true }]);
+    assert.equal(
+        ui.repository.getActiveProvider("deepseek").apiKey,
+        "test-key",
+    );
+    assert.equal(
+        ui.cache.map.get(deepSeekApi.key),
+        ui.manager.getLLMApi(deepSeekApi.key),
+    );
+    assert.deepEqual([...ui.cache.cachedKeys], [deepSeekApi.key]);
+    ui.prefs.llmApis = "";
+    const active = ui.repository.getActiveProvider("deepseek");
+    assert.equal(active, null);
+    assert.equal(ui.manager.getAllLLMApis().length, 0);
+    assert.equal(ui.cache.map.size, 0);
+    assert.equal(ui.cache.cachedKeys.length, 0);
+});
+
+test("retired DeepSeek aliases migrate once and preserve explicit thinking options", () => {
+    const ui = preferences("pdf2zh_next", [
+        {
+            ...deepSeekApi,
+            model: "deepseek-reasoner",
+            extraData: { deepseek_reasoning_effort: "high" },
+        },
+        {
+            ...deepSeekApi,
+            key: "second",
+            model: "deepseek-chat",
+            extraData: {
+                deepseek_thinking_mode: "enabled",
+                deepseek_reasoning_effort: "max",
+            },
+        },
+    ]);
+    assert.equal(ui.llmApiWrites, 1);
+    assert.deepEqual(JSON.parse(String(ui.prefs.llmApis)), [
+        { ...deepSeekApi, extraData: { deepseek_thinking_mode: "disabled" } },
+        {
+            ...deepSeekApi,
+            key: "second",
+            extraData: {
+                deepseek_thinking_mode: "enabled",
+                deepseek_reasoning_effort: "max",
+            },
+        },
+    ]);
+    const saved = ui.prefs.llmApis;
+    ui.repository.loadLLMApisFromPrefs();
+    assert.equal(ui.llmApiWrites, 1);
+    assert.equal(ui.prefs.llmApis, saved);
+});
+
+test("preferences save, reopen and clear an individual RPM while keeping other entries intact", async () => {
+    const ui = preferences("pdf2zh_next", [deepSeekApi]);
+    await ui.save({ ...gatewayApi, rpm: 45 });
+    const saved = JSON.parse(String(ui.prefs.llmApis));
+    assert.equal(saved[1].rpm, 45);
+    assert.deepEqual(saved[0], deepSeekApi);
+    const reopened = preferences("pdf2zh_next", saved);
+    const opened = await reopened.edit(saved[1].key, gatewayApi);
+    assert.equal(opened.rpm, 45);
+    assert.deepEqual(JSON.parse(String(reopened.prefs.llmApis)), [
+        deepSeekApi,
+        { ...gatewayApi, key: saved[1].key },
+    ]);
+});
+
+test("failover requires consent only on the first successful enable", () => {
+    const ui = preferences("pdf2zh_next");
+    assert.equal(ui.toggle.checked, false);
+    ui.setFailover(true, false);
+    assert.equal(ui.toggle.checked, false);
+    assert.notEqual(ui.prefs.llmFailover, true);
+    ui.setFailover(true);
+    assert.equal(ui.prefs.llmFailover, true);
+    assert.equal(ui.confirmations.length, 2);
+    assert.match(ui.preview.textContent, /failover-primary/);
+    ui.setFailover(false);
+    assert.equal(ui.preview.hidden, true);
+    ui.setFailover(true);
+    assert.equal(ui.confirmations.length, 2);
+    assert.equal(ui.prefs.llmFailover, true);
+});
+
+test("failover preview follows primary, activation and pinning without exposing credentials", async () => {
+    const ui = preferences("pdf2zh_next", [
+        deepSeekApi,
+        {
+            ...deepSeekApi,
+            service: "openai",
+            key: "main",
+            activate: true,
+            model: "gpt-test",
+        },
+        {
+            ...deepSeekApi,
+            service: "gemini",
+            key: "bad",
+            activate: true,
+            apiKey: "",
+        },
+        { ...deepSeekApi, service: "bing", key: "free", activate: true },
+    ]);
+    ui.setFailover(true);
+    assert.equal(ui.preview.hidden, false);
+    assert.match(ui.preview.textContent, /failover-no-backup/);
+    for (const reason of ["disabled", "incompatible", "incomplete"]) {
+        assert.match(ui.preview.textContent, new RegExp(reason));
+    }
+    ui.activate();
+    await ui.save(gatewayApi);
+    assert.equal(ui.prefs.next_service, "openai");
+    assert.equal(ui.nextServiceSelect.value, "openai");
+    assert.match(
+        ui.preview.textContent,
+        /openai.*gpt-test.*deepseek.*my-gateway/s,
+    );
+    assert.doesNotMatch(
+        ui.preview.textContent,
+        /test-key|example\.test|failover-no-backup/,
+    );
+    ui.pin(4);
+    assert.match(ui.preview.textContent, /openai.*my-gateway.*deepseek/s);
+    assert.deepEqual(
+        Array.from(
+            ui.repository.getProviderCandidates("openai"),
+            (api: LLMApiData) => api.service,
+        ),
+        ["openai", "my-gateway", "deepseek"],
+    );
+    assert.match(ui.preview.textContent, /failover-count 3/);
+    assert.equal(ui.prefs.next_service, "openai");
+});
+
+test("failover still permits only one active model per service and never replaces a missing primary", () => {
+    const ui = preferences("pdf2zh_next", [
+        deepSeekApi,
+        { ...deepSeekApi, key: "old", activate: true, model: "old" },
+    ]);
+    ui.setFailover(true);
+    ui.activate();
+    assert.equal(ui.prefs.next_service, "openai");
+    const saved = JSON.parse(String(ui.prefs.llmApis));
+    assert.deepEqual(
+        saved.map((api: LLMApiData) => api.activate),
+        [true, false],
+    );
+    assert.match(ui.preview.textContent, /failover-primary/);
+});
 
 test("saving an active custom API selects it for PDF2zh_next", async () => {
     const ui = preferences("pdf2zh_next");

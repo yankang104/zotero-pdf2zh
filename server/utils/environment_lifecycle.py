@@ -13,10 +13,12 @@ import time
 from collections import OrderedDict
 from collections.abc import Mapping
 from enum import Enum
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 from zipfile import BadZipFile, ZipFile
 
+from utils.engine_sources import NEXT_RELEASE, install_sources
 from utils.update_interaction import can_prompt_for_update
 from utils.package_network import print_probe_report
 from utils.package_network import probe_indexes
@@ -71,9 +73,9 @@ MIN_PDF2ZH_NEXT = "2.9.0"
 # separate: a healthy older runtime must not become unusable just because a
 # newer release baseline is available.
 PDF2ZH_NEXT_BASELINE = {
-    "pdf2zh-next": "2.10.2",
-    "BabelDOC": "0.7.1",
-    "PyMuPDF": "1.28.2",
+    name.replace("_", "-"): version
+    for pin in NEXT_RELEASE["uv"]["packages"] if "==" in pin
+    for name, version in [pin.split("==", 1)]
 }
 NATIVE_API_PROTOCOL_FLAG = "--openai-compatible-api-protocol"
 NEXT_POLICY_RUNNER = Path(__file__).with_name("table_runner.py")
@@ -85,6 +87,15 @@ class NativeApiCapability(Enum):
     PROBE_FAILED = "probe_failed"
 
 
+@dataclass(frozen=True)
+class NextCapabilities:
+    native_api: NativeApiCapability | None
+    translation_report: bool | None
+    failover: bool = False
+    rpm: bool = False
+
+
+_FAILED_PROBE = NextCapabilities(NativeApiCapability.PROBE_FAILED, None)
 _NATIVE_API_PROBES = OrderedDict()
 _NATIVE_API_PROBE_LOCK = threading.Lock()
 _PYTHON_LOOKUP_ENV = {
@@ -102,7 +113,8 @@ if sys.argv[1] and not sys.flags.safe_path:
 if sys.argv[2]:
     sys.path.insert(0, sys.argv[2])
 spec = find_spec("pdf2zh_next")
-print(json.dumps([spec.origin if spec else None, sys.path]))
+babeldoc = find_spec("babeldoc")
+print(json.dumps([spec.origin if spec else None, sys.path, babeldoc.origin if babeldoc else None]))
 """
 
 
@@ -260,6 +272,7 @@ def _conda_info(*, timeout: float = 60) -> dict | None:
             ["conda", "info", "--json"],
             capture_output=True,
             text=True,
+            errors="replace",
             check=True,
             env=managed_python_env(),
             timeout=timeout,
@@ -308,6 +321,7 @@ def _query_conda_python(name: str) -> Path | None:
             command,
             capture_output=True,
             text=True,
+            errors="replace",
             env=managed_python_env(),
             timeout=180,
         )
@@ -367,14 +381,16 @@ def read_versions(python_path: Path, engine: str) -> dict[str, str | None]:
         "print(json.dumps(out))"
     )
     result = subprocess.run(
-        [str(python_path), "-I", "-c", code],
+        [str(python_path), "-I", "-X", "utf8", "-c", code],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=managed_python_env(),
         timeout=60,
     )
     if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or "无法读取翻译环境版本")
+        raise RuntimeError((result.stderr or "").strip() or "无法读取翻译环境版本")
     return json.loads(result.stdout)
 
 
@@ -464,35 +480,40 @@ def _resolve_next_source(
     python, flags, env, cwd, *, script_path=None, prepend=None, timeout=5,
 ):
     result = subprocess.run(
-        [str(python), *flags, "-c", _FIND_NEXT_SOURCE,
+        [str(python), *flags, "-X", "utf8", "-c", _FIND_NEXT_SOURCE,
          str(script_path) if script_path is not None else "",
          str(prepend) if prepend else ""],
         capture_output=True, encoding="utf-8", errors="replace",
         cwd=cwd, env=env, timeout=timeout, check=True,
     )
-    origin, search_path = json.loads(result.stdout.strip().splitlines()[-1])
+    origin, search_path, babeldoc = json.loads(result.stdout.strip().splitlines()[-1])
     if not origin:
         raise FileNotFoundError("pdf2zh_next")
-    return Path(origin), search_path
+    return Path(origin), search_path, babeldoc
 
 
 def _next_source_paths(python, flags, script_path, env, cwd, *, prepend=None):
-    origin, search_path = _resolve_next_source(
+    origin, search_path, babeldoc = _resolve_next_source(
         python, flags, env, cwd, script_path=script_path, prepend=prepend,
     )
     package = origin.parent
     watched = {
         origin, python, python.parent / "pyvenv.cfg",
         python.parent.parent / "pyvenv.cfg", package / "__main__.py",
-        *_next_config_paths(package),
+        *_next_config_paths(package), package / 'config' / 'model.py',
+        package / 'translator' / 'failover.py', package / 'translator' / 'utils.py',
     }
+    translation_config = Path(babeldoc).parent / "format/pdf/translation_config.py" if babeldoc else None
+    if translation_config:
+        watched.add(translation_config)
     for item in search_path:
         root = Path(item or cwd)
+        watched.add(root / "babeldoc")
         watched.update((root / "pdf2zh_next", root / "pdf2zh_next.py"))
         if root.name in {"site-packages", "dist-packages"}:
             watched.add(root)
             watched.update(root.glob("*.pth"))
-    return package, tuple(sorted(watched))
+    return package, translation_config, tuple(sorted(watched))
 
 
 def _next_help_api_capability(prefix, env, cwd) -> NativeApiCapability:
@@ -509,12 +530,55 @@ def _next_help_api_capability(prefix, env, cwd) -> NativeApiCapability:
     return NativeApiCapability.UNSUPPORTED
 
 
-def probe_native_api_runtime(
+def _next_model_fields(package: Path):
+    model = package / "config" / "model.py"
+    if not model.is_file():
+        return {}
+    return {
+        (cls.name, field.target.id): ast.unparse(field.annotation)
+        for cls in ast.parse(model.read_text(encoding="utf-8")).body if isinstance(cls, ast.ClassDef)
+        for field in cls.body if isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name)
+    }
+
+
+def _has_quality_protocol(fields, translation_config: Path | None) -> bool:
+    if ('BasicSettings', 'translation_report') not in fields or not translation_config or not translation_config.is_file():
+        return False
+    return any(
+        arg.arg == "body_cache"
+        for cls in ast.parse(translation_config.read_text(encoding="utf-8")).body
+        if isinstance(cls, ast.ClassDef) and cls.name == "TranslationConfig"
+        for method in cls.body if isinstance(method, ast.FunctionDef) and method.name == "__init__"
+        for arg in (*method.args.args, *method.args.kwonlyargs)
+    )
+
+
+def probe_native_api_runtime(prefix, env, *, cwd=None) -> NativeApiCapability:
+    return _probe_next_runtime(prefix, env, cwd=cwd, need_api=True).native_api
+
+
+def supports_translation_report(prefix, env) -> bool:
+    capabilities = _probe_next_runtime(prefix, env)
+    if capabilities.translation_report is None:
+        raise RuntimeError("无法识别当前 pdf2zh_next 运行环境的报告能力。")
+    return capabilities.translation_report
+
+
+def supports_llm_failover(prefix, env) -> bool:
+    return _probe_next_runtime(prefix, env).failover
+
+
+def supports_llm_rpm(prefix, env) -> bool:
+    return _probe_next_runtime(prefix, env).rpm
+
+
+def _probe_next_runtime(
     prefix: list[str],
     env: Mapping[str, str],
     *,
     cwd: str | os.PathLike[str] | None = None,
-) -> NativeApiCapability:
+    need_api: bool = False,
+) -> NextCapabilities:
     """Inspect the selected Next launcher without starting its engine when possible."""
     root = Path(cwd or os.getcwd()).absolute()
     script = Path(prefix[0])
@@ -524,11 +588,11 @@ def probe_native_api_runtime(
         search_path = os.pathsep.join(str(root / item) for item in os.get_exec_path(env))
         match = shutil.which(str(script), path=search_path)
         if not match:
-            return NativeApiCapability.PROBE_FAILED
+            return _FAILED_PROBE
         launcher = Path(match).absolute()
     stamp = _file_stamp(launcher)
     if stamp is None:
-        return NativeApiCapability.PROBE_FAILED
+        return _FAILED_PROBE
     arguments = tuple(prefix[1:])
     lookup_env = tuple(sorted(
         (name, value) for name, value in env.items() if name.upper() in _PYTHON_LOOKUP_ENV
@@ -539,7 +603,8 @@ def probe_native_api_runtime(
         previous = _NATIVE_API_PROBES.get(key)
         if previous:
             expires, paths, stamps, capability = previous
-            if time.monotonic() < expires and stamps == tuple(map(_file_stamp, paths)):
+            if ((not need_api or capability.native_api is not None)
+                    and time.monotonic() < expires and stamps == tuple(map(_file_stamp, paths))):
                 _NATIVE_API_PROBES.move_to_end(key)
                 return capability
 
@@ -550,6 +615,9 @@ def probe_native_api_runtime(
             paths = ()
             source_stamps = ()
             capability = None
+            report = False
+            failover = False
+            rpm = False
             if python is not None:
                 prepend = None
                 python_flags = arguments[:-2]
@@ -561,28 +629,36 @@ def probe_native_api_runtime(
                     script_path = root
                 else:
                     script_path = launcher if launcher.suffix.lower() == ".exe" else launcher.parent
-                package, paths = _next_source_paths(
+                package, translation_config, paths = _next_source_paths(
                     python, python_flags, script_path, env, root, prepend=prepend,
                 )
                 if wrapped:
                     paths = (*paths, NEXT_POLICY_RUNNER)
                 if module and not (package / "__main__.py").is_file():
-                    return NativeApiCapability.PROBE_FAILED
+                    return _FAILED_PROBE
                 source_stamps = tuple(map(_file_stamp, paths))
                 capability = _source_api_capability(package)
+                fields = _next_model_fields(package)
+                rpm = fields.get(('TranslationSettings', 'rpm')) == 'int'
+                report = _has_quality_protocol(fields, translation_config)
+                failover = (report and (package / 'translator/failover.py').is_file()
+                            and (package / 'translator/utils.py').is_file()
+                            and ('BasicSettings', 'llm_failover_file') in fields
+                            and 'FailoverTranslator' in (package / 'translator/utils.py').read_text(encoding='utf-8'))
             # A standalone bundle or an unfamiliar CLI layout needs real help
             # output once. Recheck wrapper scripts periodically as their target
             # can change independently of the wrapper file itself.
             expires = float("inf")
-            if capability is None:
+            if need_api and capability is None:
                 capability = _next_help_api_capability([str(launcher), *arguments], env, root)
                 expires = time.monotonic() + 60
         except (OSError, ValueError, IndexError, SyntaxError, subprocess.SubprocessError):
-            return NativeApiCapability.PROBE_FAILED
+            return _FAILED_PROBE
 
         if source_stamps != tuple(map(_file_stamp, paths)):
-            return NativeApiCapability.PROBE_FAILED
-        if capability is not NativeApiCapability.PROBE_FAILED:
+            return _FAILED_PROBE
+        capability = NextCapabilities(capability, report, failover, rpm)
+        if capability.native_api is not NativeApiCapability.PROBE_FAILED:
             _NATIVE_API_PROBES[key] = (expires, paths, source_stamps, capability)
             _NATIVE_API_PROBES.move_to_end(key)
             if len(_NATIVE_API_PROBES) > 32:
@@ -612,7 +688,7 @@ def runtime_supports_deepseek_thinking(
             else dict(os.environ if env is None else env)
         )
         flags = ["-I"] if isolated else []
-        origin, _ = _resolve_next_source(
+        origin, _, _ = _resolve_next_source(
             python_path, flags, runtime_env, SERVER_ROOT, timeout=20,
         )
         settings_source, cli_source = _next_config_paths(origin.parent)
@@ -644,7 +720,7 @@ def _build_install_command(
     reinstall: bool = False,
     upgrade: bool = False,
 ) -> list[str] | None:
-    requirements = list(requirements)
+    requirements = install_sources(requirements, python_path)
     if env_tool == "uv":
         uv_path = shutil.which("uv")
         if not uv_path:
@@ -845,16 +921,18 @@ def managed_runtime_health(
         )
         try:
             result = subprocess.run(
-                [str(python_path), "-I", "-c", check],
+                [str(python_path), "-I", "-X", "utf8", "-c", check],
                 cwd=SERVER_ROOT,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 env=managed_python_env(),
                 timeout=30,
             )
             if result.returncode != 0:
                 return False, (result.stderr or result.stdout or "unknown").strip()
-            payload = json.loads(result.stdout.strip() or "{}")
+            payload = json.loads((result.stdout or "").strip() or "{}")
             return bool(payload.get("ok")), str(payload.get("reason") or "unknown")
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
@@ -888,17 +966,19 @@ def managed_runtime_health(
     )
     try:
         result = subprocess.run(
-            [str(python_path), "-I", "-c", code],
+            [str(python_path), "-I", "-X", "utf8", "-c", code],
             cwd=SERVER_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=managed_python_env(),
             timeout=30,
         )
         if result.returncode != 0:
             reason = (result.stderr or result.stdout or "unknown error").strip()
             return False, reason
-        payload = json.loads(result.stdout.strip() or "{}")
+        payload = json.loads((result.stdout or "").strip() or "{}")
         return bool(payload.get("ok")), str(payload.get("reason") or "unknown error")
     except Exception as exc:
         return False, f"{type(exc).__name__}: {exc}"
@@ -922,15 +1002,17 @@ def validate_environment(
             "    assert not req.specifier or req.specifier.contains(installed), (raw, installed)\n"
         )
         result = subprocess.run(
-            [str(python_path), "-I", "-c", code],
+            [str(python_path), "-I", "-X", "utf8", "-c", code],
             cwd=SERVER_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=managed_python_env(),
             timeout=90,
         )
         if result.returncode != 0:
-            print("❌ 环境依赖完整性检查失败:", (result.stderr or result.stdout).strip())
+            print("❌ 环境依赖完整性检查失败:", (result.stderr or result.stdout or "子进程未返回诊断输出").strip())
             return False
         if engine == "wenyi":
             # The package manager owns dependency resolution; runtime errors belong to the CLI/bridge.

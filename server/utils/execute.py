@@ -1,8 +1,13 @@
 import codecs
+import errno
+from datetime import datetime
+from utils.logging_setup import redact_command
+from utils.log_tee import sanitize_log_text
 import collections
 import os
 import re
 import select
+import signal
 import subprocess
 import sys
 import threading
@@ -15,6 +20,9 @@ from utils.environment_lifecycle import (
     NativeApiCapability,
     managed_python_env,
     probe_native_api_runtime,
+    supports_llm_failover,
+    supports_llm_rpm,
+    supports_translation_report,
 )
 from utils.table_runtime import prepare_table_runtime_command
 from utils.task_manager import task_manager
@@ -23,6 +31,7 @@ from utils.task_manager import task_manager
 # 按任务隔离: 不同引擎的任务可并发执行, 全局缓冲会把别的任务的
 # 进度行混进本任务的错误解读, 因此以 task_id 为键各存一份。
 _ENGINE_TAILS: dict = {}
+_TASK_LOGS = collections.OrderedDict()
 _ENGINE_TAIL_LOCK = threading.Lock()
 _TAIL_MAX_LINES = 120
 _REPLACE_COMPATIBLE_CONFIG_FLAG = "--zotero-replace-openai-compatible-config"
@@ -37,7 +46,7 @@ def _native_api_invocation_prefix(command):
     return _invocation_prefix(command)
 
 
-def llm_api_protocols_for_runtime(args, env_manager=None) -> list[str]:
+def _llm_runtime(args, env_manager=None):
     """Report protocols supported by the existing selected runtime."""
     env = os.environ.copy()
     command = ["pdf2zh_next"]
@@ -50,16 +59,33 @@ def llm_api_protocols_for_runtime(args, env_manager=None) -> list[str]:
         if getattr(args, "enable_venv", False):
             runtime = env_manager.get_existing_command_and_env(command) if env_manager else None
             if runtime is None:
-                return ["openai-compatible"]
+                return None
             command, env = runtime
         elif env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1":
-            return ["openai-compatible"]
+            return None
         try:
             command = prepare_table_runtime_command(command)
         except (OSError, ValueError):
-            return ["openai-compatible"]
+            return None
 
-    capability = probe_native_api_runtime(_native_api_invocation_prefix(command), env, cwd=cwd)
+    return _native_api_invocation_prefix(command), env, cwd
+
+
+def llm_features_for_runtime(args, env_manager=None) -> tuple[bool, bool]:
+    runtime = _llm_runtime(args, env_manager)
+    if not runtime or runtime[2] is not None:
+        return False, False
+    prefix, env, _ = runtime
+    return supports_llm_failover(prefix, env), supports_llm_rpm(prefix, env)
+
+
+def llm_api_protocols_for_runtime(args, env_manager=None) -> list[str]:
+    runtime = _llm_runtime(args, env_manager)
+    if not runtime:
+        return ['openai-compatible']
+    prefix, env, cwd = runtime
+
+    capability = probe_native_api_runtime(prefix, env, cwd=cwd)
     if capability is NativeApiCapability.SUPPORTED:
         return list(CUSTOM_API_PROTOCOLS)
     return ["openai-compatible"]
@@ -100,7 +126,7 @@ def _record_engine_text(text, task_id=None):
     if not task_id:
         return
     for line in str(text or '').splitlines():
-        line = line.strip()
+        line = sanitize_log_text(_clean_engine_line(line))
         if not line:
             continue
         with _ENGINE_TAIL_LOCK:
@@ -109,6 +135,28 @@ def _record_engine_text(text, task_id=None):
                 tail = collections.deque(maxlen=_TAIL_MAX_LINES)
                 _ENGINE_TAILS[task_id] = tail
             tail.append(line)
+            _append_log_line(task_id, line)
+
+
+def _append_log_line(task_id, line):
+    lines = _TASK_LOGS.get(task_id)
+    if lines is None:
+        lines = collections.deque(maxlen=160)
+        _TASK_LOGS[task_id] = lines
+        if len(_TASK_LOGS) > 200:
+            _TASK_LOGS.popitem(last=False)
+    lines.append(f"[{datetime.now():%H:%M:%S}] {line}")
+
+
+def append_task_log(task_id, text):
+    with _ENGINE_TAIL_LOCK:
+        for line in text.splitlines():
+            _append_log_line(task_id, sanitize_log_text(line))
+
+
+def get_task_log_lines(task_id, max_lines=160):
+    with _ENGINE_TAIL_LOCK:
+        return list(_TASK_LOGS.get(task_id, ()))[-max_lines:]
 
 
 def recent_engine_output(n=40, task_id=None):
@@ -149,12 +197,9 @@ def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
     with _ENGINE_TAIL_LOCK:
         items = list(_ENGINE_TAILS.get(task_id) or ())
     picked = []
-    for raw in reversed(items):
+    for cleaned in reversed(items):
         if len(picked) >= max_lines:
             break
-        cleaned = _clean_engine_line(raw)
-        if not cleaned:
-            continue
         lower = cleaned.lower()
         is_progress = ("━" in cleaned or "█" in cleaned) and "error" not in lower
         if is_progress:
@@ -268,31 +313,44 @@ def _child_terminal_size(cols, rows):
     return max(40, int(cols) - 1), max(10, int(rows))
 
 
-def _decode_pty_utf8(data, leftover):
+def _engine_lines(chunks, *, echo=None):
+    """Decode a child stream once. Log only complete lines, including the final fragment."""
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    text = decoder.decode(leftover + data, final=False)
-    return text, decoder.getstate()[0]
+    pending = ""
+    for data in chunks:
+        text = decoder.decode(data)
+        if echo is not None:
+            echo.write(text)
+            echo.flush()
+        *lines, pending = re.split(r"[\r\n]+", pending + text)
+        yield from lines
+    tail = pending + decoder.decode(b"", final=True)
+    if tail:
+        yield tail
 
 
-def _write_pty_chunk(data, leftover, task_id):
-    try:
-        sys.stdout.buffer.write(data)
-        sys.stdout.buffer.flush()
-    except Exception:
-        text, leftover = _decode_pty_utf8(data, leftover)
-        sys.stdout.write(text)
-        sys.stdout.flush()
-        _parse_progress(text, task_id)
-        _record_engine_text(text, task_id)
-        return leftover
-    text, leftover = _decode_pty_utf8(data, leftover)
-    _parse_progress(text, task_id)
-    _record_engine_text(text, task_id)
-    return leftover
+def _consume_pty_output(chunks, task_id):
+    for line in _engine_lines(chunks, echo=sys.stdout):
+        _parse_progress(line, task_id)
+        _record_engine_text(line, task_id)
+
+
+def scope_next_environment(env):
+    # Request-owned settings must win over inherited PDF2ZH_* preferences.
+    fields = {
+        "QPS", "RPM", "POOL_MAX_WORKERS", "SAVE_AUTO_EXTRACTED_GLOSSARY",
+        "NO_AUTO_EXTRACT_GLOSSARY", "TRANSLATE_TABLE_TEXT", "NO_MONO", "NO_DUAL",
+        "DUAL_TRANSLATE_FIRST", "USE_ALTERNATING_PAGES_DUAL", "TRANSLATION_REPORT", "LLM_FAILOVER_FILE",
+    }
+    for key in tuple(env):
+        name = key.replace("-", "_").upper()
+        if name.startswith("PDF2ZH_") and name[7:] in fields:
+            del env[key]
 
 
 def execute_with_progress(
-    cmd, task_id, args, env_manager, extra_env=None, *, replace_api_config=False
+    cmd, task_id, args, env_manager, extra_env=None, *, replace_api_config=False,
+    translation_report=None, requires_rpm=False,
 ):
     """Execute translation command and update task progress in real time."""
     final_cmd = cmd
@@ -326,20 +384,51 @@ def execute_with_progress(
         not args.enable_venv and cmd[0] == "pdf2zh_next"
         and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
     )
+    if cmd[0] == "pdf2zh_next":
+        scope_next_environment(final_env)
+    report_requested = False
+    if delegated and requires_rpm:
+        raise ValueError('当前外部引擎无法验证 RPM 限流能力，请使用配套的 Next Python 引擎。')
+    if delegated and '--llm-failover-file' in final_cmd:
+        raise ValueError('当前外部引擎无法验证自动切换能力，请使用配套的 Next Python 引擎。')
     if delegated:
         if replace_api_config and "--openaicompatible" in final_cmd:
             final_cmd = [*final_cmd, _REPLACE_COMPATIBLE_CONFIG_FLAG]
     else:
         final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
         final_cmd = prepare_table_runtime_command(final_cmd)
+        if requires_rpm and not supports_llm_rpm(_native_api_invocation_prefix(final_cmd), final_env):
+            raise ValueError('当前引擎不支持 RPM 限流，请升级配套的 Next 引擎。')
+        if '--llm-failover-file' in final_cmd:
+            if not supports_llm_failover(_native_api_invocation_prefix(final_cmd), final_env):
+                raise ValueError('当前引擎不支持自动切换，请升级配套的 Next 引擎。')
+            for key in ('OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_PROJECT_ID', 'AZURE_OPENAI_AD_TOKEN'):
+                final_env.pop(key, None)
         prepare_llm_api_runtime(final_cmd, final_env, replace_api_config=replace_api_config)
+        if translation_report is not None:
+            report_requested = supports_translation_report(_native_api_invocation_prefix(final_cmd), final_env)
+            if report_requested:
+                final_cmd.extend(["--translation-report", str(translation_report)])
 
-    print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
+    print(f"[execute_with_progress] {redact_command(final_cmd)}\n")
 
     if sys.platform != "win32":
         _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
     else:
         _execute_with_pipes(final_cmd, final_env, task_id)
+    return report_requested
+
+
+_ASSET_DOWNLOAD_RE = re.compile(
+    r"(?:\bdownload(?:ing)?\b.*?(?:assets?|models?|fonts?|weights?|\.onnx|\.ttf|\.otf|huggingface|hf_hub))"
+    r"|(?:\bfetching\s+\d+\s+files\b)"
+    r"|(?:huggingface\.co|\.onnx\b|NotoSans|SourceHan|GoNoto)",
+    re.IGNORECASE,
+)
+_GLOSSARY_EXTRACT_RE = re.compile(
+    r"(?:auto[-\s_]?extract(?:ing)?\s+glossary|extract\s+glossary)",
+    re.IGNORECASE,
+)
 
 
 def _parse_progress(text, task_id, *, update_task=None):
@@ -356,6 +445,13 @@ def _parse_progress(text, task_id, *, update_task=None):
         warnings.append(message)
         report(task_id, {"status": "running", "message": message, "warnings": warnings})
         return False
+
+    if _ASSET_DOWNLOAD_RE.search(clean) and not (task_manager.get_task(task_id) or {}).get("progress"):
+        report(task_id, {"status": "running", "message": "首次运行：正在下载字体与排版模型资源，请稍候..."})
+        return True
+    if _GLOSSARY_EXTRACT_RE.search(clean):
+        report(task_id, {"status": "running", "message": "正在自动提取全文术语表..."})
+        return True
 
     match = MAIN_PROGRESS_RE.search(clean)
     if match:
@@ -393,75 +489,80 @@ def _parse_progress(text, task_id, *, update_task=None):
     return False
 
 
+def _check_cancelled(task_id):
+    if task_id and (task_manager.get_task(task_id) or {}).get('state') == 'cancelling':
+        raise RuntimeError('翻译已取消。')
+
+
+def _register_engine(task_id, process):
+    def stop():
+        if process.poll() is not None:
+            return
+        if os.name == 'nt':
+            # A launcher may have started a Python worker and a process pool.
+            # Scope termination to this task's live child, never an image name.
+            subprocess.run(['taskkill.exe', '/PID', str(process.pid), '/T', '/F'],
+                           creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True,
+                           timeout=10, check=True)
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+
+    if task_id:
+        task_manager.register_stopper(task_id, stop)
+
+
+def _pty_chunks(master_fd, process):
+    while True:
+        readable, _, _ = select.select([master_fd], [], [], 0.1)
+        if not readable:
+            if process.poll() is not None:
+                return
+            continue
+        try:
+            data = os.read(master_fd, 4096)
+        except OSError as exc:
+            if exc.errno == errno.EIO:  # Linux signals PTY slave closure with EIO.
+                return
+            raise
+        if not data:
+            return
+        yield data
+
+
 def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
     """macOS/Linux: run command in PTY and parse progress from stream."""
     import pty
+    import termios
 
+    _check_cancelled(task_id)
     master_fd, slave_fd = pty.openpty()
-
     try:
-        import fcntl
-        import termios
-        import struct
-
-        winsize = struct.pack("HHHH", int(rows), int(cols), 0, 0)
-        fcntl.ioctl(master_fd, termios.TIOCSWINSZ, winsize)
-    except Exception:
-        pass
-
-    process = subprocess.Popen(
-        final_cmd,
-        stdout=slave_fd,
-        stderr=slave_fd,
-        env=final_env,
-        bufsize=0,
-        close_fds=True,
-    )
-    os.close(slave_fd)
-    leftover = b""
-
-    try:
-        while True:
-            readable, _, _ = select.select([master_fd], [], [], 0.1)
-            if master_fd in readable:
-                try:
-                    data = os.read(master_fd, 4096)
-                    if not data:
-                        break
-                    leftover = _write_pty_chunk(data, leftover, task_id)
-                except OSError:
-                    break
-
-            if process.poll() is not None:
-                try:
-                    import fcntl as _fcntl
-
-                    fl = _fcntl.fcntl(master_fd, _fcntl.F_GETFL)
-                    _fcntl.fcntl(master_fd, _fcntl.F_SETFL, fl | os.O_NONBLOCK)
-                    while True:
-                        data = os.read(master_fd, 4096)
-                        if not data:
-                            break
-                        leftover = _write_pty_chunk(data, leftover, task_id)
-                except Exception:
-                    pass
-                break
-
-        os.close(master_fd)
-        return_code = process.wait()
-        if return_code != 0:
-            raise subprocess.CalledProcessError(
-                return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
-            )
-
-    except Exception:
-        if process.poll() is None:
-            process.kill()
         try:
-            os.close(master_fd)
-        except Exception:
-            pass
-        raise
+            termios.tcsetwinsize(slave_fd, (rows, cols))
+            process = subprocess.Popen(
+                final_cmd, stdout=slave_fd, stderr=slave_fd, env=final_env,
+                bufsize=0, close_fds=True, start_new_session=True,
+            )
+        finally:
+            os.close(slave_fd)
+
+        try:
+            _register_engine(task_id, process)
+            _consume_pty_output(_pty_chunks(master_fd, process), task_id)
+            return_code = process.wait()
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+    finally:
+        os.close(master_fd)
+
+    _check_cancelled(task_id)
+    if return_code != 0:
+        raise subprocess.CalledProcessError(
+            return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
+        )
 
 
 def _execute_with_pipes(final_cmd, final_env, task_id):
@@ -469,8 +570,10 @@ def _execute_with_pipes(final_cmd, final_env, task_id):
     # The private render needs room for Rich's longest stage names and counts.
     # Cursor updates are consumed below, so the visible window can stay narrow.
     env = {**final_env, "COLUMNS": "160", "PYTHONIOENCODING": "utf-8", "TTY_INTERACTIVE": "1"}
+    _check_cancelled(task_id)
     process = subprocess.Popen(
         final_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0,
+        start_new_session=os.name != 'nt',
     )
     finished = threading.Event()
     report_lock = threading.Lock()
@@ -508,14 +611,9 @@ def _execute_with_pipes(final_cmd, final_env, task_id):
                 pass
 
     def drain(pipe, stream):
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        pending = ""
         with pipe:
-            while data := pipe.read(4096):
-                *lines, pending = re.split(r"[\r\n]+", pending + decoder.decode(data))
-                for line in lines:
-                    handle(line, stream)
-            handle(pending + decoder.decode(b"", final=True), stream)
+            for line in _engine_lines(iter(lambda: pipe.read(4096), b"")):
+                handle(line, stream)
 
     readers = [
         threading.Thread(target=drain, args=(process.stdout, sys.stdout), daemon=True),
@@ -524,6 +622,7 @@ def _execute_with_pipes(final_cmd, final_env, task_id):
     for reader in readers:
         reader.start()
     try:
+        _register_engine(task_id, process)
         return_code = process.wait()
     except BaseException:
         if process.poll() is None:
@@ -536,6 +635,7 @@ def _execute_with_pipes(final_cmd, final_env, task_id):
             reader.join(timeout=2)
         finished.set()
 
+    _check_cancelled(task_id)
     if return_code != 0:
         raise subprocess.CalledProcessError(
             return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
@@ -549,6 +649,7 @@ def run_delegated_next():
     command = ["pdf2zh_next", *(arg for arg in arguments if arg != _REPLACE_COMPATIBLE_CONFIG_FLAG)]
     command = prepare_deepseek_runtime_command(command, os.environ)
     command = prepare_table_runtime_command(command)
+    scope_next_environment(os.environ)
     prepare_llm_api_runtime(command, os.environ, replace_api_config=replace_api_config)
     os.execvp(command[0], command)
 

@@ -37,12 +37,21 @@ sudo usermod -aG docker $USER
 
 ## 第一步：获取部署源码
 
+下载并完整解压 [YK Docker 部署包](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)，进入 `docker2/` 目录。保留同级的 `server/` 和 `.dockerignore`。也可以克隆仓库。
+
 ```sh
-git clone https://github.com/guaguastandup/zotero-pdf2zh.git
+git clone https://github.com/yankang104/zotero-pdf2zh.git
 cd zotero-pdf2zh/docker2
 ```
 
-镜像默认从当前仓库内的 `server/` 构建。翻译结果保存在
+镜像默认从同级的 `server/` 构建。若要使用最新 YK 发布包，可在本目录的 `.env` 添加以下设置。
+
+```dotenv
+ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
+```
+
+构建时通过 Server 的 `config/venv.json.example` 选择 YK Next 和 BabelDOC，由 Rust 构建阶段编译 BabelDOC，再预热模型。首次构建需要联网并预留时间和磁盘空间。
+翻译结果保存在
 `docker2/zotero-pdf2zh/translated/`，可选字体放在同一上级目录。
 
 ## 第二步：启动服务
@@ -60,7 +69,7 @@ docker compose up -d
 
 服务启动需要一些时间，当您在日志中看到 `* Running on http://0.0.0.0:8890` 时，代表服务已准备就绪。
 
-> 说明：生产模式会默认关闭 `server.py` 的启动时更新检查，避免容器内出现交互式“是否立即更新”的提示，影响无人值守部署。翻译配置由 Zotero 插件随请求传入，并在容器内部管理，普通用户无需额外准备 `config/` 目录。
+> 说明：生产模式默认在日志中提示 Server 更新，避免容器内出现交互式“是否立即更新”的提示，影响无人值守部署。翻译配置由 Zotero 插件随请求传入，并在容器内部管理，普通用户无需额外准备 `config/` 目录。
 
 ## 第三步：配置 Zotero 插件
 
@@ -75,11 +84,11 @@ docker compose up -d
 | **停止服务**       | `docker compose stop`                                 |
 | **停止并删除容器** | `docker compose down`                                 |
 | **重启服务**       | `docker compose restart`                              |
-| **更新服务**       | `docker compose pull && docker compose up -d --build` |
+| **更新服务**       | `docker compose build --pull --no-cache && docker compose up -d` |
 
 ## 第五步：插件安装和设置
 
-参见[README.md](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md)(#第四步-下载并安装插件)，步骤完全一致。
+下载 [YK 插件](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)，在 Zotero 插件管理器中选择从文件安装。
 
 ---
 
@@ -171,13 +180,7 @@ ports:
 <details>
 <summary><b>Q6: 新版 Docker 部署和旧版插件(v2.4.3)的部署有什么区别？</b></summary>
 
-新版 Docker 部署进行了全面优化，更简单、更强大。主要区别如下：
-
-- **引擎变更**：新版 Docker **仅支持 `pdf2zh_next` 引擎**，暂不兼容旧的 `pdf2zh` 引擎。这是因为新版直接基于预装了 `next` 引擎的镜像构建，性能更优。
-- **部署简化**：无需再手动创建 `config.json`。您只需下载 `docker-compose.yaml` 和 `Dockerfile` 两个文件，即可一键启动。
-- **自动打包**：新版 Docker 会自动下载完整的 `server.zip` 服务包，而不是像旧版一样只依赖单个 `server.py` 文件，服务更完整、更稳定。
-
-总之，如果您是老用户，请注意新版 Docker 暂不支持旧的 `pdf2zh` 引擎，其他方面体验将全面优于旧版。
+此方案将 YK Next 和 Server 放在同一容器内，仅支持 `pdf2zh_next` 引擎。需要经典 `pdf2zh` 的用户可参考 [docker 方案](../docker/README.md)。容器内的配置由 Server 管理。
 
 </details>
 

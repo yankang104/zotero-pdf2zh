@@ -40,6 +40,7 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
          */
         const ctx = {
             rootURI,
+            Services,
         };
         // Gecko 128+ removed JSM imports. Zotero can still expose a legacy
         // `import` shim, which misleads the toolkit's feature detection.

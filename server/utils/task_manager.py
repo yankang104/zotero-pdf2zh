@@ -1,4 +1,7 @@
 import threading
+from contextvars import ContextVar
+from contextlib import contextmanager
+from copy import deepcopy
 import time
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +17,7 @@ class TaskManager:
     _HISTORY_LIMIT = 200
 
     def __init__(self):
+        self._current = ContextVar('current_pdf_job', default=None)
         self._stoppers = {}
         self._submissions = {}
         self._expires_at = {}
@@ -21,6 +25,25 @@ class TaskManager:
         self.active_tasks = {}
         self.progress_history = []
         self.lock = threading.RLock()
+
+    @contextmanager
+    def bind_current_task(self, task_id):
+        token = self._current.set(task_id)
+        try:
+            yield
+        finally:
+            self._current.reset(token)
+
+    def current_task_id(self):
+        return self._current.get()
+
+    def report_stage(self, message, task_id=None, progress=None):
+        task_id = task_id or self.current_task_id()
+        if task_id:
+            updates = {"message": message}
+            if progress is not None:
+                updates["progress"] = progress
+            self.update_task(task_id, updates)
 
     def use_database(self, path):
         with self.lock:
@@ -94,7 +117,7 @@ class TaskManager:
         with self.lock:
             self._expire_active()
             task = self.active_tasks.get(task_id)
-            return dict(task) if task else None
+            return deepcopy(task) if task else None
 
     def get_task_record(self, task_id):
         with self.lock:
@@ -103,8 +126,28 @@ class TaskManager:
                 return task
             for record in self.progress_history:
                 if record["taskId"] == task_id:
-                    return dict(record)
+                    return deepcopy(record)
             return self._store.get(task_id) if self._store else None
+
+    def register_stopper(self, task_id, stopper):
+        with self.lock:
+            task = self.active_tasks.get(task_id)
+            if not task or task.get('finished'):
+                return
+            if task.get('state') != 'cancelling':
+                self._stoppers[task_id] = stopper
+                return
+        # Cancellation raced with process creation.
+        stopper()
+
+    def begin_publication(self, task_id):
+        with self.lock:
+            task = self.active_tasks.get(task_id)
+            if task and task.get('state') == 'cancelling':
+                return False
+            if task:
+                task['canCancel'] = False
+            return True
 
     def cancel_task(self, task_id):
         with self.lock:
@@ -113,10 +156,10 @@ class TaskManager:
                 return None
             if task.get("state") in {"cancelling", "cancelled"}:
                 return task["state"]
-            if task.get("finished"):
+            if task.get("finished") or not task.get('canCancel', True):
                 return None
             stopper = self._stoppers.get(task_id)
-            task.update(state="cancelling", status="cancelling", message="已请求取消，正在等待任务收尾…")
+            task.update(state="cancelling", status="cancelling", canCancel=False, message="已请求取消，正在等待任务收尾…")
         if callable(stopper):
             try:
                 stopper()
@@ -142,7 +185,7 @@ class TaskManager:
             if task.get("state") == "cancelling" and status != "cancelled":
                 return False
             terminal = dict(
-                task, active=False, finished=True, endTime=self._now(),
+                task, active=False, finished=True, canCancel=False, endTime=self._now(),
                 state={"success": "succeeded", "cancelled": "cancelled"}.get(status, "failed"),
                 status={"success": "完成", "cancelled": "已取消"}.get(status, "失败"),
             )
@@ -154,6 +197,10 @@ class TaskManager:
             ):
                 if value:
                     terminal[key] = value
+            if result:
+                for key in ("errorCode", "quality", "rateLimit"):
+                    if key in result:
+                        terminal[key] = result[key]
             history = dict(terminal, status=status)
             if self._store:
                 try:
@@ -172,14 +219,14 @@ class TaskManager:
     def get_active_tasks_list(self):
         with self.lock:
             self._expire_active()
-            return [dict(task) for task in self.active_tasks.values()]
+            return deepcopy(list(self.active_tasks.values()))
 
     def get_history(self):
         with self.lock:
             if self._store is None:
-                return [dict(task) for task in self.progress_history]
+                return deepcopy(self.progress_history)
             records = {task["taskId"]: task for task in self._store.history(self._HISTORY_LIMIT)}
-            records.update((task["taskId"], task) for task in self.progress_history)
+            records.update((task["taskId"], deepcopy(task)) for task in self.progress_history)
             return sorted(
                 records.values(), key=lambda task: task.get("endTime") or task.get("startTime") or "",
                 reverse=True,

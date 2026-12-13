@@ -13,6 +13,35 @@ from unittest.mock import Mock, patch
 from utils import execute
 
 
+class TerminalOutputTest(unittest.TestCase):
+    def test_task_logs_receive_complete_redacted_lines_across_pty_reads(self):
+        task = "split-terminal-output"
+        self.addCleanup(execute.clear_engine_tail, task)
+        chunks = [b"Error: api_key=", b"fake-private-value\r\n", "诊断".encode()[:2],
+                  "诊断".encode()[2:] + b" final line"]
+        terminal = StringIO()
+        with redirect_stdout(terminal):
+            execute._consume_pty_output(chunks, task)
+        self.assertEqual(terminal.getvalue(), b"".join(chunks).decode())
+        log = execute.get_task_log_lines(task)
+        self.assertEqual(len(log), 2)
+        self.assertNotIn("fake-private-value", "".join(log))
+        self.assertIn("诊断 final line", log[-1])
+        self.assertNotIn("fake-private-value", execute.engine_tail_for_error(task_id=task))
+
+    def test_terminal_disconnect_and_real_input_error_are_distinct(self):
+        import errno
+        for error in (errno.EIO, errno.EBADF):
+            with self.subTest(error=error), patch.object(
+                execute.select, "select", return_value=([42], [], [])
+            ), patch.object(execute.os, "read", side_effect=OSError(error, "read failed")):
+                if error == errno.EIO:
+                    self.assertEqual(list(execute._pty_chunks(42, Mock())), [])
+                else:
+                    with self.assertRaises(OSError):
+                        list(execute._pty_chunks(42, Mock()))
+
+
 class WindowsProgressTest(unittest.TestCase):
     def test_concurrent_child_streams_keep_progress_and_errors_in_their_task(self):
         code = r'''

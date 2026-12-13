@@ -17,6 +17,50 @@ SERVER = Path(__file__).resolve().parents[1]
 
 
 class DependencyBaselineTests(unittest.TestCase):
+    def test_bundled_engine_install_uses_local_paths_only_for_the_bundled_pins(self):
+        wheels = {
+            "pdf2zh_next==2.10.2+yk.3": "pdf2zh_next-2.10.2+yk.3-py3-none-any.whl",
+            "BabelDOC==0.8.2+yk.1": "babeldoc-0.8.2+yk.1-cp312-cp312-win_amd64.whl",
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            lifecycle.shutil, "which", return_value="uv.exe"
+        ), patch("utils.engine_sources.WHEEL_DIR", Path(tmp)), patch(
+            "utils.engine_sources.windows_x64_cp312", return_value=True
+        ):
+            for name in wheels.values():
+                (Path(tmp) / name).touch()
+            for tool in ("uv", "conda"):
+                command = lifecycle._build_install_command(
+                    tool, Path("python.exe"), [*wheels, "pypdf"], "https://example.invalid"
+                )
+                for pin, filename in wheels.items():
+                    self.assertTrue(any((Path(tmp) / filename).as_uri() in arg for arg in command))
+                    self.assertNotIn(pin, command)
+                self.assertIn("pypdf", command)
+                legacy = lifecycle._build_install_command(
+                    tool, Path("python.exe"), ["pdf2zh==1.9.11"], "https://example.invalid"
+                )
+                self.assertIn("pdf2zh==1.9.11", legacy)
+                self.assertFalse(any(arg.endswith(".whl") for arg in legacy))
+
+    def test_source_install_uses_only_yk_releases_and_a_platform_matching_native_package(self):
+        from utils import engine_sources
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(engine_sources, "WHEEL_DIR", Path(tmp)):
+            for tool in ("uv", "conda"):
+                pins = lifecycle.load_requirements("pdf2zh_next", tool)[1]
+                with patch.object(engine_sources, "windows_x64_cp312", return_value=True):
+                    windows = engine_sources.install_sources(pins)
+                with patch.object(engine_sources, "windows_x64_cp312", return_value=False):
+                    unix = engine_sources.install_sources(pins)
+                self.assertIn("github.com/yankang104/PDFMathTranslate-next/releases/download/v2.10.2-yk.3/", windows[0])
+                self.assertIn("github.com/yankang104/BabelDOC/releases/download/v0.8.2-yk.1/", windows[1])
+                self.assertEqual(windows[0], unix[0])
+                self.assertIn("github.com/yankang104/BabelDOC/archive/refs/tags/v0.8.2-yk.1.tar.gz", unix[1])
+                self.assertEqual(windows[2:], pins[2:])
+                self.assertTrue(all("#sha256=" in arg for arg in windows[:2]))
+                self.assertNotIn("win_amd64", " ".join(unix))
+
     def test_server_and_new_engine_use_the_same_pymupdf(self):
         server_reqs = {
             req.name.lower(): req
@@ -66,8 +110,8 @@ class DependencyBaselineTests(unittest.TestCase):
             self.assertEqual(section["python_version"], "3.11")
             self.assertEqual(migrated["custom_setting"], "keep")
             self.assertIn("my-helper==1.0", section["packages"])
-            self.assertIn("pdf2zh_next==2.10.2", section["packages"])
-            self.assertIn("BabelDOC==0.7.1", section["packages"])
+            self.assertIn("pdf2zh_next==2.10.2+yk.3", section["packages"])
+            self.assertIn("BabelDOC==0.8.2+yk.1", section["packages"])
             self.assertIn("PyMuPDF==1.28.2", section["packages"])
             for obsolete in ("pdf2zh-next==2.9.0", "PyMuPDF==2.1", "babeldoc==0.6.0"):
                 self.assertNotIn(obsolete, section["packages"])

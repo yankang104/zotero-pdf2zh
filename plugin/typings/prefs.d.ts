@@ -18,6 +18,8 @@ declare namespace _ZoteroTypes {
       "serviceSelect": string;
       "next_service": string;
       "next_serviceSelect": string;
+      "llmFailover": boolean;
+      "llmFailoverConsent": boolean;
       "skipLastPages": number;
       "threadNum": number;
       "qps": number;

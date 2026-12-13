@@ -19,6 +19,66 @@ from utils.config import Config
 
 
 class RequestConfigTest(unittest.TestCase):
+    def test_rpm_is_request_scoped_and_overrides_saved_values(self):
+        source = self.source('pdf2zh_next')
+        with source.open('a') as stream:
+            stream.write('\n[translation]\nrpm = 99\n')
+        for config, expected in (
+            (self.config(rpm=1, extra={'rpm': '123'}), 1),
+            (self.config(), 0),
+            (Config({'engine': 'pdf2zh_next', 'next_service': 'ModelScope', 'llm_api': {'rpm': 17}}), 17),
+        ):
+            with self.subTest(expected=expected), config.runtime_config_file(source) as runtime:
+                settings = toml.load(runtime)
+                self.assertEqual(settings['translation']['rpm'], expected)
+                self.assertNotIn('rpm', settings['openaicompatible_detail'])
+        self.assertEqual(toml.load(source)['translation']['rpm'], 99)
+
+    def test_rpm_is_next_only(self):
+        for engine in ('pdf2zh', 'wenyi'):
+            with self.subTest(engine=engine), self.assertRaisesRegex(ValueError, 'RPM'):
+                Config({'engine': engine, 'llm_api': {'service': 'deepseek', 'apiKey': 'test-key', 'rpm': 12}})
+
+    def test_selected_next_worker_receives_only_the_requested_rpm(self):
+        from utils import execute, next_engine
+
+        _, env, model = self.next_launcher_fixture()
+        settings = model.with_name('model.py')
+        env.update(PATH=self.directory, PDF2ZH_RPM='99', ZOTERO_PDF2ZH_DELEGATED_NEXT='0')
+        received = []
+
+        def capture_worker(command, child_env, *args):
+            self.assertNotIn('PDF2ZH_RPM', child_env)
+            path = command[command.index('--config-file') + 1]
+            received.append(toml.load(path)['translation']['rpm'])
+
+        with (patch.dict(os.environ, env),
+              patch.object(execute, '_execute_with_pipes', side_effect=capture_worker),
+              patch.object(execute, '_execute_with_pty', side_effect=capture_worker)):
+            for api in ({}, {'rpm': 8}):
+                if api:
+                    settings.write_text('class TranslationSettings:\n    rpm: int = 0\n')
+                next_engine.run_next(
+                    'paper.pdf', self.config(**api), SimpleNamespace(need_mono=True, need_dual=False, dual_mode='LR'),
+                    None, args=SimpleNamespace(enable_venv=False, enable_winexe=False), manager=None,
+                    job_output=self.directory, config_file=self.source('pdf2zh_next'), report=False,
+                )
+        self.assertEqual(received, [0, 8])
+
+    def test_qps_and_pool_are_parsed_once_without_correction(self):
+        self.assertEqual(Config({'engine': 'pdf2zh_next'}).qps, 4)
+        for key in ('qps', 'poolSize'):
+            for value in [None, True, False, 'bad', 1.5, -1, '2.5', 0 if key == 'qps' else 1001]:
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, key):
+                    Config({'engine': 'pdf2zh_next', key: value})
+        for n in (0, 1, 2, 1000):
+            for service in ('bing', 'openai'):
+                config = Config({'engine': 'pdf2zh_next', 'next_service': service,
+                                 'poolSize': str(n), 'qps': '10'})
+                with config.runtime_config_file(self.source('pdf2zh_next')) as runtime:
+                    self.assertEqual(toml.load(runtime)['translation']['pool_max_workers'], n or 'null')
+                    self.assertEqual((config.pool_size, config.qps), (n, 10))
+
     def test_glossary_switches_override_stale_runtime_preferences(self):
         source = self.source('pdf2zh_next')
         with source.open('a') as stream:
@@ -61,7 +121,7 @@ class RequestConfigTest(unittest.TestCase):
             stream.write('\n[translation]\ntypography = \'{"body":{"scale":0.85}}\'\n')
         for supplied in (False, True):
             config = Config({"engine": "pdf2zh_next", **({"typography": "{}"} if supplied else {})})
-            config.no_dual = True
+            config.dual = False
             config.output_dir = self.directory
 
             def execute(command, task_id, options, manager, child_env, **kwargs):
@@ -74,8 +134,8 @@ class RequestConfigTest(unittest.TestCase):
 
             with self.subTest(supplied=supplied), \
                     patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
-                    patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                    patch.object(server, 'execute_with_progress', side_effect=execute):
+                    patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
+                    patch('utils.next_engine.execute_with_progress', side_effect=execute):
                 self.assertTrue(translator.translate_pdf_next('paper.pdf', config))
 
     def setUp(self):
@@ -244,6 +304,8 @@ parser.parse_args()
         from utils import execute
 
         command, env, model = self.next_launcher_fixture()
+        settings = model.with_name('model.py')
+        settings.write_text('class TranslationSettings:\n    rpm: int = 0\n')
         translator = PDFTranslator.__new__(PDFTranslator)
         translator._args = SimpleNamespace(enable_venv=True, enable_winexe=False)
         translator.env_manager = SimpleNamespace(
@@ -254,6 +316,7 @@ parser.parse_args()
         with app.test_client() as client, patch.object(subprocess, 'run', wraps=subprocess.run) as run:
             supported = client.get('/health')
             self.assertEqual(supported.status_code, 200)
+            self.assertIs(supported.get_json().get('llmRpm'), True)
             self.assertEqual(supported.get_json()['llmApiProtocols'], [
                 'openai-compatible', 'openai-responses', 'anthropic-messages',
             ])
@@ -265,8 +328,10 @@ parser.parse_args()
             self.assertEqual(run.call_count, 1)
 
             model.write_text('class OpenAICompatibleSettings:\n    pass\n', encoding='utf-8')
+            settings.write_text('class TranslationSettings:\n    term_rpm: int = 0\n')
             stock = client.get('/health')
             self.assertEqual(stock.status_code, 200)
+            self.assertIs(stock.get_json().get('llmRpm'), False)
             self.assertEqual(stock.get_json()['llmApiProtocols'], ['openai-compatible'])
 
     def test_health_does_not_start_conda_run_to_find_a_missing_runtime(self):
@@ -305,14 +370,135 @@ parser.parse_args()
         with self.assertRaisesRegex(ValueError, 'apiKey'):
             self.config(apiKey=123)
 
+    def test_imported_legacy_engine_uses_instance_options(self):
+        import server
+
+        options = SimpleNamespace(enable_venv=False, wenyi_data_dir=Path(self.directory, 'wenyi'))
+        translator = server.PDFTranslator(options)
+        source = self.source('pdf2zh')
+        for babeldoc, lang_in, lang_out, names in (
+            (False, 'zh-CN', 'en', ('paper-mono.pdf', 'paper-dual.pdf')),
+            (True, 'en', 'zh-CN', ('paper.zh.mono.pdf', 'paper.zh.dual.pdf')),
+        ):
+            with self.subTest(babeldoc=babeldoc):
+                config = self.config(engine='pdf2zh')
+                config.babeldoc = babeldoc
+                config.sourceLang, config.targetLang = lang_in, lang_out
+                config.output_dir = self.directory
+                config.skip_font_subsets = True
+                paths = [Path(self.directory, name) for name in names]
+                options.enable_venv = babeldoc
+                translator.env_manager = object()
+
+                def execute(command, task_id, args_seen, manager):
+                    self.assertIs(args_seen, translator._args)
+                    self.assertIs(manager, translator.env_manager if options.enable_venv else None)
+                    self.assertEqual(task_id, 'job')
+                    runtime = command[command.index('--config') + 1]
+                    self.assertTrue(Path(runtime).is_file())
+                    self.assertEqual(command, [
+                        'pdf2zh', 'paper.pdf', '--t', '8', '--output', self.directory,
+                        '--service', 'openailiked', '--lang-in', 'en' if babeldoc else 'zh',
+                        '--lang-out', 'zh' if babeldoc else 'en', '--config', runtime,
+                        '--skip-subset-fonts', *(['--babeldoc'] if babeldoc else []),
+                    ])
+                    for path in paths:
+                        self.write_pdf(path)
+
+                with patch.dict(server.config_path, pdf2zh=str(source)), \
+                        patch.object(server, 'execute_with_progress', side_effect=execute) as runner:
+                    result = translator.translate_pdf('paper.pdf', config, 'job')
+                runner.assert_called_once()
+                self.assertEqual(result, [str(path) for path in paths])
+                self.assertEqual((config.sourceLang, config.targetLang), (lang_in, lang_out))
+                if not babeldoc:
+                    self.assertIs(config.dual_source_trans_first, False)
+
+    def test_both_engines_write_a_side_by_side_pdf(self):
+        import pymupdf
+        import server
+        from types import SimpleNamespace
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.cropper = server.Cropper()
+        folder = Path(self.directory)
+        alternating = folder / 'paper-dual.pdf'
+        with pymupdf.open() as document:
+            for label in ('ORIGINAL', 'TRANSLATED'):
+                page = document.new_page(width=200, height=100)
+                page.insert_text((20, 50), label, fontsize=12)
+            document.save(alternating)
+        legacy = SimpleNamespace(
+            engine='pdf2zh', babeldoc=False, trans_first=False,
+            dual_source_trans_first=False, dual_mode='LR',
+        )
+        stitched = Path(translator._write_side_by_side(str(alternating), legacy, 'pdf2zh', 'TB'))
+        with pymupdf.open(stitched) as document:
+            self.assertEqual(len(document), 1)
+            original = document[0].search_for('ORIGINAL')[0]
+            translated = document[0].search_for('TRANSLATED')[0]
+            self.assertLess(original.x0, translated.x0)
+
+        side_by_side = folder / 'paper.zh.dual.pdf'
+        with pymupdf.open() as document:
+            page = document.new_page(width=400, height=100)
+            page.insert_text((20, 50), 'SIDE', fontsize=12)
+            document.save(side_by_side)
+        babeldoc = SimpleNamespace(
+            engine='pdf2zh', babeldoc=True, trans_first=False, dual_mode='TB',
+        )
+        self.assertEqual(server.PDFTranslator._default_dual_mode(babeldoc), 'LR')
+        copied = Path(translator._write_side_by_side(str(side_by_side), babeldoc, 'pdf2zh'))
+        self.assertEqual(copied.name, 'paper.zh.compare.pdf')
+        self.assertEqual(copied.read_bytes(), side_by_side.read_bytes())
+
+        newer = SimpleNamespace(engine='pdf2zh_next', babeldoc=False, dual_mode='LR')
+        self.assertEqual(server.PDFTranslator._default_dual_mode(newer), 'LR')
+
+        wide = folder / 'wide.LR_dual.pdf'
+        with pymupdf.open() as document:
+            page = document.new_page(width=400, height=100)
+            page.insert_text((20, 50), 'LEFT', fontsize=12)
+            page.insert_text((220, 50), 'RIGHT', fontsize=12)
+            document.save(wide)
+        split = Path(translator._ensure_dual_layout(str(wide), babeldoc, 'TB', 'LR'))
+        with pymupdf.open(split) as document:
+            self.assertEqual(len(document), 2)
+            self.assertEqual(len(document[0].search_for('LEFT')), 1)
+            self.assertEqual(document[0].search_for('RIGHT'), [])
+            self.assertEqual(len(document[1].search_for('RIGHT')), 1)
+        stitched_back = Path(translator._ensure_dual_layout(str(alternating), legacy, 'LR', 'TB'))
+        with pymupdf.open(stitched_back) as document:
+            self.assertEqual(len(document), 1)
+            self.assertLess(
+                document[0].search_for('ORIGINAL')[0].x0,
+                document[0].search_for('TRANSLATED')[0].x0,
+            )
+
+    def test_publication_does_not_overwrite_a_different_jobs_download(self):
+        import server
+        output = Path(self.directory) / 'translated'
+        output.mkdir()
+        previous = output / 'paper.zh-CN.mono.pdf'
+        previous.write_bytes(b'old')
+        workspace = server._JobFiles(output, 'paper.pdf')
+        produced = workspace.directory / 'paper.zh-CN.mono.pdf'
+        produced.write_bytes(b'new')
+        published = workspace.publish([produced])
+        self.assertNotEqual(published, [str(previous.resolve())])
+        self.assertEqual(previous.read_bytes(), b'old')
+        self.assertEqual(Path(published[0]).read_bytes(), b'new')
+        workspace.cleanup()
+
     def test_normal_translation_entry_uses_private_config_until_engine_returns(self):
         import server
         path = self.source('pdf2zh_next')
         config = self.config()
-        config.no_dual = True
+        config.dual = False
+        config.output_dir = self.directory
         captured = []
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
-        def execute(command, task_id, options, manager, child_env, *, replace_api_config=False):
+        def execute(command, task_id, options, manager, child_env, *, replace_api_config=False,
+                    translation_report=None, requires_rpm=False):
             self.assertNotIn("--watermark-output-mode", command)
             self.assertEqual(child_env["PDF2ZH_WATERMARK_OUTPUT_MODE"], "no_watermark")
             runtime = command[command.index('--config-file') + 1]
@@ -322,8 +508,8 @@ parser.parse_args()
             self.write_pdf(Path(self.directory, 'paper.no_watermark.zh-CN.mono.pdf'))
         with patch.object(server, 'config_path', {'pdf2zh_next': str(path)}), \
                 patch.object(server, 'output_folder', self.directory), \
-                patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                patch.object(server, 'execute_with_progress', side_effect=execute):
+                patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
+                patch('utils.next_engine.execute_with_progress', side_effect=execute):
             result = translator.translate_pdf_next('paper.pdf', config)
         self.assertTrue(result)
         self.assertEqual(len(captured), 1)
@@ -343,10 +529,11 @@ parser.parse_args()
                     'openai_compatible_model': 'different-model',
                     'openai_compatible_api_key': 'different-key',
                 })
-                config.no_dual = True
+                config.dual = False
                 config.output_dir = job
 
-                def execute(command, task_id, options, manager, child_env, *, replace_api_config=False):
+                def execute(command, task_id, options, manager, child_env, *, replace_api_config=False,
+                            translation_report=None, requires_rpm=False):
                     self.assertIn('--openaicompatible', command)
                     if protocol == 'openai-compatible':
                         self.assertNotIn(marker, command)
@@ -363,8 +550,8 @@ parser.parse_args()
                     self.write_pdf(Path(job, 'paper.no_watermark.zh-CN.mono.pdf'))
 
                 with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
-                        patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                        patch.object(server, 'execute_with_progress', side_effect=execute) as run:
+                        patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
+                        patch('utils.next_engine.execute_with_progress', side_effect=execute) as run:
                     self.assertTrue(translator.translate_pdf_next('paper.pdf', config))
                     run.assert_called_once()
 
@@ -461,6 +648,80 @@ parser.parse_args()
             self.assertIn('--openaicompatible', engine_args)
             self.assertFalse(any(arg.startswith('--zotero-') for arg in engine_args))
 
+    def test_report_requires_paired_next_and_babeldoc_and_tracks_both_sources(self):
+        from utils.environment_lifecycle import supports_translation_report
+        launcher, env, model = self.next_launcher_fixture()
+        basic = model.with_name("model.py")
+        babeldoc = Path(self.directory, "babeldoc")
+        config = babeldoc / "format" / "pdf" / "translation_config.py"
+        config.parent.mkdir(parents=True)
+        (babeldoc / "__init__.py").touch()
+        config.write_text("class TranslationConfig:\n    def __init__(self): pass\n")
+        self.assertFalse(supports_translation_report(launcher, env))
+        basic.write_text("class BasicSettings:\n    translation_report: str | None = None\n")
+        self.assertFalse(supports_translation_report(launcher, env))
+        config.write_text("class TranslationConfig:\n    def __init__(self, *, body_cache=None): pass\n")
+        self.assertTrue(supports_translation_report(launcher, env))
+        self.assertFalse((model.parents[1] / 'full-engine-was-started').exists())
+
+    def test_next_uses_job_settings_over_environment_and_saved_values(self):
+        from utils import execute
+        import server
+        try:
+            from pdf2zh_next.config.main import ConfigManager
+        except ImportError:
+            self.skipTest("pdf2zh-next integration runtime is not installed")
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator._args = SimpleNamespace(enable_winexe=False, enable_venv=False)
+        source = Path(self.directory, "settings.toml")
+        paper = Path(self.directory, "paper.pdf")
+        self.write_pdf(paper)
+        manager = ConfigManager()
+        for pool, enabled in ((0, True), (1, False), (42, True)):
+            other = not enabled
+            old = {"translation": {"pool_max_workers": 987, "qps": 99,
+                                    "save_auto_extracted_glossary": other, "no_auto_extract_glossary": other},
+                   "pdf": {"translate_table_text": other, "no_mono": True, "no_dual": False,
+                           "dual_translate_first": True, "use_alternating_pages_dual": True}}
+            source.write_text(toml.dumps(old), encoding="utf-8")
+            env = {"PDF2ZH_" + key.upper(): str(value) for group in old.values() for key, value in group.items()}
+            env["PDF2ZH-POOL-MAX-WORKERS"] = "985"
+            env["PDF2ZH_TRANSLATION_REPORT"] = "unrelated.json"
+            config = Config({"engine": "pdf2zh_next", "next_service": "bing", "mono": True, "dual": False,
+                             "qps": "10", "poolSize": pool, "saveGlossary": enabled, "disableGlossary": enabled,
+                             "translateTableText": enabled})
+            config.output_dir = self.directory
+
+            def run(command, child_env, *args):
+                for option in ("--translate-table-text", "--save-auto-extracted-glossary",
+                               "--no-auto-extract-glossary", "--pool-max-worker", "--pool-max-workers"):
+                    self.assertNotIn(option, command)
+                self.assertEqual(command.count("--qps"), 1)
+                with patch.object(sys, "argv", ["pdf2zh_next", *command[4:]]), \
+                        patch.dict(os.environ, child_env, clear=True), \
+                        patch.object(manager, "_default_config_file_path", source), \
+                        patch.object(manager, "_update_version_default_config"):
+                    effective = manager.initialize_config()
+                self.assertIsNone(effective.basic.translation_report)
+                self.assertEqual(effective.translation.qps, 10)
+                self.assertEqual(effective.translation.pool_max_workers, pool or None)
+                self.assertIs(effective.translation.save_auto_extracted_glossary, enabled)
+                self.assertIs(effective.translation.no_auto_extract_glossary, enabled)
+                self.assertIs(effective.pdf.translate_table_text, enabled)
+                self.assertFalse(effective.pdf.no_mono or effective.pdf.use_alternating_pages_dual)
+                self.assertTrue(effective.pdf.no_dual)
+                self.write_pdf(Path(self.directory, "paper.zh-CN.mono.pdf"))
+
+            with self.subTest(pool=pool), patch.dict(os.environ, env), \
+                    patch.dict(server.config_path, pdf2zh_next=str(source)), \
+                    patch.object(execute, "supports_translation_report", return_value=False), \
+                    patch.object(execute, "_execute_with_pipes", side_effect=run), \
+                    patch.object(execute, "_execute_with_pty", side_effect=run):
+                translator.translate_pdf_next(str(paper), config)
+                self.assertEqual(os.environ["PDF2ZH_POOL_MAX_WORKERS"], "987")
+                self.assertEqual(config.pool_size, pool)
+                self.assertEqual(toml.load(source), old)
+
     def test_native_probe_reuses_parser_capability_until_engine_source_changes(self):
         from utils import execute
 
@@ -525,7 +786,8 @@ parser.parse_args()
                 config.no_watermark = selected
                 marker = '' if selected else '.no_watermark'
                 names = [f'paper{marker}.zh-CN.{kind}.pdf' for kind in ('mono', 'dual')]
-                def execute(command, task_id, options, manager, child_env, *, replace_api_config=False):
+                def execute(command, task_id, options, manager, child_env, *, replace_api_config=False,
+                            translation_report=None, requires_rpm=False):
                     self.assertEqual(child_env, {'PDF2ZH_WATERMARK_OUTPUT_MODE':
                                      'no_watermark' if selected else 'watermarked'})
                     self.assertNotIn('--watermark-output-mode', command)
@@ -534,9 +796,9 @@ parser.parse_args()
                     for name in names:
                         self.write_pdf(Path(job, name))
                 with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
-                        patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                        patch.object(server, 'execute_with_progress', side_effect=execute) as run:
+                        patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
+                        patch('utils.next_engine.execute_with_progress', side_effect=execute) as run:
                     result = translator.translate_pdf_next('paper.pdf', config)
-                self.assertEqual(result, [str(Path(job, name)) for name in names])
+                self.assertEqual([result.mono, result.dual], [str(Path(job, name)) for name in names])
                 run.assert_called_once()
                 self.assertEqual(source.read_bytes(), original)

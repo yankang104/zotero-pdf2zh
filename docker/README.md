@@ -9,26 +9,31 @@ docker version
 docker compose version
 ```
 
-> 如果显示不了 `docker compose`，你可能安装的是老版 `docker-compose`，后续命令把 `docker compose` 换成 `docker-compose` 即可。
+请使用 Docker Compose V2。此方案将宿主机的 Docker socket 挂载到 Server，适用于可信环境。若不希望挂载 socket，可选用 [docker2 单容器方案](../docker2/README.md)。
 
 ---
 
 ## 1. 获取部署源码
 
+下载并完整解压 [YK Docker 部署包](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)，进入 `docker/` 目录。保留同级的 `server/`、`docker2/` 和 `.dockerignore`。也可以克隆仓库。
+
 ```sh
-git clone https://github.com/guaguastandup/zotero-pdf2zh.git
+git clone https://github.com/yankang104/zotero-pdf2zh.git
 cd zotero-pdf2zh/docker
 ```
 
 已有仓库时，更新代码后进入仓库的 `docker/` 目录。镜像默认从当前仓库内的
 `server/` 构建，配置和翻译文件仍保存在部署目录的 `config/` 和 `translated/` 下。
 
-## 2. 预拉取 `pdf2zh_next` 镜像
+## 2. 构建 YK 引擎
 
-运行时临时拉镜像容易超时，先拉更稳。
+首次启动时，Compose 会用 `docker2/Dockerfile` 构建本地引擎镜像 `zotero-pdf2zh-next:yk`。
+Next 和 BabelDOC 来自 YK 发布源，版本由 Server 的 `config/venv.json.example` 指定。
+Linux 镜像在构建阶段编译 BabelDOC 的 Rust 扩展并预热模型，首次构建需联网并预留时间和磁盘空间。
+如需提前构建，可先执行以下命令。
 
 ```bash
-docker pull awwaawwa/pdfmathtranslate-next:latest
+docker compose build pdf2zh-engine
 ```
 
 **Docker镜像加速**
@@ -66,7 +71,7 @@ Linux：编辑 /etc/docker/daemon.json：
 docker compose up -d --build
 ```
 
-看到类似输出即表示启动成功：
+引擎检查容器 `pdf2zh-engine` 成功退出后，Server 会启动，后续翻译任务按需创建引擎容器。运行 `docker compose logs -f pdf2zh-server`，看到类似输出即表示启动成功。
 
 ```cmd
 * Running on http://127.0.0.1:8890
@@ -104,7 +109,7 @@ docker pull byaidu/pdf2zh:1.9.6
 找到：
 
 ```dockerfile
-    ZOTERO_PDF2ZH_FROM_IMAGE=awwaawwa/pdfmathtranslate-next:latest
+    ZOTERO_PDF2ZH_FROM_IMAGE=zotero-pdf2zh-next:yk
 ```
 
 改为：
@@ -113,20 +118,9 @@ docker pull byaidu/pdf2zh:1.9.6
     ZOTERO_PDF2ZH_FROM_IMAGE=byaidu/pdf2zh:1.9.6
 ```
 
-**B. 删除“next 包装器”整段**
+**B. 替换 Next 包装器**
 
-找到
-
-```dockerfile
-RUN printf '%s\n' \
-  '#!/usr/bin/env bash' \
-  'set -euo pipefail' \
-  'img="${ZOTERO_PDF2ZH_FROM_IMAGE:-awwaawwa/pdfmathtranslate-next:latest}"' \
-  'cid="$(cat /etc/hostname)"' \
-  'exec docker run --rm --volumes-from "${cid}" -e TZ -e http_proxy -e https_proxy -e HF_ENDPOINT "$img" pdf2zh_next "$@"' \
-  > /usr/local/bin/pdf2zh_next && chmod +x /usr/local/bin/pdf2zh_next
-```
-
+在 `docker/Dockerfile` 中找到写入 `/usr/local/bin/pdf2zh_next` 的整段 `RUN printf`。
 整块修改为：
 
 ```dockerfile
@@ -143,10 +137,10 @@ RUN printf '%s\n' \
 
 ## 2) 修改 `docker-compose.yaml`
 
-找到
+移除 `pdf2zh-engine` 服务及 `pdf2zh-server.depends_on`，保留 Server 服务。找到
 
 ```yaml
-ZOTERO_PDF2ZH_FROM_IMAGE: awwaawwa/pdfmathtranslate-next:latest
+ZOTERO_PDF2ZH_FROM_IMAGE: ${ZOTERO_PDF2ZH_FROM_IMAGE:-zotero-pdf2zh-next:yk}
 ```
 
 改为：
@@ -190,7 +184,7 @@ docker logs -f zotero-pdf2zh   # 查看实时日志/排错
 `docker/` 下的 `.env` 中设置下载地址，例如：
 
 ```dotenv
-ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v4.1.8/server.zip
+ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 ```
 
 需要 URL 代理时，可以另外设置 `ZOTERO_PDF2ZH_GITHUB_PROXY_PREFIX`。运行
@@ -204,20 +198,11 @@ ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/guaguastandup/zotero-p
     docker compose config
     ```
 
-    确认 `build.args.SERVER_ZIP_URL` 与（如有）`GITHUB_PROXY_PREFIX` 是你期望的值。
+    确认两个服务使用相同的 Server 下载地址。代理前缀仅作用于 Server ZIP。
 
-- **构建日志中下载地址**
-  会打印 `Download server from: ...`，可以直接确认是否命中代理或 jsDelivr。
+- **构建时出现 404 或连接超时**
 
-- **404 / 连接超时**
-
-    - 404：检查 URL 是否正确、tag 或 commit 是否存在；
-    - 超时：尝试切换到另一种镜像方式，或更换代理前缀域名。
-
-- **bash: not found**
-
-    - 如果你选择**方案 A（改用 `/bin/sh`）**，不会出现；
-    - 如果坚持使用 bash，请在 Dockerfile 里把 `bash` 安装上（见上面的“方案 B”）。
+    检查 Server 的下载地址、YK 引擎的发布标签和附件，以及构建环境对 GitHub、PyPI、crates.io 和模型站点的访问。
 
 ### 构建与启动（通用）
 
@@ -242,7 +227,7 @@ macOS / Linux：
 
 ```sh
 sh update.sh          # 默认只更新 Server 镜像
-sh update.sh all      # 同时拉取 Compose 配置指定的翻译引擎镜像
+sh update.sh all      # 同时重建 YK 引擎，有自定义镜像时另行拉取
 ```
 
 Windows PowerShell：
@@ -254,11 +239,11 @@ Windows PowerShell：
 
 脚本先检查 Compose 配置，再无缓存构建并拉取基础镜像，成功后重建
 `pdf2zh-server` 服务。不执行 `down -v` 或清理卷；已有 `config` 和 `translated`
-挂载保留。构建或引擎拉取失败时不重启现有服务。重建阶段会短暂中断服务，
+挂载保留。构建或自定义引擎拉取失败时不重启现有服务。重建阶段会短暂中断服务，
 不是零停机更新。最后检查 `docker compose logs --tail=50 pdf2zh-server` 确认启动成功。
 
 脚本从当前检出的源码构建镜像。使用 Git 更新仓库后执行脚本即可部署该次修改。
-设置了明确的 Server ZIP 下载地址时，脚本会继续使用该地址。
+设置了明确的 Server ZIP 下载地址时，脚本会继续使用该地址。若新版调整了引擎版本，请使用 `all` 同步重建引擎。经典版移除了引擎构建服务，请使用默认的 Server 更新命令。
 
 Docker 内不要运行 `python update_packages.py` 来替代镜像更新：该工具管理
 uv/Conda 环境，不负责重建 Docker 镜像。运行容器内直接改包也会在重建后丢失。
@@ -276,7 +261,7 @@ uv/Conda 环境，不负责重建 Docker 镜像。运行容器内直接改包也
 ```sh
 docker compose exec -T pdf2zh-server python -m pip show requests charset-normalizer chardet
 # 子引擎请将镜像名换成实际配置值；诊断脚本需使用包含该脚本的新 Server 包。
-docker run --rm --entrypoint python awwaawwa/pdfmathtranslate-next:latest -m pip show requests charset-normalizer chardet
+docker run --rm --entrypoint python zotero-pdf2zh-next:yk -m pip show requests charset-normalizer chardet
 ```
 
 若镜像没有 pip，可用 Python 的 `importlib.metadata.version()` 查询。

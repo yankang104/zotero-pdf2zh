@@ -2,16 +2,20 @@
 
 ![Zotero PDF2zh](../favicon@0.5x.svg)
 
-<h2 id="title">Zotero PDF2zh</h2>
+<h2 id="title">Zotero PDF2zh (YK)</h2>
 
 [![zotero target version](https://img.shields.io/badge/Zotero-7--11-blue?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/download/)
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
-![Downloads release](https://img.shields.io/github/downloads/guaguastandup/zotero-pdf2zh/total?color=yellow)
-[![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
+![Downloads release](https://img.shields.io/github/downloads/yankang104/zotero-pdf2zh/total?color=yellow)
+[![License](https://img.shields.io/github/license/yankang104/zotero-pdf2zh)](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)
 
-Zoteroで[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)と[PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)を使用してPDF翻訳を行う
+Zoteroで[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)と[PDF2zh_next](https://github.com/yankang104/PDFMathTranslate-next)を使用してPDF翻訳を行う
 
-バージョン v4.1.8 | [旧バージョン v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+[YK v4.2.1](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
+
+Windows x64 向けの CPython 3.12 用 wheel を同梱しています。他の環境では BabelDOC のコンパイルに Rust と Cargo が必要です。初回は外部から依存パッケージ、モデル、フォントをダウンロードします。オンライン翻訳では選択したサービスに原文を送信します。Docker は同梱の手順に従ってローカルでビルドしてください。
+
+派生元 [guaguastandup/zotero-pdf2zh](https://github.com/guaguastandup/zotero-pdf2zh)
 
 **📝 利用可能な言語:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -28,14 +32,13 @@ Zoteroで[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)と[PDF2zh_next](ht
 
 - FAQへ移動: [よくある質問](#frequently-asked-questions-faq)
 - 基本的な質問（Pythonのインストール方法など）はAIに質問してください
-- GitHub Issuesで質問する
-- [現在のQQグループ](../README.md#如何使用本插件)
+- [YK GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)で質問する
 
 # インストールガイド
 
 **Agent に送るメッセージ**
 
-> 公式ガイド <https://zotero-pdf2zh.github.io/zh/guide/agent-install.html> に沿って Zotero PDF2zh の設定を手伝ってください。既存の環境を確認し、翻訳サービスを一緒に選び、必要な API キーは私が入力します。私が自分で1ページ翻訳できるよう案内し、ローカル Server ならダブルクリックで起動するショートカットを作って一緒に試してください。
+> YK 版のインストール手順 <https://github.com/yankang104/zotero-pdf2zh#readme> に沿って Zotero PDF2zh (YK) の設定を手伝ってください。既存の環境を確認し、翻訳サービスを一緒に選び、必要な API キーは私が入力します。私が自分で1ページ翻訳できるよう案内し、ローカル Server ならダブルクリックで起動するショートカットを作って一緒に試してください。
 
 ## ステップ0: PythonとZoteroをインストール
 
@@ -77,14 +80,14 @@ conda --version
 
 ## ステップ2: プロジェクトファイルをダウンロード
 
-Windows では [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) を展開し、server.py と requirements.txt のあるフォルダーで CMD または PowerShell を開きます。以下は macOS／Linux 用です。
+Windows x64 では [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) を展開し、`server/Start-Server-Windows.cmd` を実行します。端末に表示されたアドレスを使用してください。手動で設定する場合は `server.py` と `requirements.txt` があるフォルダーで CMD または PowerShell を開きます。以下のダウンロード手順は macOS と Linux 用です。
 
 ```shell
 # 1. zotero-pdf2zhフォルダを作成して移動
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # 2. serverフォルダをダウンロードして展開
-curl -fLO https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # 3. serverフォルダに入る
@@ -145,8 +148,8 @@ python server.py --env_tool=conda
 - Pythonバージョン：3.12
 - 自動インストール依存関係：有効
 - 自動更新チェック：有効
-- 更新ソース：gitee
-- ポート番号：8890
+- 更新ソース：[YK GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases)
+- ポート番号：8891
 - ミラーソース：中科大
 
 ### よく使うコマンドラインパラメータ
@@ -156,13 +159,12 @@ python server.py --env_tool=conda
 | 基本起動 | デフォルト設定 | `python server.py` |
 | `--port` | ポート番号を変更 | `python server.py --port=9999` |
 | `--check_update` | 自動更新チェック | `python server.py --check_update=False` |
-| `--update_source` | 更新ソース選択 | `python server.py --update_source="github"` |
+| `--update-mode` | `prompt` / `notify` / `off` | `python server.py --update-mode=notify` |
 | `--enable_mirror` | ミラー加速 | `python server.py --enable_mirror=False` |
 | `--mirror_source` | カスタムミラーソース | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Windows exeモード | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
 ::: tip 注意
-- update_source の選択肢：`github` / `gitee`（デフォルト）
 - mirror_source デフォルト：中科大ミラー
 :::
 
@@ -170,11 +172,10 @@ python server.py --env_tool=conda
 
 - uv方式を使用する場合、インストール後にserverフォルダを移動したり名前を変更したりしないでください（仮想環境パスに影響します）。
 - conda方式を使用する場合、仮想環境はcondaのenvsディレクトリに保存されるため、serverフォルダを安全に移動できます。
-- 起動時の更新チェックが失敗した場合は、ネットワーク状況に応じて更新ソースを切り替えてください：`python server.py --update_source="gitee"` または `python server.py --update_source="github"`
 
 ## ステップ4: プラグインをダウンロードしてインストール
 
-v4.1.8 [ダウンロード](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
+YK [ダウンロード](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
 
 Zoteroで「ツール→プラグイン」を開き、xpiファイルをドラッグしてインストールします。必要に応じてZoteroを再起動してください。
 
@@ -198,7 +199,7 @@ Zoteroで「ツール→プラグイン」を開き、xpiファイルをドラ�
 | **OCR互換性** | ❌ 非対応 | ✅ OCR互換モード・自動OCR対応 |
 | **透かし削除** | ❌ 非対応 | ✅ 透かしなしモード対応 |
 | **対応サービス** | 比較的少ない | より多くのサービス対応（無料 siliconflowfree 含む） |
-| **上流プロジェクト** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
+| **上流プロジェクト** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) |
 
 ::: tip 推奨
 カスタムフォントが必要であったり、最高速度を求める場合を除き、**PDF2ZH Next** エンジンの使用をお勧めします。
@@ -298,7 +299,7 @@ python server.py --enable_venv=False
 A:
 - プラグインと Server のバージョンを公式リリースと照合してください。
 - server.pyを実行したままにする
-- ポート8890が占有されているか確認
+- ポート8891が占有されているか確認
 - ポートを切り替えてみる
 - ファイアウォールとアンチウイルスを確認
 
@@ -311,7 +312,7 @@ A: pdf2zh_nextは初回実行時にアセットをダウンロードします。
 **Q: DLL初期ルーチンが失敗しました？**
 
 A:
-- エラーに出た DLL と Python のアーキテクチャを確認し、[環境ガイド](https://zotero-pdf2zh.github.io/en/guide/faq/environment.html)を参照してください。
+- エラーに出た DLL と Python のアーキテクチャを確認し、[環境ガイド](../docs/en/guide/faq/environment.md)を参照してください。
 
 ### リモートサービスについて
 
@@ -337,7 +338,7 @@ A:
 - ガイドを注意深く読む
 - ターミナル出力をtxtにコピー
 - Zotero設定のスクリーンショット
-- これら3つをQQグループで共有: チェックした内容、試した方法、見たチュートリアル
+- [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) — 再現手順を記載し、ログやスクリーンショットの API キーを隠してから投稿してください。
 
 # 謝辞
 
@@ -352,7 +353,7 @@ A:
 
 <a href="https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors"> <img src="https://contrib.rocks/image?repo=guaguastandup/zotero-pdf2zh" /></a>
 
-# サポート方法
+# 原作者への支援 (guaguastandup)
 
 💐 無料のオープンソースプラグイン、あなたのサポートが開発の原動力です！
 
@@ -362,4 +363,4 @@ A:
 
 # Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=guaguastandup/zotero-pdf2zh&type=Date)](https://www.star-history.com/#guaguastandup/zotero-pdf2zh&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=yankang104/zotero-pdf2zh&type=Date)](https://www.star-history.com/#yankang104/zotero-pdf2zh&Date)

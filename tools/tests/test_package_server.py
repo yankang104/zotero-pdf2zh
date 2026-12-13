@@ -1,4 +1,6 @@
 import importlib.util
+import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,6 +13,38 @@ spec.loader.exec_module(package)
 
 
 class PackageTests(unittest.TestCase):
+    def test_windows_bundle_pins_both_engines_and_excludes_unlisted_files(self):
+        root = Path(__file__).resolve().parents[2]
+        original = (root / "server/config/venv.json.example").read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            wheel_dir = Path(directory) / "wheels"
+            wheel_dir.mkdir()
+            config = json.loads(original)
+            for name in ("pdf2zh_next-2.10.2+yk.3-py3-none-any.whl",
+                         "babeldoc-0.8.2+yk.1-cp312-cp312-win_amd64.whl"):
+                data = name.encode("ascii")
+                (wheel_dir / name).write_bytes(data)
+                config["pdf2zh_next"]["sha256"][name] = hashlib.sha256(data).hexdigest()
+            original = json.dumps(config).encode()
+            (wheel_dir / "private.whl").write_bytes(b"private")
+            contents = {"server/config/venv.json.example": original}
+            package.add_windows_wheels(contents, wheel_dir)
+            config = json.loads(contents["server/config/venv.json.example"])
+            for tool in ("uv", "conda"):
+                pins = config["pdf2zh_next"][tool]["packages"]
+                self.assertIn("pdf2zh_next==2.10.2+yk.3", pins)
+                self.assertIn("BabelDOC==0.8.2+yk.1", pins)
+                self.assertNotIn("BabelDOC==0.7.1", pins)
+            for engine in ("pdf2zh", "wenyi"):
+                self.assertEqual(config[engine], json.loads(original)[engine])
+            self.assertEqual(len(config["pdf2zh_next"]["wheels"]), 2)
+            for name in config["pdf2zh_next"]["wheels"].values():
+                self.assertEqual(contents["server/wheels/" + name], name.encode("ascii"))
+            self.assertNotIn("server/wheels/private.whl", contents)
+            (wheel_dir / name).write_bytes(b"damaged")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                package.add_windows_wheels({"server/config/venv.json.example": original}, wheel_dir)
+
     def test_private_files_are_excluded_even_if_tracked_and_local_data_is_untouched(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -42,6 +76,42 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual((root / name).read_text(), 'fixture-content')
             self.assertTrue(untracked.exists())
 
+    def test_declared_release_files_are_packaged_without_staging(self):
+        cases = (
+            {'server/utils/legacy_engine.py', 'server/utils/translation_outputs.py'},
+            {'server/Start-Server-Linux.desktop', 'server/Start-Server-Windows.cmd',
+             'server/Start-Server-macOS.command'},
+        )
+        for untracked in cases:
+            with self.subTest(files=sorted(untracked)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                subprocess.run(['git', 'init', '-q', str(root)], check=True)
+                public = package.REQUIRED | untracked
+                for name in public:
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('fixture')
+                subprocess.run(
+                    ['git', 'add', '--', *sorted(public - untracked)], cwd=root, check=True
+                )
+                private = root / 'server/utils/local.py'
+                private.parent.mkdir(parents=True, exist_ok=True)
+                private.write_text('private_untracked = True\n')
+                status_command = ['git', 'status', '--porcelain', '--', 'server']
+                before = subprocess.check_output(status_command, cwd=root)
+                output = root / 'dist/server.zip'
+                try:
+                    package.build(root, output)
+                except ValueError as error:
+                    self.fail(f'Declared release files must not require staging: {error}')
+                with zipfile.ZipFile(output) as archive:
+                    for name in untracked:
+                        self.assertIn(name, archive.namelist())
+                        self.assertEqual(archive.read(name), b'fixture')
+                    self.assertNotIn('server/utils/local.py', archive.namelist())
+                self.assertEqual(subprocess.check_output(status_command, cwd=root), before)
+                self.assertEqual(private.read_text(), 'private_untracked = True\n')
+
     def test_missing_required_file_fails_without_overwriting_existing_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -65,7 +135,7 @@ class PackageTests(unittest.TestCase):
             )
             subprocess.run(['git', 'add', 'server'], cwd=root, check=True)
             runtime = root / 'server/utils/runtime.py'
-            runtime.parent.mkdir()
+            runtime.parent.mkdir(exist_ok=True)
             runtime.write_text('def translate_pdf():\n    pass\n')
             output = root / 'server.zip'
             output.write_bytes(b'old-archive')

@@ -103,21 +103,23 @@ python update_packages.py --env-tool conda
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # 2. 从最新 Release 下载并解压 server
-curl -L -o server.zip https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # 3. 进入 server 文件夹
 cd server
 
-# 4. 本例使用 pdf2zh_next，在运行 Server 的同一 Python 环境安装
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
+# 4. Windows x64 的 CPython 3.12 可用包内 wheel。其他平台请先用 Rust、Cargo
+#    和系统编译工具构建 BabelDOC，并把匹配平台的 YK wheel 放入 server/wheels。
+#    在运行 Server 的同一 Python 环境安装 pdf2zh_next。
+python -m pip install -r requirements.txt --find-links wheels pdf2zh_next==2.10.2+yk.1 BabelDOC==0.8.2+yk.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 5. 执行脚本（关闭虚拟环境管理）
 python server.py --enable_venv=False
 ```
 
 ::: tip 建议
-以上是当前 main 的 next 引擎测试组合。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
+以上版本适用于 YK v4.2.1 的 next 引擎。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
 :::
 
 ---

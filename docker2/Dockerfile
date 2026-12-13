@@ -1,38 +1,41 @@
-# --- Dockerfile (国内加速版) ---
-
-# 接收一个构建参数，用于指定基础镜像的名称
-ARG ZOTERO_PDF2ZH_FROM_IMAGE=awwaawwa/pdfmathtranslate-next:latest
-# 从这个基础镜像开始构建
-FROM ${ZOTERO_PDF2ZH_FROM_IMAGE}
-
-# 设置工作目录
+# syntax=docker/dockerfile:1
+FROM rust:1-slim-bookworm AS rust
+FROM python:3.12-slim-bookworm AS source
 WORKDIR /app
 ENV ZOTERO_PDF2ZH_CONTAINER=1
 
-# -----------------------------------------------------------------
-# 【核心逻辑】基础镜像已经包含了 python 和 pdf2zh-next 引擎,
-# 我们只需要安装 server.py 运行所需的额外依赖包即可。
-# -----------------------------------------------------------------
-# 【国内加速】直接启用阿里云镜像源, 加速 apt-get 下载
-RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources && \
-    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends wget unzip && \
-    rm -rf /var/lib/apt/lists/*
-
-# Default to the checked-out source, or use an explicitly selected Server archive.
+# 两种部署均从同一份 Server 配置解析 YK 引擎版本和下载地址。
 ARG SERVER_URL=""
+ARG GITHUB_PROXY_PREFIX=""
 COPY server/ /app/server/
 RUN set -eu; \
     if [ -n "$SERVER_URL" ]; then \
-        wget -O /tmp/server.zip "$SERVER_URL"; \
+        python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/server.zip')" "${GITHUB_PROXY_PREFIX}${SERVER_URL}"; \
         rm -rf /app/server; \
-        unzip -q /tmp/server.zip -d /app; \
+        python -m zipfile -e /tmp/server.zip /app; \
         rm -f /tmp/server.zip; \
     fi; \
-    test -f /app/server/server.py; \
-    uv pip install --system --no-cache-dir -r /app/server/requirements.txt
+    test -f /app/server/server.py
 
+# Linux 从 YK 标签源码编译 BabelDOC。编译器只用于构建阶段。
+FROM source AS build
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH="/usr/local/cargo/bin:$PATH"
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends build-essential cmake pkg-config && \
+    python /app/server/utils/engine_sources.py > /tmp/engines.txt && \
+    python -m pip install --no-cache-dir --prefix=/opt/yk \
+        -r /app/server/requirements.txt -r /tmp/engines.txt
+
+FROM source AS engine
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxext6 libsm6 libxrender1 libgomp1 libfreetype6 && \
+    rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/yk/ /usr/local/
+RUN python -m pip check && babeldoc --warmup
+
+FROM engine AS server
 # 为配置文件和翻译结果声明挂载点
 VOLUME ["/app/config", "/app/server/translated"]
 

@@ -66,7 +66,7 @@ cd zotero-pdf2zh
 
 3. 添加上游仓库：
 ```bash
-git remote add upstream https://github.com/guaguastandup/zotero-pdf2zh.git
+git remote add upstream https://github.com/yankang104/zotero-pdf2zh.git
 ```
 
 4. 创建新分支：
@@ -161,7 +161,7 @@ npm run docs:dev
 
 - 💬 查看[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 - 📖 查看 [常见问题](/zh/guide/faq/)
-- 🐛 [提交 Issue](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- 🐛 [提交 Issue](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ---
 
@@ -197,7 +197,7 @@ npm run docs:dev
 | ❌ | llmapi-table 双击条目弹出弹窗 | 暂不实现 |
 
 ::: tip 建议
-如果您有新功能建议，请先提交 [Feature Request](https://github.com/guaguastandup/zotero-pdf2zh/issues) 讨论，避免重复开发。
+如果您有新功能建议，请先提交 [Feature Request](https://github.com/yankang104/zotero-pdf2zh/issues) 讨论，避免重复开发。
 :::
 
 ---

@@ -175,7 +175,7 @@ class MathCompatibilityTests(unittest.TestCase):
             "skip_formula_offset_calculation", "ocr_workaround", "remove_non_formula_lines",
             "figure_table_protection_threshold", "non_formula_line_iou_threshold",
             "formular_char_pattern", "debug", "merge_alternating_line_numbers",
-            "split_short_lines", "short_line_split_factor", "lang_out")})
+            "split_short_lines", "short_line_split_factor", "lang_out", "skip_translation")})
         config.formular_font_pattern=math_fonts.extend_native_pattern({"AdvMacMthSyN"})
         config.typography = None
         run_context=SimpleNamespace(

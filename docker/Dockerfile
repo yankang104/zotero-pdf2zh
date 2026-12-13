@@ -25,7 +25,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
   ZOTERO_PDF2ZH_CONTAINER=1 \
   PORT=8890 \
   TZ=Asia/Shanghai \
-  ZOTERO_PDF2ZH_FROM_IMAGE=awwaawwa/pdfmathtranslate-next:latest
+  ZOTERO_PDF2ZH_FROM_IMAGE=zotero-pdf2zh-next:yk
 
 # Default to the checked-out source. Set a URL to build a published archive instead.
 ARG SERVER_ZIP_URL=""
@@ -58,7 +58,7 @@ RUN python -c "from pathlib import Path; import shutil, toml; shutil.copytree(Pa
 RUN printf '%s\n' \
   '#!/bin/sh' \
   'set -eu' \
-  'img="${ZOTERO_PDF2ZH_FROM_IMAGE:-awwaawwa/pdfmathtranslate-next:latest}"' \
+  'img="${ZOTERO_PDF2ZH_FROM_IMAGE:-zotero-pdf2zh-next:yk}"' \
   'cid="$(cat /etc/hostname)"' \
   'needs_policy=0' \
   'for arg do case "$arg" in --deepseek|--openaicompatible|--zotero-*) needs_policy=1 ;; esac; done' \

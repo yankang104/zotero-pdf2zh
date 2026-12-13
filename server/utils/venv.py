@@ -7,9 +7,14 @@ import platform
 import shutil
 import subprocess
 import sys
-import traceback
+import threading
+from functools import wraps
 from collections import defaultdict
 from pathlib import Path
+
+from utils.logging_setup import get_logger, redact_command
+
+logger = get_logger("venv")
 
 from utils.environment_lifecycle import ENGINE_ENV_NAMES
 from utils.environment_lifecycle import environment_path_entries
@@ -22,6 +27,7 @@ from utils.environment_lifecycle import maybe_prompt_existing_user_update
 from utils.environment_lifecycle import resolve_environment_python
 from utils.environment_lifecycle import transactional_install_or_update
 from utils.environment_lifecycle import validate_environment
+from utils.task_manager import task_manager
 
 DEFAULT_MIRROR_SOURCE = "https://mirrors.ustc.edu.cn/pypi/simple"
 PYPI_SOURCE = "https://pypi.org/simple"
@@ -49,6 +55,14 @@ def check_packages_python_snippet(requirements_list):
     print(json.dumps(result))
 
 
+def _serialized_environment(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._environment_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
 class VirtualEnvManager:
     """Resolve and maintain separate translation-engine environments.
 
@@ -71,6 +85,7 @@ class VirtualEnvManager:
         skip_install=False,
         mirror_source=None,
     ):
+        self._environment_lock = threading.RLock()
         self.is_windows = platform.system() == "Windows"
         self.config_path = config_path
         self.env_name = env_name or ENGINE_ENV_NAMES.copy()
@@ -193,9 +208,11 @@ class VirtualEnvManager:
                     "        assert req.specifier.contains(installed), (raw, installed)\n"
                 )
                 result = subprocess.run(
-                    [str(python_path), "-I", "-c", code],
+                    [str(python_path), "-I", "-X", "utf8", "-c", code],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     env=managed_python_env(),
                     timeout=90,
                 )
@@ -232,10 +249,12 @@ class VirtualEnvManager:
                 [executable, "--version"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
             )
             if result.returncode == 0:
-                version = (result.stdout or result.stderr).strip()
+                version = (result.stdout or result.stderr or "unknown").strip()
                 print(f"✅ {envtool} 可用: {version}")
                 return True
         except Exception as exc:
@@ -251,6 +270,7 @@ class VirtualEnvManager:
             return False
         return self._requirements_ok(engine, envtool, existing[2])
 
+    @_serialized_environment
     def install_packages(self, engine, envtool, envname=None, force_reinstall=False):
         if self.skip_install:
             print(f"⚠️ skip_install=True，不修改 {engine} 环境")
@@ -297,6 +317,7 @@ class VirtualEnvManager:
             repair_candidates.append((envtool, existing))
         return None, repair_candidates
 
+    @_serialized_environment
     def ensure_env(self, engine):
         cached = self._remembered_environment(engine)
         if cached:
@@ -318,6 +339,9 @@ class VirtualEnvManager:
         if repair_candidates:
             repair_tool, _ = repair_candidates[0]
             print(f"🔧 检测到 {repair_tool} 环境不完整，将直接安装缺失依赖。")
+            task_manager.report_stage(
+                f"检测到 {engine} 环境缺少依赖，正在自动修复（可能需要数分钟）..."
+            )
             if self.install_packages(engine, repair_tool, force_reinstall=True):
                 return True
 
@@ -344,6 +368,9 @@ class VirtualEnvManager:
             if not self.check_envtool(envtool):
                 continue
             print(f"🔧 首次创建 {engine} 环境，将使用 {envtool} 安装。")
+            task_manager.report_stage(
+                f"首次运行：正在使用 {envtool} 安装 {engine} 翻译引擎环境（约需 1-3 分钟）..."
+            )
             if self.install_packages(engine, envtool):
                 return True
             print(f"⚠️ {envtool} 首次安装失败；不会自动切换到其他环境工具。")
@@ -458,18 +485,19 @@ class VirtualEnvManager:
         try:
             return self._resolved_command(command)
         except Exception as exc:
-            print(f"⚠️ 获取虚拟环境命令失败: {exc}")
-            traceback.print_exc()
+            logger.error("⚠️ 获取虚拟环境命令失败: %s", exc)
             raise
 
     def execute_in_env(self, command):
         final_cmd, env = self.get_command_and_env(command)
-        print(f"🚀 执行命令: {' '.join(str(value) for value in final_cmd)}")
+        logger.info("🚀 执行命令: %s", redact_command(final_cmd))
         process = subprocess.Popen(
             final_cmd,
             stdout=None,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             bufsize=1,
             env=env,
         )

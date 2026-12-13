@@ -2,7 +2,7 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文说明 v4.1.8 与当前 main 源码中的设置。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+本文适用于 YK v4.2.1。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 附件标题模板
 
@@ -92,7 +92,7 @@ Server 为每个任务生成独立的临时配置，任务结束后清理，不�
 
 ## 自定义术语表
 
-自定义 CSV 上传需要配套插件和 Server。正式发布的 v4.1.8 未包含该接口；可在实际 Server 的 `/health` 中确认 `supportsGlossaryUpload` 为 `true`。
+自定义 CSV 上传需要配套插件和 Server。可在实际 Server 的 `/health` 中确认 `supportsGlossaryUpload` 为 `true`。
 
 在 Zotero 设置 → PDF2zh 中选择 `pdf2zh_next`，点击「选择术语表 CSV…」。文件需用 UTF-8 编码，最大 1 MiB，包含 `source` 和 `target` 两列。例如：
 
@@ -207,7 +207,7 @@ Server 会：
 | `--enable_venv` | `True` | 托管翻译环境 |
 | `--env_tool` | `auto` | 沿用已有 uv/conda；新环境优先 uv |
 | `--check_update` | `True` | 启动时检查 Server 更新 |
-| `--update_source` | `gitee` | 优先源 `gitee` / `github`；两个都会尝试 |
+| `--update_source` | `github` | 从 YK GitHub Releases 检查 Server 更新 |
 | `--enable_mirror` | `True` | 自动优化 Python 包下载源 |
 | `--enable_winexe` | `False` | Windows standalone exe 模式 |
 | `--skip_install` | `False` | 禁止自动创建/修复翻译环境 |
@@ -224,7 +224,7 @@ python server.py --env_tool=conda
 # 强制 uv
 python server.py --env_tool=uv
 
-# 优先用 GitHub 更新源（失败会自动试 Gitee）
+# 使用 YK GitHub Releases 更新源
 python server.py --update_source=github
 
 # 局域网访问（高级）

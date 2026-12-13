@@ -1,0 +1,445 @@
+/* The editor is a standalone chrome document, outside the preferences pane. */
+:root {
+    color-scheme: light dark;
+    --paper: #fcfaf5;
+    --field: #fffffd;
+    --ink: #202f46;
+    --navy: #1c385d;
+    --muted: #516076;
+    --gold: #995923;
+    --rule: #d4d5d0;
+    --edge: #aeb8bf;
+    --accent: #224d79;
+    --positive: #13705c;
+    --negative: #a53329;
+    --serif: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+    --mono: Consolas, Menlo, monospace;
+    --gutter: clamp(18px, 4.6vw, 34px);
+    background: var(--paper);
+    color: var(--ink);
+    accent-color: var(--accent);
+}
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font:
+        14px/1.5 "Noto Sans SC",
+        "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
+}
+[hidden],
+.hidden,
+p:empty {
+    display: none !important;
+}
+.form-container {
+    max-width: 960px;
+    margin-inline: auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+header,
+.button-container,
+.activation,
+.save-actions,
+.input-group,
+.probe-actions,
+.model-list-actions {
+    display: flex;
+    align-items: center;
+}
+header {
+    margin: 0 var(--gutter);
+    min-height: 78px;
+    gap: 18px;
+    border-bottom: 2px solid var(--navy);
+    color: var(--navy);
+    position: relative;
+}
+header::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    width: 43px;
+    border-bottom: 2px solid var(--gold);
+}
+header strong {
+    font: bold 28px/1.2 var(--serif);
+}
+header h2 {
+    border-left: 1px solid var(--gold);
+    padding-left: 18px;
+    margin: 0;
+    color: inherit;
+    font: 700 20px/1.35 var(--serif);
+}
+header img {
+    margin-left: auto;
+    object-fit: contain;
+    max-width: 30%;
+}
+main {
+    flex: 1;
+    padding: 22px var(--gutter);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 16px;
+}
+.pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.form-group {
+    min-width: 0;
+}
+.form-group label {
+    display: block;
+    font-weight: 600;
+    color: var(--navy);
+    margin-bottom: 6px;
+}
+.required {
+    color: var(--gold);
+    margin-left: 4px;
+}
+input,
+select,
+button {
+    margin: 0;
+    font: inherit;
+    color: var(--ink);
+    min-width: 0;
+}
+.input-group,
+.form-group > select,
+.extra-field-row :is(input, select) {
+    width: 100%;
+    min-height: 38px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background-color: var(--field);
+}
+.input-group {
+    align-items: stretch;
+    overflow: hidden;
+}
+.form-group > select,
+.extra-field-row :is(input, select) {
+    padding: 6px 10px;
+}
+.input-group-left {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 7px 10px;
+    font: 14px/1.45 var(--mono);
+}
+input::placeholder {
+    font:
+        13px/1.5 "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
+    color: var(--muted);
+    opacity: 0.9;
+}
+.input-group :is(button, select) {
+    border: 0;
+    border-radius: 0;
+    border-left: 1px solid var(--rule);
+    padding: 0;
+    cursor: pointer;
+    background-color: transparent;
+    appearance: none;
+    min-width: 33px;
+    color: var(--navy);
+}
+.input-group .input-group-select {
+    width: 35px;
+    color: transparent;
+    -moz-context-properties: fill;
+    fill: var(--navy);
+    background: url("chrome://zotero/skin/20/universal/chevron.svg") center /
+        16px no-repeat;
+}
+.input-group-select option {
+    background-color: var(--field);
+    color: var(--ink);
+    font: 14px/1.5 var(--mono);
+}
+.input-group .input-group-delete {
+    font-size: 19px;
+    color: var(--negative);
+}
+.input-group #reveal-key {
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 550;
+}
+.input-group button:disabled {
+    color: var(--edge);
+    cursor: default;
+}
+.input-group :is(button, select):hover:not(:disabled),
+.input-group :is(button, select):focus-visible {
+    background-color: color-mix(in srgb, var(--navy) 9%, var(--field));
+}
+.input-group:focus-within,
+:is(select, button, input, summary, a):focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+}
+.input-group :focus-visible {
+    outline-offset: -2px;
+}
+.input-group-left:focus-visible {
+    outline: none;
+}
+#fixed-protocol {
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: 10px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--navy) 4%, var(--field));
+    border-radius: 4px;
+    gap: 6px;
+}
+#protocol-name {
+    color: var(--ink);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#choose-custom {
+    border: none;
+    appearance: none;
+    padding: 4px 0;
+    background: transparent;
+    color: var(--navy);
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+#thinking-controls {
+    display: contents;
+}
+#thinking-controls .extra-field-row {
+    display: block;
+    margin: 0;
+}
+#thinking-controls select {
+    font-size: 14px;
+}
+#thinking-controls input[type="hidden"] {
+    display: none;
+}
+.protocol-grid:has(#thinking-controls:not(:empty)) {
+    grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+}
+#rpm-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+#rpm-group label {
+    margin: 0;
+}
+#rpm-group .input-group {
+    width: 8em;
+}
+#rpm-hint {
+    flex: 1 1 180px;
+}
+#rpm-error {
+    flex-basis: 100%;
+}
+.probes {
+    padding-top: 2px;
+}
+.probe-actions,
+.model-list-actions,
+.save-actions {
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.model-list-link {
+    color: var(--navy);
+    font-size: 13px;
+    text-underline-offset: 3px;
+}
+#catalog-tools {
+    margin-inline-start: auto;
+}
+.btn {
+    appearance: none;
+    cursor: pointer;
+    border-radius: 4px;
+    border: 1px solid var(--edge);
+    padding: 6px 14px;
+    min-height: 34px;
+    white-space: nowrap;
+    font-weight: 550;
+}
+.btn-secondary {
+    color: var(--navy);
+    background: var(--field);
+}
+.btn-primary {
+    color: white;
+    background: var(--accent);
+    border-color: var(--accent);
+}
+.btn-danger {
+    color: var(--negative);
+    background: transparent;
+    border: none;
+    font-size: 19px;
+}
+.btn:hover:not(:disabled) {
+    border-color: var(--gold);
+    box-shadow: inset 0 -2px var(--gold);
+}
+.btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+#probe-model {
+    border-color: var(--accent);
+}
+p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.extra-fields-hint {
+    color: var(--muted);
+    font-size: 13px;
+}
+.probes p {
+    margin-top: 8px;
+    font-size: 13px;
+}
+#probe-result[data-state="good"],
+#fetch-models-status {
+    color: var(--positive);
+}
+#rpm-error,
+#probe-result[data-state="error"],
+#fetch-models-status.error {
+    color: var(--negative);
+}
+#parameters {
+    margin-top: 1px;
+    border-block: 1px solid var(--rule);
+    padding-block: 12px;
+}
+summary {
+    font: bold 16px/1.6 var(--serif);
+    color: var(--navy);
+    cursor: pointer;
+}
+summary::marker {
+    color: var(--gold);
+}
+#extra-fields-hint {
+    margin: 7px 0 10px;
+}
+.extra-field-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+    gap: 9px;
+    align-items: center;
+    margin-bottom: 9px;
+}
+.extra-field-row input[readonly] {
+    background: transparent;
+    color: var(--muted);
+}
+.extra-field-row :is(input, select) {
+    font-size: 13px;
+}
+#add-extra-field-btn {
+    font-size: 13px;
+}
+.button-container {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: 14px var(--gutter) 18px;
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+.activation {
+    gap: 8px;
+    cursor: pointer;
+}
+.activation input {
+    width: 17px;
+    height: 17px;
+}
+.save-actions {
+    margin-left: auto;
+}
+.save-actions button {
+    min-width: 88px;
+    min-height: 37px;
+}
+html {
+    scroll-padding-bottom: 90px;
+}
+@media (max-width: 570px) {
+    header img {
+        display: none;
+    }
+    header {
+        gap: 12px;
+    }
+    header h2 {
+        padding-left: 12px;
+        font-size: 17px;
+    }
+    .pair,
+    .protocol-grid:has(#thinking-controls:not(:empty)) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #catalog-tools {
+        margin: 0;
+    }
+    .button-container {
+        position: static;
+    }
+    .btn {
+        padding-inline: 10px;
+    }
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --paper: #1b2330;
+        --field: #222e40;
+        --ink: #f1f4f8;
+        --navy: #c5dcff;
+        --muted: #bac7d9;
+        --gold: #ebba80;
+        --rule: #424f60;
+        --edge: #697c92;
+        --accent: #345c89;
+        --positive: #84dfc4;
+        --negative: #ffa59b;
+    }
+}

@@ -17,6 +17,7 @@ export interface LLMApiData {
     apiKey: string;
     apiUrl: string;
     model: string;
+    rpm?: number;
     activate: boolean;
     extraData?: Record<string, any>;
 }
@@ -36,6 +37,10 @@ class LLMApiManager {
     constructor() {
         this.data = new Map<string, LLMApiData>();
     }
+    public clear(): void {
+        this.data.clear();
+    }
+
     public updateLLMApi(llmApi: LLMApiData): string {
         let key = llmApi.key;
         if (!key) {
@@ -131,6 +136,7 @@ export function createLLMApiFromFormData(formData: any): LLMApiData {
         apiKey: formData.apiKey || "",
         apiUrl: formData.apiUrl || "",
         model: formData.model || formData.modelselect || "",
+        ...(formData.rpm !== undefined && { rpm: formData.rpm }),
         activate: formData.activate !== undefined ? formData.activate : false,
         extraData: formData.extraData || {},
     };

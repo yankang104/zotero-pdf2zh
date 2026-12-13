@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   // 通用配置
-  title: "Zotero PDF2zh",
+  title: "Zotero PDF2zh (YK)",
   description: "在Zotero中使用PDF2zh和PDF2zh_next进行PDF翻译",
   head: [
     ['link', { rel: 'icon', href: '/favicon.svg' }]
@@ -90,7 +90,7 @@ export default defineConfig({
         },
 
         editLink: {
-          pattern: 'https://github.com/guaguastandup/zotero-pdf2zh/edit/main/docs/:path',
+          pattern: 'https://github.com/yankang104/zotero-pdf2zh/edit/main/docs/:path',
           text: '在 GitHub 上编辑此页'
         },
 
@@ -191,7 +191,7 @@ export default defineConfig({
         },
 
         editLink: {
-          pattern: 'https://github.com/guaguastandup/zotero-pdf2zh/edit/main/docs/:path',
+          pattern: 'https://github.com/yankang104/zotero-pdf2zh/edit/main/docs/:path',
           text: 'Edit this page on GitHub'
         },
 
@@ -220,7 +220,7 @@ export default defineConfig({
     // Some guides exist in only one language. Switch to the selected language’s home.
     i18nRouting: false,
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/guaguastandup/zotero-pdf2zh' }
+      { icon: 'github', link: 'https://github.com/yankang104/zotero-pdf2zh' }
     ],
 
     search: {

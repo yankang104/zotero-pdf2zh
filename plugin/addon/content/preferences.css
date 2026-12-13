@@ -1,0 +1,571 @@
+/* Zotero inserts its own h1 into .main-section and shares this stylesheet
+   with every other pane. Keep the journal and its type scale local. */
+.pdf2zh-journal {
+    --paper: #fcfaf5;
+    --ink: #202f46;
+    --navy: #1c385d;
+    --muted: #516076;
+    --gold: #995923;
+    --rule: #d4d5d0;
+    --edge: #aeb8bf;
+    --field: #fffffd;
+    --accent: #224d79;
+    --positive: #13705c;
+    --negative: #a53329;
+    --serif: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+    --mono: Consolas, Menlo, monospace;
+    container: pdf2zh / inline-size;
+    display: block;
+    min-width: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font:
+        1.08rem/1.5 "Noto Sans SC",
+        "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
+    accent-color: var(--accent);
+}
+.pdf2zh-journal > h1 {
+    display: none;
+}
+.pdf2zh-journal .journal-page {
+    --caption: minmax(0, 28.3%);
+    --number: 3.1em;
+    padding: 12px clamp(16px, 4cqi, 44px) 22px;
+}
+.pdf2zh-journal :is(.journal-header, .journal-requests) {
+    position: relative;
+    border-bottom: 1px solid var(--navy);
+}
+.pdf2zh-journal :is(.journal-header, .journal-requests)::after {
+    content: "";
+    position: absolute;
+    inset: auto auto -1px 0;
+    width: var(--number);
+    border-bottom: inherit;
+    border-color: #b6793b;
+}
+.pdf2zh-journal .journal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 84px;
+    border-bottom-width: 2px;
+}
+.pdf2zh-journal .journal-header h2 {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    font: 650 1.6em/1.35 var(--serif);
+    color: var(--ink);
+}
+.pdf2zh-journal .journal-header h2 span:first-child {
+    font:
+        bold 1.42em/1 Georgia,
+        serif;
+    color: var(--navy);
+    padding-inline-end: 0.85em;
+    margin-inline-end: 0.7em;
+    border-inline-end: 1px solid #b78a4b;
+}
+.pdf2zh-journal .journal-header img {
+    width: min(42%, 344px);
+    height: auto;
+    flex-shrink: 0;
+}
+.pdf2zh-journal :is(.journal-section, .journal-fold > summary) {
+    display: grid;
+    grid-template-columns: var(--caption) minmax(0, 1fr);
+    align-items: start;
+}
+.pdf2zh-journal .journal-section {
+    padding: 24px 0;
+}
+.pdf2zh-journal .journal-translation {
+    padding: 29px 0 36px;
+}
+.pdf2zh-journal :is(.journal-translation, .journal-connection, .journal-fold) {
+    border-bottom: 1px solid var(--rule);
+}
+.pdf2zh-journal :is(.journal-caption h3, .journal-title) {
+    display: grid;
+    grid-template-columns: 3.1em minmax(0, 1fr);
+    align-items: baseline;
+    padding-inline-end: 10px;
+    margin: 0;
+    color: var(--navy);
+    font-size: inherit;
+}
+.pdf2zh-journal :is(.journal-caption h3, .journal-title) > span:first-child {
+    font: 1.28em/1.4 var(--mono);
+    color: var(--gold);
+}
+.pdf2zh-journal :is(.journal-caption h3, .journal-title) > span:last-child {
+    font: 650 1.32em/1.5 var(--serif);
+}
+.pdf2zh-journal .journal-caption p {
+    color: var(--muted);
+    font-size: 0.93em;
+    margin: 10px 10px 0 3.33em;
+}
+.pdf2zh-journal :is(.journal-fields, .journal-metrics) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px clamp(24px, 5cqi, 52px);
+}
+.pdf2zh-journal .journal-metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5em), 1fr));
+    gap: 12px;
+    margin-bottom: 17px;
+}
+.pdf2zh-journal .journal-field {
+    min-width: 0;
+}
+.pdf2zh-journal :is(.journal-field, .journal-status-row) > label {
+    display: block;
+    color: var(--muted);
+    font-weight: 500;
+    margin: 0 0 6px;
+}
+.pdf2zh-journal
+    :is(.journal-pair, .journal-metric, .journal-address, .journal-status-row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+.pdf2zh-journal
+    :is(
+        .journal-pair,
+        .journal-metric,
+        .journal-address input,
+        .journal-field > menulist
+    ) {
+    box-sizing: border-box;
+    min-height: 2.75em;
+    background: var(--field);
+    color: var(--ink);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    gap: 0;
+    margin: 0;
+}
+.pdf2zh-journal .journal-source {
+    position: relative;
+}
+.pdf2zh-journal .journal-direction {
+    position: absolute;
+    left: calc(100% + clamp(12px, 2.5cqi, 26px) - 10px);
+    bottom: calc(1.375em - 10px);
+    width: 20px;
+    height: 20px;
+    -moz-context-properties: fill;
+    fill: var(--accent);
+}
+.pdf2zh-journal .journal-field :is(menulist, input) {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    color: var(--ink);
+    font: 1.05em/1.45 var(--mono);
+    padding-inline: 10px;
+    box-shadow: none;
+}
+.pdf2zh-journal .journal-field menulist {
+    font-family: inherit;
+    text-align: start;
+    padding-inline: 9px 5px;
+}
+.pdf2zh-journal .journal-field .menulist-label {
+    font-weight: 450;
+}
+.pdf2zh-journal .journal-metric input[type="number"] {
+    text-align: start;
+}
+.pdf2zh-journal :is(.journal-pair, .journal-metric) > :is(menulist, input) {
+    flex: 1 1 0;
+    height: 2.4em;
+    max-height: none;
+    background: transparent;
+    border: 0;
+}
+.pdf2zh-journal .journal-pair input {
+    flex: 0 0 42%;
+    border-inline-start: 1px solid var(--rule);
+    border-radius: 0;
+    padding-inline: 4px;
+    text-align: center;
+    font-size: 1em;
+    color: var(--muted);
+    height: 1.9em;
+}
+.pdf2zh-journal :is(.journal-source, .journal-target) input {
+    flex-basis: 27%;
+}
+.pdf2zh-journal .journal-metric span {
+    padding-inline-end: 10px;
+    color: var(--muted);
+    font-size: 0.92em;
+}
+.pdf2zh-journal .journal-status-row {
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 8px;
+}
+.pdf2zh-journal .journal-status-row span {
+    font-size: 0.93em;
+    color: var(--muted);
+}
+.pdf2zh-journal .journal-status-row [data-state="connected"] {
+    color: var(--positive);
+    padding-inline-start: 21px;
+    background: url("chrome://zotero/skin/16/universal/tick.svg") left center
+        no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+}
+.pdf2zh-journal .journal-status-row [data-state="failed"] {
+    color: var(--negative);
+}
+.pdf2zh-journal .journal-address {
+    flex-wrap: wrap;
+}
+.pdf2zh-journal .journal-address input {
+    flex: 1 1 14em;
+}
+.pdf2zh-journal .journal-address button {
+    appearance: none;
+    background: var(--accent);
+    color: white;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 550;
+    border: 0;
+    border-radius: 4px;
+    margin: 0;
+    min-width: 8em;
+    min-height: 2.75em;
+    max-height: none;
+    padding: 0 1em;
+    cursor: pointer;
+}
+.pdf2zh-journal .journal-address button:hover {
+    background: #16395f;
+}
+.pdf2zh-journal .journal-address button + button {
+    background: var(--field);
+    color: var(--ink);
+    border: 1px solid var(--edge);
+}
+.pdf2zh-journal .journal-address button + button:hover {
+    background: var(--field);
+    border-color: var(--accent);
+}
+.pdf2zh-journal .journal-address button:disabled {
+    opacity: 0.65;
+    cursor: progress;
+}
+.pdf2zh-journal :is(summary, button, select, input, menulist):focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+}
+.pdf2zh-journal .journal-fold > summary {
+    cursor: pointer;
+    align-items: center;
+    min-height: 62px;
+    list-style: none;
+    position: relative;
+}
+.pdf2zh-journal .journal-fold > summary::after {
+    content: "";
+    position: absolute;
+    right: 6px;
+    height: 16px;
+    width: 16px;
+    background: url("chrome://zotero/skin/20/universal/chevron.svg")
+        center/contain no-repeat;
+    -moz-context-properties: fill;
+    fill: var(--accent);
+    transform: rotate(-90deg);
+}
+.pdf2zh-journal .journal-fold[open] > summary::after {
+    transform: none;
+}
+.pdf2zh-journal .journal-fold > summary:hover {
+    background: color-mix(in srgb, var(--navy) 5%, transparent);
+}
+.pdf2zh-journal .journal-description {
+    padding-inline-end: 32px;
+    color: var(--muted);
+}
+.pdf2zh-journal .journal-body {
+    padding: 0 4px 24px;
+    overflow-wrap: anywhere;
+}
+.pdf2zh-journal .journal-body :is(h3, h4, h5) {
+    margin: 18px 0 8px;
+    color: var(--navy);
+    font: 650 1.1em/1.5 var(--serif);
+}
+.pdf2zh-journal .journal-body :is(hbox, vbox) {
+    min-width: 0;
+    flex: none;
+}
+.pdf2zh-journal .journal-body hbox:not(.virtualized-table-container),
+.pdf2zh-journal .journal-body details > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-block: 4px;
+}
+.pdf2zh-journal .journal-body :is(menulist, select, input, button) {
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 28px;
+}
+.pdf2zh-journal .journal-body :is(hbox, vbox) > label[for] {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.pdf2zh-journal .journal-body hbox > checkbox + label {
+    flex: 1 1 0;
+}
+.pdf2zh-journal .journal-body hbox > hbox {
+    flex: 1 1 255px;
+}
+.pdf2zh-journal .journal-body details {
+    margin-block: 10px;
+}
+.pdf2zh-journal .journal-body summary {
+    color: var(--navy);
+    cursor: pointer;
+}
+.pdf2zh-journal .journal-body details label {
+    flex: 0 1 45%;
+}
+.pdf2zh-journal .pref-note,
+.pdf2zh-journal footer {
+    margin: 4px 0 10px;
+    color: var(--muted);
+    line-height: 1.6;
+    font-size: 0.93em;
+}
+.pdf2zh-journal .journal-fields .pref-note {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+.pdf2zh-journal .glossary-file-name {
+    flex: 1 1 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pdf2zh-journal .journal-api-title {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+}
+.pdf2zh-journal .journal-api-title span:last-child {
+    font:
+        500 0.83em/1.5 "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
+    color: var(--gold);
+}
+.pdf2zh-journal .journal-apis {
+    position: relative;
+    box-sizing: border-box;
+    height: 66px;
+    border-block: 1px solid var(--edge);
+    overflow: hidden;
+    background: var(--field);
+}
+.pdf2zh-journal .journal-apis > div {
+    height: 100%;
+    width: 100%;
+    min-width: 0;
+}
+.pdf2zh-journal .journal-apis[data-empty]:not([data-empty=""])::after {
+    position: absolute;
+    content: attr(data-empty);
+    bottom: 0;
+    left: 10px;
+    font-size: 0.9em;
+    line-height: 33px;
+    color: var(--muted);
+    pointer-events: none;
+}
+.pdf2zh-journal .journal-apis .virtualized-table-header,
+.pdf2zh-journal .journal-apis .virtualized-table-header .cell {
+    color: var(--navy);
+    background-color: color-mix(in srgb, var(--navy) 7%, var(--field));
+    font-weight: 600;
+}
+.pdf2zh-journal .journal-apis .virtualized-table-body .row:not(.selected) {
+    color: var(--ink);
+    background-color: var(--field);
+    box-shadow: inset 0 -1px var(--rule);
+}
+.pdf2zh-journal
+    .journal-apis
+    .virtualized-table-body
+    .row:not(.selected):hover {
+    background-color: color-mix(in srgb, var(--gold) 6%, var(--field));
+}
+.pdf2zh-journal .journal-apis .row .api-status button {
+    appearance: none;
+    min-width: 0;
+    min-height: 0;
+    font: inherit;
+    font-weight: 550;
+    line-height: 1.5;
+    cursor: pointer;
+    color: var(--muted);
+    background: transparent;
+    margin: 0;
+    border: 0;
+    padding: 0;
+}
+.pdf2zh-journal .journal-apis .row .api-status button[aria-checked="true"] {
+    color: var(--positive);
+}
+.pdf2zh-journal .journal-apis .row.selected .api-status button {
+    color: inherit;
+}
+.pdf2zh-journal .journal-apis .row .api-status button:hover {
+    text-decoration: underline;
+}
+.pdf2zh-journal .journal-body hbox.journal-api-actions {
+    margin-top: 10px;
+    gap: 8px;
+}
+.pdf2zh-journal .journal-api-actions .action-button {
+    appearance: none;
+    min-width: 74px;
+    min-height: 32px;
+    padding: 4px 13px;
+    margin: 0;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--field);
+    color: var(--navy);
+    font-weight: 550;
+    cursor: pointer;
+}
+.pdf2zh-journal .journal-api-actions .action-button:first-child {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+}
+.pdf2zh-journal
+    .journal-api-actions
+    .action-button:is(:disabled, [disabled="true"]) {
+    opacity: 0.5;
+    cursor: default;
+}
+.pdf2zh-journal .journal-api-actions .action-button:not(:disabled):hover {
+    border-color: var(--gold);
+    box-shadow: inset 0 -2px var(--gold);
+}
+.pdf2zh-journal footer {
+    border-top: 1px solid var(--rule);
+    margin-top: 20px;
+}
+.pdf2zh-journal .journal-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em 1.5em;
+}
+.pdf2zh-journal .journal-links a {
+    color: var(--accent);
+}
+@container pdf2zh (max-width: 760px) {
+    .pdf2zh-journal .journal-page {
+        --caption: minmax(0, 26%);
+        --number: 2.2em;
+    }
+    .pdf2zh-journal .journal-caption p {
+        margin-inline-start: 2.36em;
+    }
+    .pdf2zh-journal :is(.journal-caption h3, .journal-title) {
+        grid-template-columns: var(--number) 1fr;
+    }
+    .pdf2zh-journal .journal-fields {
+        column-gap: 24px;
+    }
+    .pdf2zh-journal .journal-direction {
+        left: calc(100% + 2px);
+    }
+    .pdf2zh-journal .journal-header img {
+        width: 34%;
+    }
+    .pdf2zh-journal .journal-pair input {
+        font-size: 0.93em;
+    }
+}
+@container pdf2zh (max-width: 680px) {
+    .pdf2zh-journal :is(.journal-section, .journal-fold > summary) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .pdf2zh-journal .journal-section {
+        padding-block: 18px;
+    }
+    .pdf2zh-journal .journal-caption {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+    }
+    .pdf2zh-journal .journal-caption p {
+        margin: 0;
+    }
+    .pdf2zh-journal .journal-fold > summary {
+        padding-block: 12px;
+        gap: 3px;
+    }
+    .pdf2zh-journal .journal-description {
+        padding-inline-start: var(--number);
+    }
+    .pdf2zh-journal .journal-header h2 {
+        font-size: 1.3em;
+    }
+}
+@container pdf2zh (max-width: 490px) {
+    .pdf2zh-journal .journal-header img,
+    .pdf2zh-journal .journal-direction {
+        display: none;
+    }
+    .pdf2zh-journal .journal-fields {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .pdf2zh-journal .journal-address {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+@media (prefers-color-scheme: dark) {
+    .pdf2zh-journal {
+        --paper: #1b2330;
+        --ink: #f1f4f8;
+        --navy: #c5dcff;
+        --muted: #bac7d9;
+        --gold: #ebba80;
+        --rule: #424f60;
+        --edge: #697c92;
+        --field: #222e40;
+        --accent: #345c89;
+        --positive: #84dfc4;
+        --negative: #ffa59b;
+    }
+    .pdf2zh-journal .journal-header img {
+        opacity: 0.8;
+    }
+    .pdf2zh-journal .journal-direction,
+    .pdf2zh-journal .journal-fold > summary::after {
+        fill: var(--navy);
+    }
+}

@@ -292,12 +292,15 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         "./pdf2zhAttachmentUtils": attachmentUtils,
         "../utils/locale": { getString: (key: string) => key },
         "./wenyiConfig": { translationConfig, wenyiModelOptions },
-        "./llmApiManager": { llmApiManager: { updateLLMApi() {} } },
         "../modules/pdf2zhAttachmentUtils": attachmentUtils,
     };
     for (const name of [
         "pdf2zhTypes",
-        "preferenceScript",
+        "pdf2zhFailover",
+        "llmApiManager",
+        "llmApiPreferences",
+        "pdf2zhDeepSeekFlash",
+        "pdf2zhRequest",
         "pdf2zhTaskClient",
         "pdf2zhHelper",
     ]) {
@@ -325,6 +328,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
             activate: true,
             service: "deepseek",
             apiKey: " fake-plugin-key ",
+            rpm: 12,
             model: "ignored-model",
             apiUrl: "http://untrusted.invalid",
             extraData: {
@@ -447,7 +451,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
             },
         ]);
         assert.equal(
-            helper.getActiveLLMApiConfig("deepseek").apiKey,
+            imports["./llmApiPreferences"].getActiveProvider("deepseek").apiKey,
             "previous-plugin-key",
         );
         preferences.llmApis = invalid;

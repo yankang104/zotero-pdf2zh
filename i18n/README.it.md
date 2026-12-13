@@ -2,16 +2,20 @@
 
 ![Zotero PDF2zh](../favicon@0.5x.svg)
 
-<h2 id="title">Zotero PDF2zh</h2>
+<h2 id="title">Zotero PDF2zh (YK)</h2>
 
 [![zotero target version](https://img.shields.io/badge/Zotero-7--11-blue?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/download/)
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
-![Downloads release](https://img.shields.io/github/downloads/guaguastandup/zotero-pdf2zh/total?color=yellow)
-[![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
+![Downloads release](https://img.shields.io/github/downloads/yankang104/zotero-pdf2zh/total?color=yellow)
+[![License](https://img.shields.io/github/license/yankang104/zotero-pdf2zh)](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)
 
-Usa [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) e [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) in Zotero per la traduzione di PDF
+Usa [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) e [PDF2zh_next](https://github.com/yankang104/PDFMathTranslate-next) in Zotero per la traduzione di PDF
 
-Versione v4.1.8 | [Vecchia versione v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+[YK v4.2.1](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
+
+Sono inclusi i pacchetti wheel per CPython 3.12 su Windows x64. Sulle altre piattaforme servono Rust e Cargo per compilare BabelDOC. L’installazione scarica dipendenze, modelli e font di terze parti. La traduzione online invia il testo al fornitore scelto. Per Docker, segui le istruzioni incluse per creare l’immagine in locale.
+
+Basato su [guaguastandup/zotero-pdf2zh](https://github.com/guaguastandup/zotero-pdf2zh)
 
 **📝 Lingue disponibili:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -28,14 +32,13 @@ Questa guida ti guiderà attraverso l'installazione e la configurazione del plug
 
 - Vai alle FAQ: [Domande Frequenti](#frequently-asked-questions-faq)
 - Chiedi domande base (come installare Python, conda, ecc.) all'AI
-- Chiedi nei GitHub Issues
-- [Gruppi QQ attuali](../README.md#如何使用本插件)
+- Chiedi nei [YK GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 # Guida all'Installazione
 
 **Messaggio da copiare nel tuo agente**
 
-> Segui la guida ufficiale <https://zotero-pdf2zh.github.io/zh/guide/agent-install.html> per configurare Zotero PDF2zh. Controlla la mia installazione, aiutami a scegliere il servizio e lascia che inserisca la mia chiave API se serve. Guidami nella traduzione di una pagina e, per un Server locale, crea e prova con me un collegamento di avvio.
+> Segui la guida di installazione YK su <https://github.com/yankang104/zotero-pdf2zh#readme> per configurare Zotero PDF2zh (YK). Controlla la mia installazione, aiutami a scegliere il servizio e lascia che inserisca la mia chiave API se serve. Guidami nella traduzione di una pagina e, per un Server locale, crea e prova con me un collegamento di avvio.
 
 ## Passo 0: Installa Python e Zotero
 
@@ -78,14 +81,14 @@ conda --version
 
 ## Passo 2: Scarica i File del Progetto
 
-Su Windows scarica [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip), estrailo e apri CMD o PowerShell nella cartella contenente server.py e requirements.txt. I comandi seguenti sono per macOS/Linux.
+Su Windows x64, estrai [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) e avvia `server/Start-Server-Windows.cmd`. Usa l’indirizzo mostrato nel terminale. Per la configurazione manuale, apri CMD o PowerShell nella cartella con `server.py` e `requirements.txt`. I comandi di download seguenti sono per macOS e Linux.
 
 ```shell
 # 1. Crea e entra nella cartella zotero-pdf2zh
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # 2. Scarica ed estrai la cartella server
-curl -fLO https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # 3. Entra nella cartella server
@@ -146,8 +149,8 @@ La funzione di traduzione dipende da questo script Python, **devi mantenere lo s
 - Versione Python: 3.12
 - Auto installazione dipendenze: Abilitata
 - Controllo automatico aggiornamenti: Abilitato
-- Sorgente aggiornamenti: gitee
-- Porta: 8890
+- Sorgente aggiornamenti: [YK GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases)
+- Porta: 8891
 - Mirror sorgente: USTC
 
 ### Parametri Riga di Comando Comuni
@@ -157,13 +160,12 @@ La funzione di traduzione dipende da questo script Python, **devi mantenere lo s
 | Avvio base | Configurazione predefinita | `python server.py` |
 | `--port` | Cambia numero porta | `python server.py --port=9999` |
 | `--check_update` | Controllo automatico aggiornamenti | `python server.py --check_update=False` |
-| `--update_source` | Selezione sorgente aggiornamenti | `python server.py --update_source="github"` |
+| `--update-mode` | `prompt` / `notify` / `off` | `python server.py --update-mode=notify` |
 | `--enable_mirror` | Accelerazione mirror | `python server.py --enable_mirror=False` |
 | `--mirror_source` | Mirror sorgente personalizzato | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Modalità Windows exe | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
 ::: tip Nota
-- update_source opzioni: `github` / `gitee` (predefinito)
 - mirror_source predefinito: mirror USTC
 :::
 
@@ -171,11 +173,10 @@ La funzione di traduzione dipende da questo script Python, **devi mantenere lo s
 
 - Se usi il metodo uv, dopo l'installazione non spostare la cartella server o rinominarla (influisce sul percorso dell'ambiente virtuale).
 - Se usi il metodo conda, l'ambiente virtuale è memorizzato nella directory envs di conda, la cartella server può essere spostata in sicurezza.
-- Se il controllo aggiornamenti fallisce all'avvio, puoi cambiare sorgente aggiornamenti in base alla rete: `python server.py --update_source="gitee"` o `python server.py --update_source="github"`
 
 ## Passo 4: Scarica e Installa il Plugin
 
-Scarica v4.1.8 [qui](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
+Scarica YK [qui](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
 
 In Zotero, apri "Strumenti → Plugin", trascina il file xpi per installare. Riavvia Zotero se necessario.
 
@@ -199,7 +200,7 @@ In Zotero, apri "Strumenti → Plugin", trascina il file xpi per installare. Ria
 | **Compatibilità OCR** | ❌ Non supportato | ✅ Supporta modalità compatibilità OCR e auto-OCR |
 | **Rimozione Watermark** | ❌ Non supportato | ✅ Supporta modalità senza watermark |
 | **Servizi Supportati** | Relativamente meno | Supporta più servizi (incluso siliconflowfree gratuito) |
-| **Progetto Upstream** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
+| **Progetto Upstream** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) |
 
 ::: tip Raccomandazione
 A meno che tu non abbia bisogno di font personalizzati o richieda la massima velocità, consigliamo di utilizzare il motore **PDF2ZH Next**.
@@ -299,7 +300,7 @@ python server.py --enable_venv=False
 A:
 - Verifica le versioni del plugin e del Server rispetto alla versione pubblicata.
 - Mantieni server.py in esecuzione
-- Verifica se la porta 8890 è occupata
+- Verifica se la porta 8891 è occupata
 - Prova a cambiare porta
 - Controlla firewall e antivirus
 
@@ -312,7 +313,7 @@ A: pdf2zh_next scarica gli asset alla prima esecuzione. Questo è lento. Puoi sc
 **D: Routine di inizializzazione DLL fallita?**
 
 A:
-- Identifica la DLL e l’architettura di Python, poi consulta la [guida alla diagnosi](https://zotero-pdf2zh.github.io/en/guide/faq/environment.html).
+- Identifica la DLL e l’architettura di Python, poi consulta la [guida alla diagnosi](../docs/en/guide/faq/environment.md).
 
 ### Sui Servizi Remoti
 
@@ -338,7 +339,7 @@ A:
 - Leggi la guida attentamente
 - Copia l'output del terminale in txt
 - Screenshot delle impostazioni Zotero
-- Condividi tutti e tre nel gruppo QQ con: cosa hai controllato, metodi provati, tutorial guardati
+- [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) — Descrivi i passaggi e rimuovi le chiavi API dai log e dalle schermate prima di inviarli.
 
 # Ringraziamenti
 
@@ -353,7 +354,7 @@ Grazie a tutti i contributori!
 
 <a href="https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors"> <img src="https://contrib.rocks/image?repo=guaguastandup/zotero-pdf2zh" /></a>
 
-# Come Supportarmi
+# Sostieni l’autore del progetto originale (guaguastandup)
 
 💐 Plugin gratuito e open-source, il tuo supporto mi mantiene in attività!
 
@@ -363,4 +364,4 @@ Grazie a tutti i contributori!
 
 # Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=guaguastandup/zotero-pdf2zh&type=Date)](https://www.star-history.com/#guaguastandup/zotero-pdf2zh&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=yankang104/zotero-pdf2zh&type=Date)](https://www.star-history.com/#yankang104/zotero-pdf2zh&Date)

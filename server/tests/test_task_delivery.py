@@ -1,7 +1,11 @@
 import base64
+from contextlib import closing
 import io
 import json
 import sqlite3
+import subprocess
+import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Condition, Event
@@ -11,6 +15,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import server
+from utils import execute
 from pypdf import PdfWriter
 from utils.task_manager import TaskManager
 
@@ -78,7 +83,7 @@ class TaskDeliveryTests(TestCase):
         return self.translator._complete_job_files(task_id, [result], "done", config)
 
     def submit(self, *, request_id=None, filename="sample.pdf", pdf=PDF,
-               engine="pdf2zh_next", route="/translate", asynchronous=True):
+               engine="pdf2zh_next", route="/translate", asynchronous=True, **fields):
         headers = {"X-PDF2zh-Protocol": "accepted"} if asynchronous else {}
         if request_id is not None:
             headers["X-PDF2zh-Request-Id"] = request_id
@@ -94,8 +99,230 @@ class TaskDeliveryTests(TestCase):
                 "fileContent": base64.b64encode(pdf).decode("ascii"),
                 "mono": True,
                 "dual": False,
+                **fields,
             },
         )
+
+    def use_next_runtime(self, quality, *, error=None, supported=True):
+        del self.translator._execute_translate_job
+        self.options.enable_winexe = False
+        source = Path(self.output, "config.toml")
+        source.write_text("[translation]\n[pdf]\n", encoding="utf-8")
+        self.enterContext(patch.dict(server.config_path, pdf2zh_next=str(source)))
+        self.enterContext(patch("utils.execute.supports_translation_report", return_value=supported, create=True))
+        self.commands = []
+
+        def run(cmd, env, task_id, *size):
+            self.commands.append(cmd)
+            job = Path(cmd[cmd.index("--output") + 1])
+            for kind in ("mono", "dual"):
+                if "--no-" + kind not in cmd:
+                    (job / f"sample.no_watermark.zh-CN.{kind}.pdf").write_bytes(PDF)
+            if error:
+                raise error
+            if "--translation-report" in cmd and quality is not None:
+                report = Path(cmd[cmd.index("--translation-report") + 1])
+                self.assertEqual(report, job / "translation-report.json")
+                report.write_text(json.dumps(quality), encoding="utf-8")
+
+        self.enterContext(patch.object(execute, "_execute_with_pipes", side_effect=run))
+        self.enterContext(patch.object(execute, "_execute_with_pty", side_effect=run))
+
+    def restart_record(self, task_id):
+        manager = TaskManager()
+        manager.use_database(Path(self.output, ".task-state", "8891.sqlite3"))
+        return manager.get_task_record(task_id)
+
+    def test_partial_translation_is_published_once_and_survives_restart(self):
+        quality = dict(outcome="partial", translated=8, unresolved=2, pages=[2, 5])
+        self.use_next_runtime(quality)
+        with patch.object(server, "_readable_pdf", wraps=server._readable_pdf) as verify:
+            task_id = self.submit().json["taskId"]
+            self.wait_for_cleanup(1)
+        task = self.client.get(f"/api/tasks/{task_id}").json["task"]
+        self.assertEqual(task["state"], "succeeded", task)
+        self.assertIn("--no-dual", self.commands[0])
+        self.assertEqual(task["result"]["quality"], quality)
+        self.assertEqual(task["quality"], quality)
+        self.assertEqual(self.restart_record(task_id)["quality"], quality)
+        self.assertEqual(verify.call_count, 1)
+        self.assertEqual(len(list(Path(self.output).glob("job-*.pdf"))), 1)
+        self.assertFalse(list(Path(self.output).rglob("translation-report.json")))
+
+    def test_undeliverable_quality_is_never_recovered_as_a_download(self):
+        quality = dict(outcome="untranslated", translated=0, unresolved=2, pages=[1])
+        self.use_next_runtime(quality)
+        for n, code in enumerate(("NO_TRANSLATED_TEXT", "NO_TRANSLATABLE_CONTENT"), 1):
+            task_id = self.submit().json["taskId"]
+            self.wait_for_cleanup(n)
+            task = self.client.get(f"/api/tasks/{task_id}").json["task"]
+            for record in (task, self.restart_record(task_id)):
+                self.assertEqual(record["state"], "failed")
+                self.assertEqual(record["result"]["errorCode"], code)
+                self.assertEqual(record["quality"], quality)
+            self.assertFalse(list(Path(self.output).glob("job-*.pdf")))
+            quality.update(outcome="no_content", unresolved=0, pages=[])
+        response = self.submit(asynchronous=False)
+        self.assertEqual(response.json["quality"], quality)
+        self.assertEqual(response.json["errorCode"], "NO_TRANSLATABLE_CONTENT")
+
+    def test_missing_promised_report_fails_without_publishing(self):
+        self.use_next_runtime(None)
+        response = self.submit(asynchronous=False)
+        self.assertEqual(response.json["status"], "error")
+        self.assertIn("translation-report.json", response.json["message"])
+        self.assertFalse(list(Path(self.output).glob("job-*.pdf")))
+
+    def test_missing_report_is_not_classified_from_previous_retries(self):
+        self.use_next_runtime(None)
+        with patch.object(server, "recent_engine_output", return_value="retrying HTTP 429"):
+            task_id = self.submit().json["taskId"]
+            self.wait_for_cleanup(1)
+        self.assertEqual(self.restart_record(task_id)["result"]["errorCode"], "TRANSLATION_REPORT_INVALID")
+
+    def test_standalone_compare_routes_use_only_the_requested_dual_layout(self):
+        self.use_next_runtime(None)
+        def crop(config, source, kind, target, product):
+            self.assertTrue(config.dual_source_trans_first)
+            Path(target).write_bytes(PDF)
+        with patch.object(self.translator.cropper, "crop_pdf", side_effect=crop), \
+                patch.object(self.translator.cropper, "pdf_dual_mode", side_effect=AssertionError("wrong layout")):
+            for route in ("/compare", "/crop-compare"):
+                response = self.submit(route=route, asynchronous=False, enhanceCompatibility=True)
+                self.assertEqual(response.json["status"], "success", response.json)
+                self.assertIn("--no-mono", self.commands[-1])
+                self.assertNotIn("--translation-report", self.commands[-1])
+                self.assertEqual("--use-alternating-pages-dual" in self.commands[-1], route == "/crop-compare")
+        prior = set(Path(self.output).glob("job-*.pdf"))
+        with patch.object(self.translator.cropper, "crop_pdf", side_effect=RuntimeError("bad crop")):
+            response = self.submit(route="/crop-compare", asynchronous=False, dualMode="TB")
+        self.assertEqual(response.json["status"], "error")
+        self.assertEqual(len(set(Path(self.output).glob("job-*.pdf")) - prior), 1)
+
+    def test_malformed_report_cannot_publish_or_persist_arbitrary_content(self):
+        self.use_next_runtime(dict(outcome="complete", translated=1, unresolved=0, pages=[], prompt="private"))
+        response = self.submit(asynchronous=False)
+        self.assertEqual(response.json["status"], "error")
+        self.assertFalse(list(Path(self.output).glob("job-*.pdf")))
+
+    def test_unpaired_runtime_keeps_legacy_delivery_without_quality(self):
+        self.use_next_runtime(None, supported=False)
+        response = self.submit(asynchronous=False)
+        self.assertEqual(response.json["status"], "success")
+        self.assertNotIn("quality", response.json)
+        self.assertNotIn("--translation-report", self.commands[0])
+
+    def test_engine_error_takes_priority_and_only_its_code_is_stored(self):
+        self.use_next_runtime(None, error=RuntimeError("HTTP 429 sk-fake-secret original-prompt"))
+        task_id = self.submit().json["taskId"]
+        self.wait_for_cleanup(1)
+        task = self.client.get(f"/api/tasks/{task_id}").json["task"]
+        for record in (task, self.restart_record(task_id)):
+            self.assertEqual(record["result"]["errorCode"], "API_RATE_LIMIT")
+            self.assertIn("QPS", record["result"]["hint"])
+            self.assertNotIn("rateLimit", record["result"])
+            self.assertNotIn("sk-fake-secret", str(record))
+            self.assertNotIn("original-prompt", str(record))
+            self.assertNotIn("quality", record)
+        with closing(sqlite3.connect(Path(self.output, ".task-state", "8891.sqlite3"))) as con:
+            raw, = con.execute("SELECT record FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        for forbidden in ("sk-fake-secret", "original-prompt", '"result"'):
+            self.assertNotIn(forbidden, raw)
+        self.assertFalse(list(Path(self.output).glob("job-*.pdf")))
+
+    def test_provider_window_survives_process_failure_and_job_recovery(self):
+        self.use_next_runtime(None, error=subprocess.CalledProcessError(
+            1, ["pdf2zh_next", "--private-command"],
+            stderr="RuntimeError: HTTP 429: maximum 12 requests in 1 minutes private-body",
+        ))
+        task_id = self.submit().json["taskId"]
+        self.wait_for_cleanup(1)
+        task = self.client.get(f"/api/tasks/{task_id}").json["task"]
+        history = self.client.get("/api/history").json["history"][0]
+        for record in (task, history, self.restart_record(task_id)):
+            self.assertEqual(record["state"], "failed")
+            self.assertEqual(record["result"]["errorCode"], "API_RATE_LIMIT")
+            self.assertEqual(record["result"].get("rateLimit"), {
+                "requests": 12, "window": 1, "unit": "minute",
+            })
+            self.assertIn("每分钟最多 12 次请求", record["error"])
+            self.assertNotIn("private-command", str(record))
+            self.assertNotIn("private-body", str(record))
+
+    def test_quota_response_does_not_repeat_provider_body(self):
+        self.use_next_runtime(None, error=RuntimeError("HTTP 429: insufficient_quota private-body"))
+        response = self.submit(asynchronous=False).json
+        self.assertEqual(response["errorCode"], "API_QUOTA_EXCEEDED")
+        self.assertNotIn("rateLimit", response)
+        self.assertNotIn("private-body", str(response))
+
+    def test_next_outputs_and_recovery_after_postprocessing_failure(self):
+        quality = dict(outcome="complete", translated=2, unresolved=0, pages=[])
+        self.use_next_runtime(quality)
+        def crop(config, source, kind, target, product):
+            Path(target).write_bytes(PDF)
+        def merge(source, target, **kwargs):
+            Path(target).write_bytes(PDF)
+        def convert(source, *modes):
+            target = source.replace(".LR_dual.", ".TB_dual.")
+            Path(target).write_bytes(PDF)
+            return source, target
+        self.enterContext(patch.object(self.translator.cropper, "crop_pdf", side_effect=crop))
+        self.enterContext(patch.object(self.translator.cropper, "merge_pdf", side_effect=merge))
+        self.enterContext(patch.object(self.translator.cropper, "pdf_dual_mode", side_effect=convert))
+        for mode in ("LR", "TB"):
+            for requested in (("mono",), ("dual",), ("mono_cut",), ("compare",),
+                              ("dual", "dual_cut"), ("mono", "dual", "mono_cut", "dual_cut", "crop_compare", "compare")):
+                with self.subTest(mode=mode, products=requested):
+                    response = self.submit(asynchronous=False, dualMode=mode,
+                                           **{name: name in requested for name in
+                                              ("mono", "dual", "mono_cut", "dual_cut", "crop_compare", "compare")})
+                    self.assertEqual(response.json["status"], "success", response.json)
+                    self.assertEqual(response.json["quality"], quality)
+                    cmd = self.commands[-1]
+                    self.assertEqual("--no-dual" in cmd, set(requested) <= {"mono", "mono_cut"})
+                    self.assertEqual("--no-mono" in cmd, not ({"mono", "mono_cut"} & set(requested)))
+                    self.assertEqual("--use-alternating-pages-dual" in cmd, mode == "TB")
+                    self.assertEqual([self.translator.get_filetype(f) for f in response.json["fileList"]],
+                                     [key.replace("_", "-") for key in requested])
+        before = set(Path(self.output).glob("job-*.pdf"))
+        self.translator.cropper.crop_pdf.side_effect = RuntimeError("could not crop")
+        response = self.submit(asynchronous=False, mono_cut=True)
+        self.assertEqual(response.json["status"], "error")
+        self.assertEqual(len(set(Path(self.output).glob("job-*.pdf")) - before), 1)
+
+    def test_renamed_dual_recovered_after_crop_failure(self):
+        self.use_next_runtime(dict(outcome='complete', translated=2, unresolved=0, pages=[]))
+
+        def fail_crop(config, source, kind, target, product):
+            # A partially written product is not a verified engine result.
+            Path(target).write_bytes(PDF)
+            raise RuntimeError('could not finish crop')
+
+        with patch.object(self.translator.cropper, 'crop_pdf', side_effect=fail_crop) as crop:
+            response = self.submit(asynchronous=False, mono=False, dual=False, dual_cut=True, dualMode='TB')
+        self.assertEqual(response.json['status'], 'error')
+        crop.assert_called_once()
+        recovered = list(Path(self.output).glob('job-*.pdf'))
+        self.assertEqual(len(recovered), 1)
+        self.assertTrue(recovered[0].name.endswith('.TB_dual.pdf'))
+        self.assertEqual(recovered[0].read_bytes(), PDF)
+
+    def test_recovery_uses_approved_paths_not_the_callers_mutable_list(self):
+        workspace = server._JobFiles(self.output, 'input.pdf')
+        self.addCleanup(workspace.cleanup)
+        verified = workspace.directory / 'verified.pdf'
+        unrelated = workspace.directory / 'unrelated.pdf'
+        for path in (verified, unrelated):
+            path.write_bytes(PDF)
+        approved = [verified]
+        workspace.allow_recovery(approved)
+        approved.append(unrelated)
+        renamed = verified.rename(workspace.directory / 'verified.TB_dual.pdf')
+        workspace.replace_recovery_path(verified, renamed)
+        workspace.preserve_outputs()
+        self.assertTrue(unrelated.exists())
+        self.assertEqual(len(list(Path(self.output).glob('job-*.TB_dual.pdf'))), 1)
 
     def track_workers(self):
         cleanup = server.PDFTranslator._cleanup_job_files
@@ -112,6 +339,15 @@ class TaskDeliveryTests(TestCase):
     def wait_for_cleanup(self, count):
         with self.cleanup_changed:
             self.assertTrue(self.cleanup_changed.wait_for(lambda: self.cleaned >= count, 5))
+
+    def assert_cancelled(self, task_id):
+        deadline = time.monotonic() + 3
+        while True:
+            task = self.client.get(f'/api/tasks/{task_id}').json['task']
+            if task['finished'] or time.monotonic() >= deadline:
+                self.assertEqual(task['state'], 'cancelled')
+                return
+            time.sleep(.01)
 
     def test_same_submission_returns_existing_task_and_rejects_a_different_payload(self):
         request_id = uuid4().hex
@@ -182,6 +418,67 @@ class TaskDeliveryTests(TestCase):
         self.assertTrue(task["finished"])
         self.assertTrue((Path(self.output) / "sample.zh.mono.pdf").exists())
 
+    def test_cancel_waiting_translation_releases_slot_without_starting_engine(self):
+        first = self.submit().json['taskId']
+        queued = self.submit().json['taskId']
+        response = self.client.post('/api/task/cancel', json={'taskId': queued})
+        if response.status_code != 200:
+            self.release.set()
+            self.wait_for_cleanup(2)
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(self.client.get(f'/api/tasks/{queued}').json['task']['state'], 'cancelled')
+        third = self.submit().json['taskId']
+        self.release.set()
+        self.wait_for_cleanup(3)
+        self.assertEqual(self.started, [first, third])
+        self.assertEqual(self.client.post('/api/task/cancel', json={'taskId': first}).status_code, 409)
+
+    def test_next_cancel_stops_engine_and_its_child_before_reporting_cancelled(self):
+        ready = Path(self.output) / 'ready'
+        sentinel = Path(self.output) / 'still-running'
+        code = ('import pathlib,sys,time; pathlib.Path(sys.argv[1]).touch(); '
+                'time.sleep(1.8); pathlib.Path(sys.argv[2]).touch()')
+        parent = ('import subprocess,sys; '
+                  'subprocess.run([sys.executable,"-c",*sys.argv[1:]])')
+
+        def worker(task_id, path, config, engine):
+            execute.execute_with_progress([sys.executable, '-c', parent, code, str(ready), str(sentinel)],
+                                          task_id, self.options, None)
+            return self.run_offline_translation(task_id, path, config, engine)
+
+        self.release.set()
+        self.enterContext(patch.object(execute, 'task_manager', server.task_manager))
+        self.translator._execute_translate_job = worker
+        task_id = self.submit().json['taskId']
+        deadline = time.monotonic() + 5
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertTrue(ready.exists())
+        response = self.client.post('/api/task/cancel', json={'taskId': task_id})
+        self.wait_for_cleanup(1)
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assert_cancelled(task_id)
+        self.assertFalse(list(Path(self.output).glob('job-*.pdf')))
+        time.sleep(2)
+        self.assertFalse(sentinel.exists())
+
+    def test_next_cancel_during_preparation_does_not_publish_working_files(self):
+        ready = Event()
+        def worker(task_id, path, config, engine):
+            ready.set()
+            return self.run_offline_translation(task_id, path, config, engine)
+        self.translator._execute_translate_job = worker
+        task_id = self.submit().json['taskId']
+        self.assertTrue(ready.wait(3))
+        task = self.client.get(f'/api/tasks/{task_id}').json['task']
+        statuses = [self.client.post('/api/task/cancel', json={'taskId': task_id}).status_code for _ in range(2)]
+        self.release.set()
+        self.wait_for_cleanup(1)
+        self.assert_cancelled(task_id)
+        self.assertTrue(task.get('canCancel'))
+        self.assertEqual(statuses, [200, 200])
+        self.assertFalse(list(Path(self.output).glob('job-*.pdf')))
+
     def test_migrates_old_submissions_and_keeps_restored_results_pollable(self):
         path = Path(self.output) / "previous.sqlite3"
         old_id = uuid4().hex
@@ -231,6 +528,42 @@ class TaskDeliveryTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json["task"]["state"], "interrupted")
             self.assertTrue(response.json["task"]["finished"])
+
+    def test_control_panel_updates_admission_and_starts_waiting_jobs(self):
+        self.enterContext(patch.object(server, "config_folder", self.output))
+        for invalid in (True, 0, 1.5, 9):
+            self.assertEqual(self.client.post("/api/config/concurrency", json={"max_concurrent_jobs": invalid}).status_code, 400)
+        first_started, second_started = Event(), Event()
+        worker = self.translator._execute_translate_job
+        def track(*args):
+            (second_started if first_started.is_set() else first_started).set()
+            return worker(*args)
+        self.translator._execute_translate_job = track
+        self.submit()
+        self.assertTrue(first_started.wait(3))
+        self.submit()
+        self.assertEqual(self.client.post("/api/config/concurrency", json={"max_concurrent_jobs": 2}).status_code, 200)
+        self.assertTrue(second_started.wait(3))
+        self.assertEqual(self.client.post("/api/config/concurrency", json={"max_concurrent_jobs": 1}).status_code, 200)
+        self.assertEqual(self.submit().status_code, 429)
+        self.release.set()
+        self.wait_for_cleanup(2)
+        self.assertEqual(self.client.get("/api/config").json["config"]["max_concurrent_jobs"], 1)
+
+    def test_crop_is_queued_and_diagnostics_are_scoped_to_the_task(self):
+        def crop(config, source, kind, target, product):
+            Path(target).write_bytes(PDF)
+        with patch.object(self.translator.cropper, "crop_pdf", side_effect=crop):
+            response = self.submit(route="/crop")
+            self.assertEqual(response.json["status"], "accepted")
+            self.wait_for_cleanup(1)
+            task_id = response.json["taskId"]
+            self.assertEqual(self.restart_record(task_id)["state"], "succeeded")
+            log = self.client.get(f"/api/task/{task_id}/log").json
+            self.assertEqual(log["taskId"], task_id)
+            self.assertTrue(log["lines"])
+            self.assertTrue(log["reportText"])
+            self.assertEqual(self.submit(route="/crop", asynchronous=False).json["status"], "success")
 
     def test_queue_rejects_excess_jobs_before_staging_them(self):
         try:

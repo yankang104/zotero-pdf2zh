@@ -27,9 +27,10 @@ This plugin perfectly preserves original formatting, supports multiple translati
 
 ## Project Links
 
-- [GitHub Repository](https://github.com/guaguastandup/zotero-pdf2zh)
-- [Plugin Download](https://github.com/guaguastandup/zotero-pdf2zh/releases)
-- [Issue Tracker](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- [YK GitHub Repository](https://github.com/yankang104/zotero-pdf2zh)
+- [YK Plugin, Server and Docker Build Files](https://github.com/yankang104/zotero-pdf2zh/releases/latest)
+- [Original project by guaguastandup](https://github.com/guaguastandup/zotero-pdf2zh)
+- [Issue Tracker](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ## Acknowledgments
 
@@ -52,12 +53,12 @@ Thanks to all contributors for their dedication!!
 
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 
-Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGPLv3). Individuals and businesses may use, modify, and redistribute it under that license, including for commercial purposes. The project does not offer a separate commercial license. Official packages are available free of charge from [GitHub Releases](https://github.com/guaguastandup/zotero-pdf2zh/releases). See the [project license](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE) for the full terms.
+Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGPLv3). Individuals and businesses may use, modify, and redistribute it under that license, including for commercial purposes. The project does not offer a separate commercial license. Official packages are available free of charge from [GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases). See the [project license](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE) for the full terms.
 
 ## Contact
 
 - [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
-- GitHub Issues: [Submit Issue](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- GitHub Issues: [Submit Issue](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ## Star History
 

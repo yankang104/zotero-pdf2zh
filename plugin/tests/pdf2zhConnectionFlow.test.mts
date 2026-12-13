@@ -5,10 +5,12 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as tableMode from "../src/modules/pdf2zhTableMode.ts";
 import * as flash from "../src/modules/pdf2zhDeepSeekFlash.ts";
+import * as failover from "../src/modules/pdf2zhFailover.ts";
 import * as titleFormat from "../src/modules/pdf2zhTitleFormat.ts";
 import * as wenyi from "../src/modules/wenyiConfig.ts";
 
 import * as attachmentUtils from "../src/modules/pdf2zhAttachmentUtils.ts";
+import * as errorCatalog from "../src/modules/errorCatalog.ts";
 import * as serverErrors from "../src/modules/pdf2zhServerErrors.ts";
 
 // Execute the actual helper with Zotero/UI and network boundaries replaced.
@@ -28,10 +30,53 @@ function moduleSource(filename: string) {
     ).outputText;
 }
 const source = moduleSource("pdf2zhHelper.ts");
+const providerModules = [
+    "llmApiManager",
+    "llmApiPreferences",
+    "pdf2zhRequest",
+].map((name) => ["./" + name, moduleSource(name + ".ts")]);
+const processorSource = moduleSource("pdf2zhFileProcessor.ts");
 const taskClientSource = moduleSource("pdf2zhTaskClient.ts");
 const clientRequestId = "AlphaZoteroRequest0123456789Beta";
 const pdfTypes = { exports: {} };
 runInNewContext(moduleSource("pdf2zhTypes.ts"), pdfTypes);
+
+class PanelNode {
+    children: PanelNode[] = [];
+    parent?: PanelNode;
+    style: Record<string, string> = {};
+    textContent = "";
+    hidden = false;
+    disabled = false;
+    id = "";
+    listeners = new Map<string, () => void>();
+    append(...nodes: PanelNode[]) {
+        for (const node of nodes) {
+            this.children.push(node);
+            node.parent = this;
+        }
+    }
+    remove() {
+        if (this.parent)
+            this.parent.children = this.parent.children.filter(
+                (n) => n !== this,
+            );
+    }
+    setAttribute(name: string, value: string) {
+        Object.assign(this, { [name]: value });
+    }
+    addEventListener(name: string, handler: () => void) {
+        this.listeners.set(name, handler);
+    }
+    click() {
+        if (!this.disabled) this.listeners.get("click")?.();
+    }
+    visible(): PanelNode[] {
+        return this.hidden || this.style.display === "none"
+            ? []
+            : [this, ...this.children.flatMap((n) => n.visible())];
+    }
+}
 
 function uploadClock() {
     let now = 0;
@@ -73,6 +118,29 @@ function harness(
     // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
     const alerts: string[] = [];
+    const logs: unknown[][] = [];
+    const saved = new Map<string, string>();
+    const stack = new PanelNode();
+    const panels: PanelNode[] = [];
+    const panelArgs = (key: string) => {
+        const matches = panels
+            .flatMap((panel) => panel.visible())
+            .filter((node) => node.textContent.startsWith(key + " "));
+        assert.equal(matches.length, 1, key);
+        return JSON.parse(matches[0].textContent.slice(key.length + 1));
+    };
+    const doc = {
+        documentElement: stack,
+        createElementNS: (_namespace: string, tag: string) => {
+            const node = new PanelNode();
+            if (tag === "section") panels.push(node);
+            return node;
+        },
+        getElementById: (id: string) =>
+            id === "zotero-pane-stack"
+                ? stack
+                : stack.visible().find((n) => n.id === id),
+    };
     const selectedItems = [1, 2, 3].map((id) => ({ id }));
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
     const calls = { batch: 0, files: 0, posts: 0, health: 0 };
@@ -80,48 +148,50 @@ function harness(
         key: string,
         options?: { args?: Record<string, unknown> },
     ) => `${key}${options?.args ? ` ${JSON.stringify(options.args)}` : ""}`;
+    // The serialized preferences are independent of both runtime maps.
+    const apis = new Map<string, any>();
+    const notices: string[] = [];
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
-            getPref: (key: string) =>
-                key === "glossaryCsv" ? glossary : (preferences[key] ?? false),
+            getPref: (key: string) => {
+                if (key === "llmApis") {
+                    return JSON.stringify(
+                        Array.from(apis, ([key, api]) => ({ ...api, key })),
+                    );
+                }
+                return key === "glossaryCsv"
+                    ? glossary
+                    : (preferences[key] ?? false);
+            },
+            setPref: (key: string, value: string) => saved.set(key, value),
         },
         "../utils/locale": { getString: translate },
         "../../package.json": { version: "test" },
-        "./pdf2zhFileProcessor": {
-            FileProcessor: {
-                getInstance: () => ({
-                    processBatch: async (
-                        tasks: Parameters<typeof helper.processSingleFile>[0][],
-                    ) => {
-                        calls.batch++;
-                        if (fetchImpl) {
-                            for (const task of tasks)
-                                await helper.processSingleFile(task);
-                        }
-                        return {
-                            total: tasks.length,
-                            succeeded: tasks.length,
-                            failed: 0,
-                        };
-                    },
-                }),
-            },
-        },
         "./pdf2zhAttachmentUtils": attachmentUtils,
         "./pdf2zhTableMode": tableMode,
         "./pdf2zhDeepSeekFlash": flash,
+        "./pdf2zhFailover": failover,
         "./pdf2zhTitleFormat": titleFormat,
         "./wenyiConfig": wenyi,
-        "./errorCatalog": { presentableError: (message: string) => message },
+        "./errorCatalog": errorCatalog,
         "./pdf2zhGlossary": {
             readGlossaryFile: async () => "source,target\nattention,注意力\n",
         },
         "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhTypes": pdfTypes.exports,
-        "./preferenceScript": { loadLLMApisFromPrefs: () => {} },
         "./pdf2zhServerErrors": serverErrors,
         axios: {
             default: {
+                post: async (url: string, data: unknown) => {
+                    const response: any = await fetchImpl?.(
+                        { method: "POST", body: JSON.stringify(data) },
+                        url,
+                    );
+                    return {
+                        status: response.status,
+                        data: JSON.parse(await response.text()),
+                    };
+                },
                 get: async (url: string) => {
                     if (url.endsWith("/health")) calls.health++;
                     return get(url);
@@ -158,17 +228,29 @@ function harness(
         },
         PathUtils: { filename: () => "paper.pdf" },
         Zotero: {
+            Attachments: {} as { importFromFile: () => Promise<unknown> },
+            File: { getValidFileName: (name: string) => name },
             Promise: { delay: async (delay: number) => clock?.advance(delay) },
             Utilities: { randomString: () => clientRequestId },
         },
         ztoolkit: {
-            log: () => {},
+            log: (...args: unknown[]) => logs.push(args),
+            ProgressWindow: class {
+                createLine(line: { text: string }) {
+                    notices.push(line.text);
+                    return this;
+                }
+                changeLine() {}
+                show() {}
+                close() {}
+            },
             getGlobal(key: string) {
                 if (key === "alert") {
                     return (message: string) => alerts.push(message);
                 }
                 if (key === "window") {
                     return {
+                        document: doc,
                         AbortController,
                         fetch: context.fetch,
                         setTimeout: clock?.setTimeout ?? setTimeout,
@@ -179,9 +261,21 @@ function harness(
             },
         },
     };
+    for (const [name, code] of providerModules) {
+        const mod = { ...context, exports: {} };
+        runInNewContext(code, mod);
+        dependencies[name] = mod.exports;
+    }
     const taskClient = { ...context, exports: {} };
     runInNewContext(taskClientSource, taskClient);
     dependencies["./pdf2zhTaskClient"] = taskClient.exports;
+    const processorModule = { ...context, exports: {} as Record<string, any> };
+    runInNewContext(processorSource, processorModule);
+    dependencies["./pdf2zhFileProcessor"] = processorModule.exports;
+    const processor = processorModule.exports.FileProcessor.getInstance();
+    processor.addEventListener((event: string) => {
+        if (event === "batchStarted") calls.batch++;
+    });
     runInNewContext(source, context);
     const helper = context.exports.PDF2zhHelperFactory;
     const readServerConfig = helper.getServerConfig.bind(helper);
@@ -195,8 +289,6 @@ function harness(
         attachment,
         filepath: "/tmp/paper.pdf",
     });
-    const getActiveLLMApiConfig = helper.getActiveLLMApiConfig;
-    helper.getActiveLLMApiConfig = () => null;
     const importResponse = helper.handleResponse.bind(helper);
     helper.handleResponse = async () => {};
     helper.prepareFileData = async () => {
@@ -205,17 +297,238 @@ function harness(
     };
     return {
         helper,
+        processor,
+        stack,
+        saved,
+        panelArgs,
         alerts,
+        logs,
         calls,
-        getActiveLLMApiConfig,
+        getActiveProvider: (dependencies["./llmApiPreferences"] as any)
+            .getActiveProvider,
+        notices,
+        buildPdfRequest: (dependencies["./pdf2zhRequest"] as any)
+            .buildPdfRequest,
         importResponse,
         readServerConfig,
         validatePDFAttachment,
         selectedItems,
         localFile,
-        apis: context.addon.data.llmApis.map,
+        attachments: context.Zotero.Attachments,
+        apis,
+        cache: context.addon.data.llmApis.map,
     };
 }
+
+test("a persistent panel can collapse, skip a waiting PDF and cancel just the active task", async () => {
+    const requests: string[] = [];
+    let polls = 0;
+    const { helper, stack, alerts, calls } = harness(
+        async (url) => {
+            if (url.endsWith("/health"))
+                return {
+                    status: 200,
+                    data: { status: "ok", version: "4.1.8" },
+                };
+            const find = (key: string) =>
+                stack.visible().filter((n) => n.textContent === key);
+            if (polls++ === 0) {
+                assert.equal(find("operation-progress-cancel").length, 3);
+                find("operation-progress-collapse")[0].click();
+                assert.equal(find("operation-progress-cancel").length, 0);
+                find("operation-progress-expand")[0].click();
+                const buttons = find("operation-progress-cancel");
+                buttons[1].click();
+                buttons[0].click();
+                buttons[0].click();
+                return {
+                    status: 200,
+                    data: {
+                        tasks: [
+                            {
+                                taskId: "first",
+                                state: "cancelling",
+                                canCancel: false,
+                            },
+                        ],
+                    },
+                };
+            }
+            if (polls === 2) {
+                assert.ok(find("operation-progress-cancelling").length);
+                return {
+                    status: 200,
+                    data: { tasks: [{ taskId: "first", state: "cancelled" }] },
+                };
+            }
+            return {
+                status: 200,
+                data: {
+                    tasks: [
+                        {
+                            taskId: "last",
+                            state: "succeeded",
+                            fileList: ["ok.pdf"],
+                        },
+                    ],
+                },
+            };
+        },
+        async (options, url) => {
+            const cancel = url.endsWith("/api/task/cancel");
+            requests.push(
+                cancel
+                    ? `cancel:${JSON.parse(String(options.body)).taskId}`
+                    : "upload",
+            );
+            return {
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify(
+                        cancel
+                            ? { status: "success", state: "cancelling" }
+                            : {
+                                  status: "accepted",
+                                  taskId:
+                                      requests.length === 1 ? "first" : "last",
+                                  canCancel: true,
+                              },
+                    ),
+            };
+        },
+        undefined,
+        { showProgress: true },
+    );
+    let imports = 0;
+    helper.handleResponse = async () => {
+        imports++;
+    };
+    await helper.processWorker("mono");
+    assert.deepEqual(alerts, []);
+    assert.deepEqual(requests, ["upload", "cancel:first", "upload"]);
+    assert.equal(calls.files, 2);
+    assert.equal(imports, 1);
+});
+
+test("a rejected cancellation can be retried without waiting for another poll", async () => {
+    const rejected = Promise.withResolvers<void>();
+    let attempts = 0;
+    let polls = 0;
+    const { helper, stack, selectedItems, alerts } = harness(
+        async (url) => {
+            if (url.endsWith("/health"))
+                return {
+                    status: 200,
+                    data: { status: "ok", version: "4.1.8" },
+                };
+            const cancel = () =>
+                stack
+                    .visible()
+                    .find(
+                        (node) =>
+                            node.textContent === "operation-progress-cancel",
+                    );
+            if (++polls === 1) {
+                cancel()?.click();
+                return {
+                    status: 200,
+                    data: {
+                        tasks: [
+                            {
+                                taskId: "job",
+                                state: "running",
+                                canCancel: true,
+                            },
+                        ],
+                    },
+                };
+            }
+            rejected.resolve();
+            await new Promise((resolve) => setImmediate(resolve));
+            cancel()?.click();
+            return {
+                status: 200,
+                data: { tasks: [{ taskId: "job", state: "cancelled" }] },
+            };
+        },
+        async (_, url) => {
+            if (url.endsWith("/api/task/cancel") && ++attempts === 1) {
+                await rejected.promise;
+                return {
+                    status: 503,
+                    text: async () => '{"status":"error","message":"busy"}',
+                };
+            }
+            return {
+                status: 200,
+                ok: true,
+                text: async () =>
+                    url.endsWith("/translate")
+                        ? '{"status":"accepted","taskId":"job","canCancel":true}'
+                        : '{"status":"success"}',
+            };
+        },
+        undefined,
+        { showProgress: true },
+    );
+    selectedItems.length = 1;
+    await helper.processWorker("mono");
+    assert.equal(attempts, 2);
+    assert.match(alerts[0], /busy/);
+});
+
+test("finishing a second batch leaves the first batch visible and cancellable", async () => {
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    let uploads = 0;
+    const { helper, stack, selectedItems, alerts } = harness(
+        async (url) => {
+            if (url.endsWith("/health"))
+                return {
+                    status: 200,
+                    data: { status: "ok", version: "4.1.8" },
+                };
+            started.resolve();
+            await finish.promise;
+            return {
+                status: 200,
+                data: { tasks: [{ taskId: "slow", state: "cancelled" }] },
+            };
+        },
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () =>
+                JSON.stringify(
+                    ++uploads === 1
+                        ? {
+                              status: "accepted",
+                              taskId: "slow",
+                              canCancel: true,
+                          }
+                        : { status: "success", fileList: ["fast.pdf"] },
+                ),
+        }),
+        undefined,
+        { showProgress: true },
+    );
+    selectedItems.length = 1;
+    const first = helper.processWorker("mono");
+    await started.promise;
+    await helper.processWorker("dual");
+    assert.equal(
+        stack
+            .visible()
+            .filter((node) => node.textContent === "operation-progress-cancel")
+            .length,
+        1,
+    );
+    finish.resolve();
+    await first;
+    assert.deepEqual(alerts, []);
+    assert.equal(stack.children.length, 0);
+});
 
 test("only Next requests send the saved per-role typography overrides", () => {
     const typography = '{"heading":{"scale":1.15,"latin_family":"serif"}}';
@@ -264,7 +577,8 @@ test("Server off: one popup for a batch, no PDF read or translation POST", async
         throw new TypeError("NetworkError when attempting to fetch resource.");
     });
     await helper.processWorker("mono");
-    assert.deepEqual(calls, { batch: 0, files: 0, posts: 0, health: 1 });
+    // The configured loopback port and each of the other nine ports are checked once.
+    assert.deepEqual(calls, { batch: 0, files: 0, posts: 0, health: 10 });
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-unreachable-help/);
     assert.match(alerts[0], /server-error-phase-check/);
@@ -374,7 +688,7 @@ test("each menu choice submits one edition per original PDF despite saved output
         "wenyi.bilingual": "false",
     };
     const requests: Array<{ url: string; body: any }> = [];
-    const { helper, alerts, readServerConfig, selectedItems } = harness(
+    const { helper, alerts, readServerConfig, selectedItems, apis } = harness(
         async () => ({
             status: 200,
             data: {
@@ -395,8 +709,11 @@ test("each menu choice submits one edition per original PDF despite saved output
         preferences,
     );
     helper.getServerConfig = readServerConfig;
-    helper.getActiveLLMApiConfig = (service: string) =>
-        service === "deepseek" ? { service, apiKey: "test-key" } : null;
+    apis.set("active", {
+        service: "deepseek",
+        apiKey: "test-key",
+        activate: true,
+    });
     selectedItems.splice(1);
     for (const [engine, babeldoc, output, expected] of [
         ["pdf2zh_next", false, "mono", "mono"],
@@ -472,40 +789,527 @@ test("legacy comparison results import as one bilingual attachment with the bili
     assert.equal(imports.length, 1);
 });
 
-test("a mixed batch counts cancelled, failed and successful files separately and continues in order", async () => {
-    const processed: string[] = [];
-    const context = {
-        exports: {} as Record<string, any>,
-        require(name: string) {
-            assert.equal(name, "./pdf2zhHelper");
-            return {
-                PDF2zhHelperFactory: {
-                    async processSingleFile(task: { fileName: string }) {
-                        processed.push(task.fileName);
-                        if (task.fileName === "cancel.pdf") return "cancelled";
-                        if (task.fileName === "fail.pdf")
-                            throw new Error("failed");
-                    },
-                },
-            };
+const partial = {
+    outcome: "partial",
+    translated: 8,
+    unresolved: 2,
+    pages: [2, 5],
+};
+
+test("polling imports only the partial PDF and reports untranslated and empty selections", async () => {
+    const records = [
+        {
+            state: "failed",
+            error: "untranslated",
+            quality: {
+                outcome: "untranslated",
+                translated: 0,
+                unresolved: 3,
+                pages: [4, 7],
+            },
+            result: {
+                status: "error",
+                errorCode: "NO_TRANSLATED_TEXT",
+                userMessage: "未译",
+                hint: "核对",
+            },
         },
-    };
-    runInNewContext(moduleSource("pdf2zhFileProcessor.ts"), context);
-    const processor = context.exports.FileProcessor.getInstance();
-    let completed;
-    processor.addEventListener((name: string, result: unknown) => {
-        if (name === "batchCompleted") completed = result;
-    });
-    const names = ["cancel.pdf", "fail.pdf", "ok.pdf"];
-    const result = await processor.processBatch(
-        names.map((fileName) => ({ fileName })),
+        {
+            state: "failed",
+            error: "empty",
+            quality: {
+                outcome: "no_content",
+                translated: 0,
+                unresolved: 0,
+                pages: [],
+            },
+            result: {
+                status: "error",
+                errorCode: "NO_TRANSLATABLE_CONTENT",
+                userMessage: "无正文",
+                hint: "选择页面",
+            },
+        },
+        {
+            state: "succeeded",
+            quality: partial,
+            result: {
+                status: "success",
+                fileList: ["result-mono.pdf"],
+                quality: partial,
+            },
+        },
+    ];
+    let submitted = 0;
+    const { helper, importResponse, alerts, panelArgs, stack } = harness(
+        async (url) =>
+            url.endsWith("/health")
+                ? {
+                      status: 200,
+                      data: {
+                          status: "ok",
+                          version: "4.1.8",
+                          recoverableJobs: true,
+                      },
+                  }
+                : {
+                      status: 200,
+                      data: {
+                          task: {
+                              ...records[submitted - 1],
+                              taskId: String(submitted),
+                          },
+                      },
+                  },
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () =>
+                JSON.stringify({
+                    status: "accepted",
+                    taskId: String(++submitted),
+                }),
+        }),
+        undefined,
+        { showProgress: true },
     );
-    assert.deepEqual(processed, names);
+    const imported: number[] = [];
+    helper.handleResponse = importResponse;
+    helper.fetchAndAttachPDF = async ({ item }: any) => imported.push(item.id);
+    await helper.processWorker("mono");
+    assert.deepEqual(imported, [3]);
+    assert.deepEqual(alerts, []);
+    const details = stack
+        .visible()
+        .filter((n) => n.textContent === "operation-progress-details");
+    assert.equal(details.length, 2);
+    details[0].click();
+    details[1].click();
+    assert.equal(alerts.length, 2);
+    assert.match(alerts[0], /3 paragraphs.*pages 4, 7/);
+    assert.match(alerts[1], /no translatable text/i);
+    assert.deepEqual(panelArgs("operation-panel-partial"), {
+        translated: 8,
+        total: 10,
+        unresolved: 2,
+        pages: "2, 5",
+    });
+    assert.deepEqual(panelArgs("operation-batch-completed"), {
+        kind: "partial",
+        succeeded: 0,
+        partial: 1,
+        failed: 2,
+        cancelled: 0,
+    });
+});
+
+test("synchronous and recovered file deliveries retain coverage without guessing it for older engines", async () => {
+    for (const quality of [
+        partial,
+        { outcome: "complete", translated: 10, unresolved: 0, pages: [] },
+        undefined,
+    ]) {
+        const { helper } = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    tasks: [
+                        {
+                            taskId: "t1",
+                            state: "succeeded",
+                            fileList: ["paper-mono.pdf"],
+                            quality,
+                        },
+                    ],
+                },
+            }),
+            async () => ({
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify({
+                        status: "success",
+                        fileList: ["paper-mono.pdf"],
+                        quality,
+                    }),
+            }),
+        );
+        const config = helper.getServerConfig();
+        const recovered = await helper.waitForAcceptedTask(config, "t1");
+        assert.deepEqual(recovered.quality, quality);
+        const outcome = await helper.processSingleFile({
+            fileName: "paper.pdf",
+            item: {},
+            config,
+            endpoint: "translate",
+        });
+        assert.equal(outcome, quality === partial ? "partial" : "succeeded");
+    }
+});
+
+test("a synchronous coverage failure with no raw engine message is reported without importing", async () => {
+    const { helper, selectedItems, alerts } = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
+        async () => ({
+            ok: false,
+            status: 422,
+            text: async () =>
+                JSON.stringify({
+                    status: "error",
+                    errorCode: "NO_TRANSLATED_TEXT",
+                    quality: {
+                        outcome: "untranslated",
+                        translated: 0,
+                        unresolved: 1,
+                        pages: [6],
+                    },
+                    userMessage: "正文未译",
+                    hint: "请核对",
+                }),
+        }),
+    );
+    selectedItems.length = 1;
+    helper.handleResponse = () =>
+        assert.fail("failed translation reached the importer");
+    await helper.processWorker("mono");
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /1 paragraph on source page 6/);
+});
+
+test("a restored provider failure still shows the rate-limit guidance", async () => {
+    const { helper } = harness(async () => ({
+        status: 200,
+        data: {
+            task: {
+                taskId: "t1",
+                state: "failed",
+                result: {
+                    errorCode: "API_RATE_LIMIT",
+                    userMessage: "超限",
+                    hint: "降低 QPS",
+                },
+            },
+        },
+    }));
+    await assert.rejects(
+        helper.waitForAcceptedTask(
+            { ...helper.getServerConfig(), recoverableJobs: true },
+            "t1",
+        ),
+        /HTTP 429[\s\S]*lower the request rate/,
+    );
+});
+
+test("restored provider windows reach the task dialog without the failed command", async () => {
+    const { helper } = harness(async () => ({
+        status: 200,
+        data: {
+            task: {
+                taskId: "t1",
+                state: "failed",
+                error: "CalledProcessError: private-command",
+                result: {
+                    errorCode: "API_RATE_LIMIT",
+                    rateLimit: { requests: 12, window: 1, unit: "minute" },
+                },
+            },
+        },
+    }));
+    await assert.rejects(
+        helper.waitForAcceptedTask(
+            { ...helper.getServerConfig(), recoverableJobs: true },
+            "t1",
+        ),
+        (error: Error) => {
+            assert.match(error.message, /12 requests per minute\b/);
+            assert.doesNotMatch(
+                error.message,
+                /private-command|CalledProcessError/,
+            );
+            return true;
+        },
+    );
+});
+
+test("failed attachment import counts as failure even for a partial translation", async () => {
+    const { helper, importResponse, alerts, panelArgs, selectedItems } =
+        harness(
+            async () => ({
+                status: 200,
+                data: { status: "ok", version: "4.1.8" },
+            }),
+            async () => ({
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify({
+                        status: "success",
+                        fileList: ["paper-mono.pdf"],
+                        quality: partial,
+                    }),
+            }),
+            undefined,
+            { showProgress: true },
+        );
+    selectedItems.length = 1;
+    helper.handleResponse = importResponse;
+    helper.RETRY_DELAY = 0;
+    helper.downloadTranslatedFile = async () => new Uint8Array();
+    helper.writeTempPdf = async () => "/tmp/result.pdf";
+    helper.addAttachment = async () => false;
+    await helper.processWorker("mono");
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /operation-error-import-no-item/);
+    assert.deepEqual(panelArgs("operation-batch-completed"), {
+        kind: "failed",
+        succeeded: 0,
+        partial: 0,
+        failed: 1,
+        cancelled: 0,
+    });
+});
+
+test("a mixed batch runs in order, categorizes each file once and skips unstarted files", async () => {
+    const { processor } = harness(async () => ({}));
+    const events: string[] = [];
+    const processed: string[] = [];
+    const updates: string[] = [];
+    let completed;
+    processor.addEventListener((event: string, data: unknown) => {
+        events.push(event);
+        if (event === "batchCompleted") completed = data;
+    });
+    const names = [
+        "cancel.pdf",
+        "fail.pdf",
+        "skip.pdf",
+        "partial.pdf",
+        "ok.pdf",
+    ];
+    const result = await processor.processBatch(
+        names.map((fileName) => ({ fileName, endpoint: "translate" })),
+        async ({ fileName }: { fileName: string }) => {
+            processed.push(fileName);
+            switch (fileName) {
+                case "cancel.pdf":
+                    return "cancelled";
+                case "fail.pdf":
+                    throw new serverErrors.FileProcessingError("failed");
+                case "partial.pdf":
+                    return "partial";
+                default:
+                    return "succeeded";
+            }
+        },
+        ({ phase, current, total }: any) =>
+            updates.push([phase, current, total].join("/")),
+        (index: number) => index === 2,
+    );
+    assert.deepEqual(processed, [
+        "cancel.pdf",
+        "fail.pdf",
+        "partial.pdf",
+        "ok.pdf",
+    ]);
+    assert.deepEqual(updates, ["file-failed/2/5", "file-cancelled/3/5"]);
     assert.deepEqual(
         { ...result },
-        { total: 3, succeeded: 1, failed: 1, cancelled: 1 },
+        { total: 5, succeeded: 1, partial: 1, failed: 1, cancelled: 2 },
     );
+    assert.deepEqual(events, ["batchStarted", "batchCompleted"]);
     assert.equal(completed, result);
+});
+
+function importingBatch() {
+    const run = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () =>
+                JSON.stringify({
+                    status: "success",
+                    fileList: ["paper-mono.pdf"],
+                    filePaths: ["/output/paper-mono.pdf"],
+                }),
+        }),
+        undefined,
+        { showProgress: true },
+    );
+    run.selectedItems.length = 2;
+    for (const item of run.selectedItems)
+        Object.assign(item, { isAttachment: () => false, getField: () => "" });
+    const { helper } = run;
+    helper.handleResponse = run.importResponse;
+    helper.RETRY_DELAY = 0;
+    const attempts = { downloads: 0, local: 0, imports: 0 };
+    helper.downloadTranslatedFile = async () => {
+        attempts.downloads++;
+        return new Uint8Array();
+    };
+    helper.writeTempPdf = async () => "/temp/result.pdf";
+    helper.safeExists = async () => {
+        attempts.local++;
+        return false;
+    };
+    return { ...run, attempts };
+}
+
+test("a TypeError from Zotero importFromFile stops the batch on the first attempt", async () => {
+    const { helper, calls, alerts, localFile, attachments, attempts } =
+        importingBatch();
+    const bug = new TypeError("broken Zotero importer");
+    attachments.importFromFile = async () => {
+        attempts.imports++;
+        throw bug;
+    };
+    await assert.rejects(
+        helper.processWorker("mono"),
+        (error: unknown) => error === bug,
+    );
+    assert.deepEqual(attempts, { downloads: 1, local: 0, imports: 1 });
+    assert.equal(calls.posts, 1);
+    assert.deepEqual(alerts, []);
+    assert.deepEqual(localFile.removed, ["/temp/result.pdf"]);
+});
+
+test("a Zotero library failure does not redownload or retry local import, and the next file can succeed", async () => {
+    const { helper, attachments, attempts, alerts, panelArgs, stack } =
+        importingBatch();
+    attachments.importFromFile = async () => {
+        if (++attempts.imports === 1) throw new Error("read-only library");
+        return { id: 5 };
+    };
+    await helper.processWorker("mono");
+    assert.deepEqual(attempts, { downloads: 2, local: 0, imports: 2 });
+    assert.deepEqual(alerts, []);
+    stack
+        .visible()
+        .find((n) => n.textContent === "operation-progress-details")!
+        .click();
+    assert.match(alerts[0], /read-only library/);
+    stack
+        .visible()
+        .find((n) => n.textContent === "operation-progress-close")!
+        .click();
+    assert.equal(stack.children.length, 0);
+    assert.deepEqual(panelArgs("operation-batch-completed"), {
+        kind: "mixed",
+        succeeded: 1,
+        partial: 0,
+        failed: 1,
+        cancelled: 0,
+    });
+});
+
+test("partial coverage is still reported with progress disabled", async () => {
+    const { helper, selectedItems, alerts } = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () =>
+                JSON.stringify({
+                    status: "success",
+                    fileList: ["paper-mono.pdf"],
+                    quality: partial,
+                }),
+        }),
+        undefined,
+        { showProgress: false },
+    );
+    selectedItems.length = 1;
+    await helper.processWorker("mono");
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /paper.pdf/);
+    assert.match(alerts[0], /"unresolved":2/);
+    assert.match(alerts[0], /"pages":"2, 5"/);
+});
+
+test("synchronous cancellation without a task ID is counted without polling or importing", async () => {
+    const { helper, calls, selectedItems, alerts, panelArgs } = harness(
+        async (url) => {
+            assert.ok(url.endsWith("/health"));
+            return { status: 200, data: { status: "ok", version: "4.1.8" } };
+        },
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () => '{"status":"cancelled"}',
+        }),
+        undefined,
+        { showProgress: true },
+    );
+    selectedItems.length = 1;
+    helper.handleResponse = () => assert.fail("cancelled file was imported");
+    await helper.processWorker("mono");
+    assert.equal(calls.posts, 1);
+    assert.deepEqual(alerts, []);
+    assert.deepEqual(panelArgs("operation-batch-completed"), {
+        kind: "cancelled",
+        succeeded: 0,
+        partial: 0,
+        failed: 0,
+        cancelled: 1,
+    });
+});
+
+test("failed downloads keep the same attempt budget before importing a local copy", async () => {
+    const { helper, localFile } = harness(async () => ({}));
+    let downloads = 0;
+    let imported = 0;
+    helper.downloadTranslatedFile = async () => {
+        downloads++;
+        throw new serverErrors.ServerRequestError(
+            "unreachable",
+            "http://localhost",
+            "download",
+            "offline",
+        );
+    };
+    helper.RETRY_DELAY = 0;
+    helper.safeExists = async () => true;
+    localFile.bytes = new TextEncoder().encode("%PDF-1.7 test body\n%%EOF");
+    helper.writeTempPdf = async () => "/temp/result.pdf";
+    helper.addAttachment = async () => {
+        imported++;
+        return true;
+    };
+    await helper.fetchAndAttachPDF({
+        fileName: "paper-mono.pdf",
+        config: helper.getServerConfig(),
+        item: {},
+        options: {},
+        type: "mono",
+        localPath: "/output/paper-mono.pdf",
+        attachKeys: new Set(),
+    });
+    assert.equal(downloads, 3);
+    assert.equal(imported, 1);
+    assert.deepEqual(localFile.removed, ["/temp/result.pdf"]);
+});
+
+test("unexpected file errors propagate unchanged and stop the batch", async () => {
+    const { helper, alerts, calls } = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () => '{"status":"success"}',
+        }),
+        undefined,
+        { showProgress: true },
+    );
+    const bug = new TypeError("broken importer");
+    helper.handleResponse = async () => {
+        throw bug;
+    };
+    await assert.rejects(
+        helper.processWorker("mono"),
+        (error: unknown) => error === bug,
+    );
+    assert.equal(calls.posts, 1);
+    assert.deepEqual(alerts, []);
 });
 
 test("cancellation in either task list ends polling without an import or error alert", async () => {
@@ -557,10 +1361,17 @@ test("an unrelated service cannot receive the selected PDFs", async () => {
 });
 
 test("a healthy Server is checked only once before starting the batch", async () => {
-    const { helper, calls, alerts } = harness(async () => ({
-        status: 200,
-        data: { status: "ok", version: "4.1.7" },
-    }));
+    const { helper, calls, alerts } = harness(
+        async () => ({
+            status: 200,
+            data: { status: "ok", version: "4.1.7" },
+        }),
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () => '{"status":"success"}',
+        }),
+    );
     await helper.processWorker("mono");
     assert.equal(calls.health, 1);
     assert.equal(calls.batch, 1);
@@ -568,29 +1379,33 @@ test("a healthy Server is checked only once before starting the batch", async ()
 });
 
 test("disconnect during submission shows uncertain-submission guidance, without resubmitting", async () => {
-    const { helper, calls, alerts } = harness(
-        async () => ({}),
+    const { helper, calls, alerts, panelArgs } = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
         async () => {
             throw new TypeError("Failed to fetch");
         },
+        undefined,
+        { showProgress: true },
     );
-    await assert.rejects(
-        helper.processSingleFile({
-            fileName: "paper.pdf",
-            item: {},
-            config: helper.getServerConfig(),
-            endpoint: "translate",
-        }),
-    );
-    assert.equal(calls.posts, 1);
+    helper.handleResponse = () =>
+        assert.fail("disconnected batch imported an attachment");
+    await helper.processWorker("mono");
+    assert.deepEqual(calls, { health: 1, batch: 1, files: 1, posts: 1 });
+    assert.deepEqual(panelArgs("operation-batch-completed"), {
+        kind: "cancelled",
+        succeeded: 0,
+        partial: 0,
+        failed: 1,
+        cancelled: 2,
+    });
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-phase-submit/);
     assert.match(alerts[0], /server-error-unreachable-help/);
 });
 
 test("a real Server's provider error retains its original explanation", async () => {
-    const { helper, alerts } = harness(
-        async () => ({}),
+    const { helper, alerts, selectedItems } = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
         async () => ({
             ok: false,
             status: 500,
@@ -601,15 +1416,9 @@ test("a real Server's provider error retains its original explanation", async ()
                 }),
         }),
     );
-    await assert.rejects(
-        helper.processSingleFile({
-            fileName: "paper.pdf",
-            item: {},
-            config: helper.getServerConfig(),
-            endpoint: "translate",
-        }),
-        /Invalid API key/,
-    );
+    selectedItems.length = 1;
+    await helper.processWorker("mono");
+    assert.equal(alerts.length, 1);
     assert.match(alerts[0], /Invalid API key/);
     assert.doesNotMatch(alerts[0], /server-error-unreachable/);
 });
@@ -1064,7 +1873,7 @@ test("older Servers can still provide completed tasks through history", async ()
 });
 
 test("custom provider snapshots replace the selected configuration, including removed fields", () => {
-    const { getActiveLLMApiConfig, apis } = harness(async () => ({}));
+    const { getActiveProvider, apis } = harness(async () => ({}));
     const active = {
         service: "Lab Gateway",
         apiType: "openai-compatible",
@@ -1076,20 +1885,554 @@ test("custom provider snapshots replace the selected configuration, including re
     };
     apis.set("lab", active);
     assert.equal(
-        Object.keys(getActiveLLMApiConfig("Lab Gateway").extraData).length,
+        Object.keys(getActiveProvider("Lab Gateway").extraData).length,
         5,
     );
     apis.set("lab", { ...active, extraData: { one: false, two: 0 } });
-    const snapshot = getActiveLLMApiConfig("Lab Gateway");
+    const snapshot = getActiveProvider("Lab Gateway");
     assert.equal(snapshot.configMode, "replace");
     assert.equal(snapshot.apiType, "openai-compatible");
     assert.deepEqual(snapshot.extraData, { one: false, two: 0 });
 });
 
+const failoverHealth = {
+    status: "ok",
+    version: "test",
+    llmFailover: true,
+    llmFailoverServices: [
+        "openai",
+        "openaicompatible",
+        "ollama",
+        "siliconflow",
+    ],
+    customServices: true,
+    llmApiProtocols: [
+        "openai-compatible",
+        "openai-responses",
+        "anthropic-messages",
+    ],
+};
+
+function failoverHarness(overrides = {}, enabled = true) {
+    const requests: any[] = [];
+    const fixture = harness(
+        async () => ({
+            status: 200,
+            data: { ...failoverHealth, ...overrides },
+        }),
+        async ({ body }) => {
+            requests.push(JSON.parse(String(body)));
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+        undefined,
+        { llmFailover: enabled },
+    );
+    const { apis, helper } = fixture;
+    helper.getServerConfig = () => ({
+        serverUrl: "http://localhost:8890/",
+        engine: "pdf2zh_next",
+        next_service: "openai",
+        mono: "true",
+    });
+    for (const [name, extra] of [
+        [
+            "Lab",
+            { apiType: "openai-responses", extraData: { nested: { n: 5 } } },
+        ],
+        ["ollama", { apiKey: "" }],
+        ["openai", { extraData: { gpt: true } }],
+        ["silicon", {}],
+        ["Chat", { apiType: "openai-compatible" }],
+        ["Claude", { apiType: "anthropic-messages" }],
+        ["bing", {}],
+        ["siliconflowfree", {}],
+        ["qwen-mt", {}],
+        ["deepl", {}],
+        ["Inactive", { apiType: "openai-compatible", activate: false }],
+        ["Empty", { apiType: "openai-compatible", model: " " }],
+        ["NoURL", { apiType: "openai-compatible", apiUrl: " " }],
+        ["xinference", { apiUrl: "" }],
+        ["azure-openai", { apiUrl: "" }],
+        ["openailiked", { apiUrl: "" }],
+        ["gemini", { apiKey: " " }],
+        ["unknown", {}],
+        ["Bad protocol", { apiType: "unsupported" }],
+    ] as const) {
+        apis.set(name, {
+            key: `row-${name}`,
+            service: name,
+            activate: true,
+            apiKey: `secret-${name}`,
+            apiUrl: "https://private.example.test/v1",
+            model: `${name}-model`,
+            ...extra,
+        });
+    }
+    const send = (
+        endpoint = "translate",
+        fileName = "paper.pdf",
+        config = {},
+    ) =>
+        helper.sendRequest(
+            { fileName, base64: "offline-fixture" },
+            { ...helper.getServerConfig(), ...config },
+            endpoint,
+        );
+    return { ...fixture, requests, send };
+}
+
+test("Next sends each provider's RPM independently, including aliases and custom protocols", async () => {
+    const { apis, send, requests } = failoverHarness({ llmRpm: true });
+    apis.get("openai").rpm = 60;
+    apis.get("Lab").rpm = 2;
+    apis.get("Claude").rpm = 3;
+    apis.get("Chat").rpm = 4;
+    apis.get("ollama").rpm = 7;
+    apis.get("silicon").rpm = 8;
+    const submission = send();
+    apis.get("Lab").rpm = 99;
+    await submission;
+    const body = requests[0];
+    assert.equal(body.llm_api.rpm, 60);
+    assert.deepEqual(body.llm_api.extraData, { gpt: true });
+    assert.deepEqual(
+        body.llm_fallbacks.map((api: any) => [api.service, api.rpm]),
+        [
+            ["Lab", 2],
+            ["ollama", undefined],
+            ["silicon", undefined],
+            ["Chat", 4],
+            ["Claude", 3],
+        ],
+    );
+});
+
+test("single-provider Next translations apply RPM only on supported adapters", async () => {
+    const { apis, send, requests } = failoverHarness({ llmRpm: true }, false);
+    for (const service of [
+        "openai",
+        "openailiked",
+        "openaicompatible",
+        "AliyunDashScope",
+        "aliyundashscope",
+        "deepseek",
+        "modelscope",
+        "ModelScope",
+        "zhipu",
+        "gemini",
+        "grok",
+        "groq",
+    ]) {
+        apis.set(service, { ...apis.get("openai"), service, rpm: 1 });
+        await send("translate", "paper.pdf", { next_service: service });
+        assert.equal(requests.at(-1).llm_api.rpm, 1, service);
+    }
+    for (const endpoint of ["compare", "crop-compare"]) {
+        await send(endpoint);
+        assert.equal(requests.at(-1).llm_api.rpm, 1);
+    }
+    requests.length = 0;
+    await send("crop");
+    await send("compare", "paper-dual.pdf");
+    await send("translate", "paper.pdf", {
+        engine: "pdf2zh",
+        service: "openai",
+    });
+    for (const service of [
+        "ollama",
+        "silicon",
+        "qwen-mt",
+        "azure-openai",
+        "deepl",
+    ]) {
+        apis.get(service).rpm = 8;
+        await send("translate", "paper.pdf", { next_service: service });
+    }
+    for (const body of requests) assert.equal("rpm" in body.llm_api, false);
+});
+
+test("a configured primary or backup RPM requires explicit Server support before reading a batch or posting directly", async () => {
+    for (const enabled of [true, false]) {
+        for (const llmRpm of [undefined, false, "true"]) {
+            const { apis, send, helper, calls, alerts } = failoverHarness(
+                { llmRpm },
+                enabled,
+            );
+            apis.get(enabled ? "Lab" : "openai").rpm = 5;
+            await helper.processWorker("mono");
+            assert.match(alerts.join(""), /rpm-server/);
+            assert.equal(calls.files, 0);
+            await assert.rejects(send(), /rpm-server/);
+            assert.equal(calls.posts, 0);
+        }
+    }
+});
+
+test("unset, malformed or inapplicable RPM does not change a legacy single-provider request", async () => {
+    const { apis, send, calls, requests } = failoverHarness({}, false);
+    apis.get("Lab").rpm = 3;
+    for (const rpm of [
+        undefined,
+        0,
+        -1,
+        1.5,
+        "3",
+        true,
+        Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+        apis.get("openai").rpm = rpm;
+        await send();
+        assert.equal("rpm" in requests.at(-1).llm_api, false);
+    }
+    assert.equal(calls.health, 0);
+});
+
+test("failover sends independent configured providers in list order after the selected primary", async () => {
+    const { send, requests, apis, logs, cache } = failoverHarness();
+    const submission = send();
+    cache.get("Lab").extraData.nested.n = 11;
+    apis.get("Lab").extraData.nested.n = 10;
+    apis.get("openai").apiKey = "changed-after-submit";
+    await submission;
+    const body = requests[0];
+    assert.equal(body.llm_failover, true);
+    assert.equal(body.llm_api.service, "openai");
+    assert.equal(body.llm_api.apiKey, "secret-openai");
+    assert.deepEqual(body.llm_api.extraData, { gpt: true });
+    assert.deepEqual(
+        body.llm_fallbacks.map((api: any) => api.service),
+        ["Lab", "ollama", "silicon", "Chat", "Claude"],
+    );
+    assert.deepEqual(body.llm_fallbacks[0], {
+        service: "Lab",
+        apiKey: "secret-Lab",
+        apiType: "openai-responses",
+        model: "Lab-model",
+        apiUrl: "https://private.example.test/v1",
+        extraData: { nested: { n: 5 } },
+        configMode: "replace",
+    });
+    for (const api of [body.llm_api, ...body.llm_fallbacks]) {
+        assert.equal(api.configMode, "replace");
+        assert.equal("activate" in api || "key" in api, false);
+    }
+    assert.doesNotMatch(JSON.stringify(body), /secret-Inactive|failoverPlan/);
+    assert.doesNotMatch(
+        JSON.stringify(logs),
+        /secret-|private\.example|offline-fixture/,
+    );
+});
+
+test("failover blocks unsupported capabilities before any PDF is read or posted", async () => {
+    for (const overrides of [
+        { llmFailover: "true" },
+        { llmFailoverServices: undefined },
+        { llmFailoverServices: [...failoverHealth.llmFailoverServices, 1] },
+        { llmFailoverServices: ["openai", "ollama", "silicon"] },
+        { llmFailoverServices: ["openaicompatible", "ollama", "silicon"] },
+        { llmApiProtocols: ["openai-responses"] },
+        { llmApiProtocols: ["openai-responses", "anthropic-messages"] },
+        { customServices: false },
+    ]) {
+        const { helper, calls, alerts } = failoverHarness(overrides);
+        await helper.processWorker("mono");
+        assert.equal(calls.files, 0);
+        assert.equal(calls.posts, 0);
+        assert.match(alerts.join(""), /failover-server/);
+    }
+});
+
+test("failover cannot promote a backup when the selected primary is missing or incomplete", async () => {
+    const { send, apis, calls } = failoverHarness();
+    for (const next_service of [
+        "missing",
+        "Inactive",
+        "NoURL",
+        "bing",
+        "gemini",
+    ]) {
+        await assert.rejects(
+            send("translate", "paper.pdf", { next_service }),
+            /failover-primary/,
+        );
+    }
+    apis.delete("openai");
+    await assert.rejects(send(), /failover-primary/);
+    assert.equal(calls.posts, 0);
+});
+
+test("failover skips saved placeholders, invalid endpoints and malformed options before they reach the Server", async () => {
+    const { send, apis, requests } = failoverHarness();
+    const original = apis.get("Chat");
+    apis.clear();
+    apis.set("openai", {
+        ...original,
+        apiType: undefined,
+        service: "openai",
+        apiUrl: "",
+    });
+    for (const [service, fields] of Object.entries({
+        Placeholder: { apiKey: " null " },
+        MissingModel: { model: "NONE" },
+        BadHost: { apiUrl: "https://bad host.example" },
+        Port: { apiUrl: "http://localhost:0" },
+        UserInfo: { apiUrl: "https://user:pwd@private.example.test/" },
+        Malformed: { extraData: [] },
+        "https://example.test": {},
+    }))
+        apis.set(service, { ...original, service, ...fields });
+    await send();
+    assert.equal("llm_fallbacks" in requests[0], false);
+});
+
+test("failover validates an alternate DeepSeek Flash adapter and refuses unsupported direct submissions", async () => {
+    const { send, apis, calls } = failoverHarness({
+        llmFailoverServices: [
+            ...failoverHealth.llmFailoverServices,
+            "deepseek",
+        ],
+    });
+    apis.set("deepseek", {
+        ...apis.get("openai"),
+        service: "deepseek",
+        model: "deepseek-flash",
+    });
+    await assert.rejects(send(), /flash-server/);
+    assert.equal(calls.posts, 0);
+});
+
+test("Next translates without loading the preferences page and freezes a single provider at preflight", async () => {
+    const { helper, apis, calls, requests } = failoverHarness({}, false);
+    const snapshot = {
+        service: "openai",
+        model: "openai-model",
+        apiKey: "secret-openai",
+        apiUrl: "https://private.example.test/v1",
+        configMode: "replace",
+        extraData: { gpt: true },
+    };
+    const prepare = helper.prepareFileData;
+    helper.prepareFileData = async () => {
+        apis.get("openai").apiKey = "changed-after-preflight";
+        return prepare();
+    };
+    await helper.processWorker("mono");
+    assert.equal(calls.health, 1);
+    assert.equal(requests.length, 3);
+    for (const { llm_api: sent } of requests) assert.deepEqual(sent, snapshot);
+});
+
+test("failover reuses the preflight and the original provider snapshot for a batch", async () => {
+    const { helper, calls, apis, requests } = failoverHarness();
+    helper.handleResponse = async () => apis.clear();
+    await helper.processWorker("mono");
+    assert.equal(calls.health, 1);
+    assert.equal(requests.length, 3);
+    for (const body of requests) {
+        assert.equal(body.llm_failover, true);
+        assert.equal(body.llm_api.service, "openai");
+        assert.equal(body.llm_fallbacks.length, 5);
+        assert.equal("failoverPlan" in body, false);
+    }
+});
+
+test("failover applies only to Next operations translating an original PDF with backups", async () => {
+    const { send, apis, requests } = failoverHarness();
+    await send("compare");
+    await send("crop-compare");
+    assert.deepEqual(
+        requests.splice(0).map((body) => body.llm_failover),
+        [true, true],
+    );
+    await send("crop");
+    await send("compare", "paper-dual.pdf");
+    await send("translate", "paper.pdf", {
+        engine: "pdf2zh",
+        service: "openai",
+    });
+    for (const key of apis.keys()) if (key !== "openai") apis.delete(key);
+    await send();
+    const disabled = failoverHarness({}, false);
+    await disabled.send();
+    for (const body of [...requests, ...disabled.requests]) {
+        assert.equal(body.llm_api.service, "openai");
+        assert.equal("llm_failover" in body || "llm_fallbacks" in body, false);
+    }
+});
+
+const switched = {
+    current: "Lab",
+    switches: 1,
+    round: 1,
+    state: "active",
+    history: [{ from: "openai", to: "Lab", reason: "quota" }],
+    providers: [
+        {
+            service: "openai",
+            requests: 3,
+            failures: 1,
+            tokens: 156,
+            reason: "quota",
+        },
+        { service: "Lab", requests: 7, failures: 0, tokens: 222, reason: "" },
+    ],
+};
+
+test("failover progress shows the current provider, reason and retry wait, then summarizes usage", async () => {
+    for (const nested of [true, false]) {
+        let polls = 0;
+        const { helper, calls } = harness(
+            async () => {
+                const result = {
+                    status: "success",
+                    fileList: ["paper-mono.pdf"],
+                };
+                const task =
+                    ++polls < 3
+                        ? {
+                              state: "running",
+                              message: "Translating",
+                              progress: 35,
+                              failover: {
+                                  ...switched,
+                                  state: polls === 1 ? "active" : "waiting",
+                              },
+                          }
+                        : {
+                              state: "succeeded",
+                              ...(nested
+                                  ? {
+                                        result: {
+                                            ...result,
+                                            failover: switched,
+                                        },
+                                    }
+                                  : { ...result, failover: switched }),
+                          };
+                return {
+                    status: 200,
+                    data: { task: { ...task, taskId: "t1" } },
+                };
+            },
+            async () => ({
+                ok: true,
+                status: 200,
+                text: async () => '{"status":"accepted","taskId":"t1"}',
+            }),
+        );
+        const progress: string[] = [];
+        await helper.processSingleFile(
+            {
+                item: {},
+                fileName: "paper.pdf",
+                endpoint: "translate",
+                config: { ...helper.getServerConfig(), recoverableJobs: true },
+            },
+            (update: unknown) =>
+                progress.push(helper.formatJobProgressText(update)),
+        );
+        assert.equal(calls.posts, 1);
+        assert.match(progress[2], /35%.*Translating/);
+        assert.match(progress[2], /failover-current.*Lab/);
+        assert.match(progress[2], /openai.*Lab.*failover-quota/i);
+        assert.match(progress[3], /failover-waiting/);
+        assert.match(
+            progress.at(-1)!,
+            /operation-panel-done.*failover-summary.*Lab/s,
+        );
+        assert.match(progress.at(-1)!, /openai.*156.*Lab.*222/s);
+    }
+});
+
+test("failover exhaustion remains actionable for synchronous and recovered jobs without payload logging", async () => {
+    const failure = {
+        status: "error",
+        userMessage: "Check all providers",
+        failover: { ...switched, state: "exhausted", round: 2 },
+        internal: "private-payload-marker",
+    };
+    const { helper, logs } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                task: {
+                    ...failure,
+                    taskId: "t1",
+                    state: "failed",
+                    result: { status: "error" },
+                },
+            },
+        }),
+        async () => ({
+            ok: false,
+            status: 422,
+            text: async () => JSON.stringify(failure),
+        }),
+    );
+    const config = { ...helper.getServerConfig(), recoverableJobs: true };
+    for (const send of [
+        () => helper.waitForAcceptedTask(config, "t1"),
+        () =>
+            helper.sendRequest(
+                { fileName: "paper.pdf", base64: "offline-fixture" },
+                config,
+                "translate",
+            ),
+    ]) {
+        await assert.rejects(send(), (error: Error) => {
+            assert.match(error.message, /failover-exhausted/);
+            assert.match(error.message, /Check all providers/);
+            assert.match(error.message, /openai.*failover-quota/i);
+            return true;
+        });
+    }
+    assert.doesNotMatch(JSON.stringify(logs), /private-payload-marker/);
+});
+
+test("failover summary localizes common HTTP failures and keeps unknown reason text private", async () => {
+    const failover = {
+        ...switched,
+        history: [
+            { from: "openai", to: "Lab", reason: "502" },
+            { from: "Lab", to: "Test", reason: "418" },
+            { from: "Test", to: "Next", reason: "private-error-marker" },
+        ],
+    };
+    const { helper } = harness(
+        async () => ({}),
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () =>
+                JSON.stringify({
+                    status: "success",
+                    failover,
+                    quality: partial,
+                }),
+        }),
+    );
+    const progress: string[] = [];
+    await helper.processSingleFile(
+        {
+            item: {},
+            fileName: "paper.pdf",
+            endpoint: "translate",
+            config: helper.getServerConfig(),
+        },
+        (update: unknown) =>
+            progress.push(helper.formatJobProgressText(update)),
+    );
+    const summary = progress.at(-1)!;
+    assert.match(summary, /operation-panel-partial/);
+    assert.match(summary, /failover-http-502/);
+    assert.match(summary, /HTTP 418/);
+    assert.doesNotMatch(summary, /private-error-marker/);
+});
+
 test("custom providers are blocked before translation on old Servers and submitted to capable ones", async () => {
     for (const supported of [false, true]) {
         const submitted: any[] = [];
-        const { helper } = harness(
+        const { helper, apis } = harness(
             async () => ({
                 status: 200,
                 data: {
@@ -1103,7 +2446,8 @@ test("custom providers are blocked before translation on old Servers and submitt
                 return { ok: true, text: async () => '{"status":"success"}' };
             },
         );
-        helper.getActiveLLMApiConfig = () => ({
+        apis.set("lab", {
+            activate: true,
             service: "Lab Gateway",
             apiType: "openai-compatible",
             configMode: "replace",
@@ -1143,7 +2487,7 @@ test("native API protocols require explicit Server support before submitting the
         ["anthropic-messages", ["anthropic-messages"], true, "crop-compare"],
     ] as const) {
         const submitted: any[] = [];
-        const { helper, calls, apis, getActiveLLMApiConfig } = harness(
+        const { helper, calls, apis } = harness(
             async () => ({
                 status: 200,
                 data: {
@@ -1166,7 +2510,6 @@ test("native API protocols require explicit Server support before submitting the
             model: "test-model",
             extraData: { openai_compatible_reasoning_effort: "low" },
         });
-        helper.getActiveLLMApiConfig = getActiveLLMApiConfig;
         const send = helper.sendRequest(
             { fileName: "paper.pdf", base64: "offline-fixture" },
             { ...helper.getServerConfig(), next_service: "Lab Gateway" },
@@ -1189,7 +2532,7 @@ test("native API protocols require explicit Server support before submitting the
 
 test("native API batches reuse the preflight health response", async () => {
     const submitted: Record<string, unknown>[] = [];
-    const { helper, calls, alerts } = harness(
+    const { helper, calls, alerts, apis } = harness(
         async () => ({
             status: 200,
             data: {
@@ -1203,13 +2546,16 @@ test("native API batches reuse the preflight health response", async () => {
             return { ok: true, text: async () => '{"status":"success"}' };
         },
     );
-    helper.getActiveLLMApiConfig = () => ({
+    apis.set("lab", {
+        activate: true,
         service: "Lab Gateway",
         apiType: "openai-responses",
         apiKey: "test-only",
         model: "test-model",
     });
 
+    const config = helper.getServerConfig();
+    helper.getServerConfig = () => ({ ...config, next_service: "Lab Gateway" });
     await helper.processWorker("mono");
 
     assert.equal(calls.health, 1);
@@ -1226,7 +2572,7 @@ test("native API batches reuse the preflight health response", async () => {
 
 test("PDF-only operations submit to older Servers without the selected native API", async () => {
     const submitted: { url: string; body: Record<string, unknown> }[] = [];
-    const { helper, calls, apis, getActiveLLMApiConfig } = harness(
+    const { helper, calls, apis } = harness(
         async () => ({
             status: 200,
             data: { status: "ok", version: "4.1.8", customServices: true },
@@ -1248,7 +2594,6 @@ test("PDF-only operations submit to older Servers without the selected native AP
         apiUrl: "https://example.test/v1",
         model: "test-model",
     });
-    helper.getActiveLLMApiConfig = getActiveLLMApiConfig;
     for (const [endpoint, fileName, engine = "pdf2zh_next"] of [
         ["crop", "paper.pdf"],
         ["compare", "paper-dual.pdf"],
@@ -1280,11 +2625,12 @@ test("PDF-only operations submit to older Servers without the selected native AP
 });
 
 test("legacy PDF2zh rejects a previously selected service that changes to a native API", async () => {
-    const { helper, calls } = harness(
+    const { helper, calls, apis } = harness(
         async () => ({ status: 200, data: { status: "ok" } }),
         async () => ({ ok: true, text: async () => '{"status":"success"}' }),
     );
-    helper.getActiveLLMApiConfig = () => ({
+    apis.set("lab", {
+        activate: true,
         service: "Lab Gateway",
         apiType: "anthropic-messages",
     });
@@ -1343,6 +2689,59 @@ test("local attachment fallback validates PDF bytes before importing into Zotero
     assert.equal(await helper.attachFromLocalPath(params), true);
     assert.equal(imports, 1);
     assert.deepEqual(localFile.removed, ["/tmp/test.pdf"]);
+});
+
+test("the builder excludes Next RPM and backups from PDF tools without mutating snapshots", () => {
+    const { buildPdfRequest, helper, getActiveProvider, apis } =
+        failoverHarness();
+    apis.get("openai").rpm = 30;
+    const provider = Object.freeze(getActiveProvider("openai"));
+    const plan = [provider, getActiveProvider("Lab")];
+    const result = buildPdfRequest({
+        fileData: { fileName: "paper-dual.pdf", base64: "offline-fixture" },
+        config: { ...helper.getServerConfig(), failoverPlan: plan },
+        translatesPdf: false,
+        providers: plan,
+    });
+    assert.ok(result);
+    assert.equal(result.requestBody.llm_api.service, "openai");
+    assert.equal("rpm" in result.requestBody.llm_api, false);
+    assert.equal("llm_fallbacks" in result.requestBody, false);
+    assert.equal("llm_failover" in result.requestBody, false);
+    assert.equal("failoverPlan" in result.requestBody, false);
+    assert.equal(provider.rpm, 30);
+});
+
+test("table fallback is announced once per server until support recovers", async () => {
+    const { send, requests, notices, calls } = failoverHarness({}, false);
+    for (const tableModes of [[], [], ["fixed"], []]) {
+        await send("translate", "paper.pdf", {
+            tableMode: "fixed",
+            serverCapabilities: { tableModes },
+        });
+    }
+    assert.equal(calls.health, 0);
+    assert.deepEqual(
+        requests.map((body) => body.tableMode),
+        [undefined, undefined, "fixed", undefined],
+    );
+    assert.deepEqual(notices, [
+        "operation-table-native-fallback",
+        "operation-table-native-fallback",
+    ]);
+});
+
+test("legacy translation reads the active provider for each request", async () => {
+    const { send, apis, requests, calls } = failoverHarness();
+    for (const apiKey of ["first", "second"]) {
+        apis.get("openai").apiKey = apiKey;
+        await send("translate", "paper.pdf", {
+            engine: "pdf2zh",
+            service: "openai",
+        });
+        assert.equal(requests.at(-1).llm_api.apiKey, apiKey);
+    }
+    assert.equal(calls.health, 0);
 });
 
 test("a capability-check outage is reported before sending the PDF", async () => {
@@ -1420,8 +2819,8 @@ test("missing and non-PDF attachments produce different preparation messages", a
 });
 
 test("a JSON proxy response still explains an upload-size rejection", async () => {
-    const { helper, alerts } = harness(
-        async () => ({}),
+    const { helper, alerts, selectedItems } = harness(
+        async () => ({ status: 200, data: { status: "ok", version: "4.1.8" } }),
         async () => ({
             ok: false,
             status: 413,
@@ -1429,15 +2828,77 @@ test("a JSON proxy response still explains an upload-size rejection", async () =
                 '{"status":"error","message":"Request Entity Too Large"}',
         }),
     );
-    await assert.rejects(
-        helper.processSingleFile({
-            fileName: "paper.pdf",
-            item: {},
-            config: helper.getServerConfig(),
-            endpoint: "translate",
-        }),
-    );
+    selectedItems.length = 1;
+    await helper.processWorker("mono");
+    assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-file-too-large/);
     assert.match(alerts[0], /server-error-phase-rejected/);
     assert.doesNotMatch(alerts[0], /server-error-phase-submit/);
+});
+
+test("a verified alternate port is saved once and used for every file, including recoverable jobs", async () => {
+    const uploads: string[] = [];
+    const { helper, saved, calls, alerts } = harness(
+        async (url) => {
+            const port = new URL(url).port;
+            if (port !== "8892") throw new TypeError("offline");
+            return {
+                status: 200,
+                data: {
+                    status: "ok",
+                    message: "PDF2zh Server is running",
+                    version: "4.2.0",
+                    recoverableJobs: true,
+                },
+            };
+        },
+        async (opts, url) => {
+            uploads.push(url);
+            assert.ok(
+                (opts.headers as Record<string, string>)["X-PDF2zh-Request-Id"],
+            );
+            return {
+                ok: true,
+                status: 200,
+                text: async () => '{"status":"success"}',
+            };
+        },
+        undefined,
+        { new_serverip: "http://localhost:8890/" },
+    );
+    await helper.processWorker("mono");
+    assert.deepEqual(alerts, []);
+    assert.equal(saved.get("new_serverip"), "http://localhost:8892");
+    assert.deepEqual(uploads, Array(3).fill("http://localhost:8892/translate"));
+    assert.equal(calls.health, 10);
+});
+
+test("derived attachments preserve the original service for an already translated PDF", async () => {
+    const { helper, importResponse } = harness(
+        async () => ({}),
+        async () => ({
+            ok: true,
+            status: 200,
+            text: async () =>
+                '{"status":"success","fileList":["output-mono.pdf"]}',
+        }),
+    );
+    helper.handleResponse = importResponse;
+    let service;
+    helper.downloadTranslatedFile = async () => new Uint8Array();
+    helper.writeTempPdf = async () => "/tmp/result.pdf";
+    helper.addAttachment = async (params: any) => {
+        service = params.service;
+        return true;
+    };
+    await helper.processSingleFile({
+        fileName: "paper-dual.pdf",
+        item: {
+            isAttachment: () => true,
+            getField: () => "Paper-azure-openai-dual",
+        },
+        config: { ...helper.getServerConfig(), next_service: "deepseek" },
+        endpoint: "crop",
+    });
+    assert.equal(service, "azure-openai");
 });

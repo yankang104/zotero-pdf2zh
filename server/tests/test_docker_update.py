@@ -62,17 +62,20 @@ class DockerUpdateCommandTests(unittest.TestCase):
         self.assertFalse(any('compose run' in cmd for cmd in commands))
         self.assertFalse(any(' down' in cmd or 'prune' in cmd for cmd in commands))
 
-    def test_all_resolves_engine_from_compose_and_pulls_before_restart(self):
+    def test_all_builds_yk_engine_and_checks_custom_image_before_restart(self):
         result, commands = self.run_update('all')
         self.assertEqual(result.returncode, 0, result.stderr)
+        build = commands.index('compose build --pull --no-cache pdf2zh-engine')
         pull = next(i for i, cmd in enumerate(commands) if 'compose run' in cmd)
         restart = next(i for i, cmd in enumerate(commands) if 'compose up' in cmd)
+        self.assertLess(build, pull)
         self.assertLess(pull, restart)
         self.assertIn('ZOTERO_PDF2ZH_FROM_IMAGE', commands[pull])
+        self.assertIn('zotero-pdf2zh-next:yk', commands[pull])
         self.assertIn('--rm -T --no-deps', commands[pull])
 
     def test_build_or_pull_failure_does_not_restart_running_service(self):
-        for failure in ('compose build', 'compose run'):
+        for failure in ('compose build', 'no-cache pdf2zh-engine', 'compose run'):
             result, commands = self.run_update('all', failure)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(any('compose up' in cmd for cmd in commands))
@@ -81,6 +84,32 @@ class DockerUpdateCommandTests(unittest.TestCase):
         result, commands = self.run_update('wrong')
         self.assertEqual(result.returncode, 2)
         self.assertEqual(commands, [])
+
+
+class DockerEngineSourceTests(unittest.TestCase):
+    def test_container_builds_share_server_release_sources(self):
+        compose = (ROOT / 'docker/docker-compose.yaml').read_text(encoding='utf-8')
+        self.assertIn('dockerfile: docker2/Dockerfile', compose)
+        self.assertIn('target: engine', compose)
+        self.assertIn('image: zotero-pdf2zh-next:yk', compose)
+        dockerfile = (ROOT / 'docker2/Dockerfile').read_text(encoding='utf-8')
+        self.assertIn('FROM rust:', dockerfile)
+        self.assertIn('python /app/server/utils/engine_sources.py > /tmp/engines.txt', dockerfile)
+        self.assertIn('-r /tmp/engines.txt', dockerfile)
+        self.assertIn('FROM engine AS server', dockerfile)
+
+    def test_warmup_and_upgrade_use_the_same_pinned_sources(self):
+        for manager in ('conda', 'uv'):
+            for extension in ('sh', 'bat'):
+                with self.subTest(manager=manager, extension=extension):
+                    script = ROOT / 'server/warmup' / f'install-with-{manager}.{extension}'
+                    source = script.read_text(encoding='utf-8')
+                    self.assertIn('engine_sources.py', source)
+                    self.assertIn(f'--manager {manager} --engine ', source)
+                    self.assertIn(f'--manager {manager} --engines-only', source)
+                    self.assertIn('--upgrade -r ', source)
+                    self.assertNotIn('--upgrade pdf2zh_next', source)
+
 
 class UpdatePolicyTests(unittest.TestCase):
     def test_legacy_false_wins_over_explicit_mode(self):

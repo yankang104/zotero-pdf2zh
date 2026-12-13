@@ -127,36 +127,9 @@ pdf2zh_next 首次翻译需要下载字体和模型文件。
 
 ---
 
-## Gitee 自动更新提示 File is not a zip file 🔥
+## 更新提示 File is not a zip file
 
-### 问题描述
-
-启动 Server 后检查更新，选择 Gitee，提示发现 4.1.1，确认更新后失败：
-
-```text
-尝试下载 Server 发布包: https://gitee.com/guaguastandup/zotero-pdf2zh/repository/archive/v4.1.1.zip
-✅ Server 发布包 下载完成
-❌ 更新失败: File is not a zip file
-```
-
-### 原因
-
-v4.1.0 的 Gitee 更新误用了仓库源码归档地址。Gitee 对该地址常返回 HTML 登录页（HTTP 200），不是 zip。下载被当成成功，解压才失败。因此卡在 4.1.0，无法自动升到 4.1.1。
-
-v4.0.3 用的是仓库里的 `raw/main/server.zip`。新版本改为 Release 附件 `server.zip`，不能再下源码归档。
-
-### 解决方案
-
-新版本会同时尝试 Gitee 与 GitHub：Gitee Release 附件失败时，会再试 `raw/vX.Y.Z/server.zip`、GitHub Release，以及 GitHub 仓库里的同版本 `server.zip`。不必再手动改 `--update_source`。
-
-如果当前还是 v4.1.0，请手动下载后覆盖本地 `server` 目录（保留 `config` 和虚拟环境）：
-
-```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
-https://gitee.com/guaguastandup/zotero-pdf2zh/raw/v4.1.1/server.zip
-```
-
-不要下载 `v4.1.1.zip` 源码包。
+下载内容可能不完整，或实际是 HTML 错误页面。先保留旧目录和配置，从 [YK 正式发布页](https://github.com/yankang104/zotero-pdf2zh/releases/latest)重新下载 `server.zip`。确认文件能解压，且 `server/` 中有 `server.py` 和 `requirements.txt`，再按[安装指南](../installation.md)启动。
 
 ---
 
@@ -173,8 +146,7 @@ https://gitee.com/guaguastandup/zotero-pdf2zh/raw/v4.1.1/server.zip
 ### 解决方案
 
 1. **手动下载**
-   - 从 [Gitee Release](https://gitee.com/guaguastandup/zotero-pdf2zh/releases) 或 [GitHub Release](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) 下载 `server.zip`
-   - 不要使用 Gitee 源码归档 `repository/archive/*.zip`
+   - 从 [YK GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) 下载 `server.zip`，不要使用自动生成的源码归档
    - 将下载的文件移动到 zotero-pdf2zh 文件夹
    - 手动解压：
      ```shell
@@ -185,10 +157,7 @@ https://gitee.com/guaguastandup/zotero-pdf2zh/raw/v4.1.1/server.zip
      tar -xf server.zip
      ```
 
-2. **使用镜像源**
-   - 尝试使用 gitee 镜像源（如果可用）
-
-3. **使用代理**
+2. **使用代理**
    - 如果网络受限，可以配置代理后重试
 
 ---

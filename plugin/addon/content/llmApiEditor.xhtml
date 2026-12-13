@@ -11,383 +11,265 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
     sizemode="normal"
     scrolling="true"
 >
-    <style>
-        .form-container {
-            background-color: #ffffff;
-            padding: 30px;
-            border-radius: 8px;
-            width: 100%;
-            max-width: 800px;
-            min-height: 400px;
-            box-sizing: border-box;
-            /* font-family:
-                -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-                sans-serif; */
-        }
-        h2 {
-            text-align: center;
-            color: #333;
-            margin-top: 0;
-            margin-bottom: 25px;
-            font-size: 22px;
-        }
-        .form-group {
-            margin-bottom: 20px;
-        }
-        .form-group label {
-            display: block;
-            margin-bottom: 6px;
-            font-weight: 600;
-            color: #555;
-            font-size: 13px;
-        }
-        .form-group .required {
-            color: #e74c3c;
-            margin-left: 4px;
-        }
-
-        /* 统一的输入组样式 */
-        .input-group {
-            display: flex;
-            flex-direction: row;
-            align-items: stretch;
-            width: 100%;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-            overflow: hidden;
-            background-color: #fff;
-        }
-        .input-group-left {
-            flex: 1;
-            border: none;
-            padding: 10px 12px;
-            font-size: 14px;
-            margin: 0;
-            outline: none;
-        }
-        .input-group-select {
-            flex: 0 0 32px;
-            width: 32px;
-            border: none;
-            border-left: 1px solid #eee;
-            margin: 0;
-            padding: 0;
-            background-color: #f9fafb;
-            cursor: pointer;
-            -moz-appearance: none;
-            appearance: none;
-            color: transparent;
-            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-            background-repeat: no-repeat;
-            background-position: center center;
-            background-size: 14px;
-        }
-        .input-group-delete {
-            flex: 0 0 32px;
-            width: 32px;
-            border: none;
-            border-left: 1px solid #eee;
-            background-color: #fff;
-            cursor: pointer;
-            color: #e74c3c;
-            font-size: 18px;
-            font-weight: bold;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 0;
-        }
-        .input-group-delete:disabled {
-            color: #ddd;
-            cursor: default;
-            background-color: #fafafa;
-        }
-        .input-group-delete:hover:not(:disabled) {
-            background-color: #fff5f5;
-        }
-
-        .button-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-top: 30px;
-            padding-top: 10px;
-            border-top: 1px solid #eee;
-        }
-        .model-list-link {
-            color: #3498db;
-            text-decoration: none;
-            font-size: 13px;
-            display: flex;
-            align-items: center;
-            cursor: pointer;
-        }
-        .model-list-link.hidden {
-            visibility: hidden;
-            pointer-events: none;
-        }
-        .model-list-link svg {
-            width: 14px;
-            height: 14px;
-            margin-left: 4px;
-        }
-
-        .btn {
-            padding: 9px 20px;
-            border: none;
-            border-radius: 5px;
-            font-size: 14px;
-            cursor: pointer;
-            margin-left: 10px;
-        }
-        .btn-primary {
-            background-color: #3498db;
-            color: white;
-        }
-        .btn-secondary {
-            background-color: #e0e0e0;
-            color: #333;
-        }
-        .btn-danger {
-            background-color: #e74c3c;
-            color: white;
-        }
-
-        .extra-field-row {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 8px;
-            align-items: center;
-        }
-        .extra-field-row input,
-        .extra-field-row select {
-            flex: 1;
-            padding: 8px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            background-color: #fff;
-        }
-        .extra-field-row input[readonly] {
-            background-color: #f5f5f5;
-            color: #555;
-        }
-        .extra-fields-hint {
-            font-size: 12px;
-            color: #666;
-            line-height: 1.5;
-            margin: 4px 0 8px;
-        }
-    </style>
-
     <head>
         <title>LLM API 配置编辑器</title>
         <meta charset="utf-8" />
-        <script>
-            // <![CDATA[
-            // ]]>
-        </script>
+        <link rel="stylesheet" href="llmApiEditor.css" />
     </head>
-
     <body>
         <div class="form-container">
-            <h2 id="dialog-title">LLM API 配置</h2>
-
-            <div class="form-group">
-                <label
-                    ><span id="label-service-name">LLM服务名称</span
-                    ><span class="required">*</span></label
-                >
-                <div class="input-group">
-                    <input
-                        id="service"
-                        class="input-group-left"
-                        type="text"
-                        placeholder="选择或输入服务 (如: deepseek)"
-                    />
-                    <select
-                        id="serviceselect"
-                        class="input-group-select"
-                    ></select>
+            <header>
+                <strong>PDF2zh</strong>
+                <h2 id="dialog-title">LLM API 配置</h2>
+                <img
+                    src="icons/journal-wave.png"
+                    width="175"
+                    height="43"
+                    alt=""
+                />
+            </header>
+            <main>
+                <div class="pair">
+                    <div class="form-group">
+                        <label for="service"
+                            ><span id="label-service-name">服务名称</span
+                            ><span class="required">*</span></label
+                        >
+                        <div class="input-group">
+                            <input
+                                id="service"
+                                class="input-group-left"
+                                type="text"
+                                required="required"
+                                spellcheck="false"
+                            />
+                            <select
+                                id="serviceselect"
+                                class="input-group-select"
+                                aria-labelledby="label-service-name"
+                            ></select>
+                            <button
+                                type="button"
+                                id="btn-del-service"
+                                class="input-group-delete"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label id="label-model" for="model">模型名称</label>
+                        <div class="input-group">
+                            <input
+                                id="model"
+                                type="text"
+                                class="input-group-left"
+                                spellcheck="false"
+                            />
+                            <select
+                                id="modelselect"
+                                class="input-group-select"
+                                aria-labelledby="label-model"
+                            ></select>
+                            <button
+                                type="button"
+                                id="btn-del-model"
+                                class="input-group-delete"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="pair protocol-grid">
+                    <div class="form-group" id="custom-api-type-group">
+                        <label id="custom-api-type-label" for="custom-api-type"
+                            >API 协议</label
+                        >
+                        <select id="custom-api-type">
+                            <option value="openai-compatible">
+                                OpenAI Chat Completions
+                            </option>
+                            <option value="openai-responses">
+                                OpenAI Responses
+                            </option>
+                            <option value="anthropic-messages">
+                                Anthropic Messages
+                            </option>
+                        </select>
+                        <div id="fixed-protocol" hidden="hidden">
+                            <span id="protocol-name"></span>
+                            <button type="button" id="choose-custom"></button>
+                        </div>
+                    </div>
+                    <div
+                        class="form-group"
+                        id="custom-reasoning"
+                        hidden="hidden"
+                    >
+                        <label
+                            id="custom-reasoning-label"
+                            for="custom-reasoning-effort"
+                            >思考强度</label
+                        >
+                        <select id="custom-reasoning-effort"></select>
+                    </div>
+                    <div id="thinking-controls"></div>
+                </div>
+                <p
+                    id="custom-service-name-hint"
+                    class="extra-fields-hint"
+                    style="display: none"
+                ></p>
+                <div class="form-group">
+                    <label id="label-base-url" for="apiUrl">API 地址</label>
+                    <div class="input-group">
+                        <input
+                            id="apiUrl"
+                            type="text"
+                            class="input-group-left"
+                            placeholder="https://…"
+                            autocomplete="off"
+                            spellcheck="false"
+                        />
+                        <select
+                            id="apiUrlSelect"
+                            class="input-group-select"
+                            aria-labelledby="label-base-url"
+                        ></select>
+                        <button
+                            type="button"
+                            id="btn-del-url"
+                            class="input-group-delete"
+                        >
+                            ×
+                        </button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label id="label-api-key" for="apiKey">API 密钥</label>
+                    <div class="input-group">
+                        <input
+                            id="apiKey"
+                            type="password"
+                            class="input-group-left"
+                            placeholder="sk-…"
+                            autocomplete="off"
+                            spellcheck="false"
+                        />
+                        <button
+                            type="button"
+                            id="reveal-key"
+                            aria-controls="apiKey"
+                            aria-pressed="false"
+                        >
+                            显示
+                        </button>
+                        <select
+                            id="apiKeySelect"
+                            class="input-group-select"
+                            aria-labelledby="label-api-key"
+                        ></select>
+                        <button
+                            type="button"
+                            id="btn-del-apiKey"
+                            class="input-group-delete"
+                        >
+                            ×
+                        </button>
+                    </div>
+                </div>
+                <div class="form-group" id="rpm-group" hidden="hidden">
+                    <label id="label-rpm" for="rpm"
+                        >每分钟请求上限（RPM，可选）</label
+                    >
+                    <div class="input-group">
+                        <input
+                            id="rpm"
+                            type="text"
+                            inputmode="numeric"
+                            class="input-group-left"
+                            aria-describedby="rpm-hint rpm-error"
+                            autocomplete="off"
+                        />
+                    </div>
+                    <p id="rpm-hint" class="extra-fields-hint"></p>
+                    <p id="rpm-error" role="alert"></p>
+                </div>
+                <section class="probes">
+                    <div class="probe-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            id="probe-api"
+                        >
+                            检查连接
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            id="probe-model"
+                        >
+                            测试模型
+                        </button>
+                        <div id="catalog-tools">
+                            <a
+                                id="service-doc-link"
+                                class="model-list-link hidden"
+                                target="_blank"
+                                ><span id="service-doc-link-text"
+                                    >模型文档</span
+                                ></a
+                            >
+                        </div>
+                    </div>
+                    <p id="probe-note" class="extra-fields-hint"></p>
+                    <p id="probe-result" role="status" aria-live="polite"></p>
+                    <p
+                        id="fetch-models-status"
+                        role="status"
+                        aria-live="polite"
+                    ></p>
+                </section>
+                <p
+                    id="zhipu-free-hint"
+                    class="extra-fields-hint"
+                    style="display: none"
+                ></p>
+                <details id="parameters">
+                    <summary>
+                        <span id="label-extra-params">额外参数</span>
+                    </summary>
+                    <p id="extra-fields-hint" class="extra-fields-hint"></p>
+                    <div id="extra-fields-container"></div>
                     <button
                         type="button"
-                        id="btn-del-service"
-                        class="input-group-delete"
-                        title="删除自定义服务"
+                        id="add-extra-field-btn"
+                        class="btn btn-secondary"
                     >
-                        ×
+                        + 添加参数
                     </button>
-                </div>
-            </div>
-
-            <div class="form-group" id="custom-api-type-group" hidden="hidden">
-                <label id="custom-api-type-label" for="custom-api-type"
-                    >API 协议</label
-                >
-                <select id="custom-api-type">
-                    <option value="openai-compatible">
-                        OpenAI Chat Completions
-                    </option>
-                    <option value="openai-responses">OpenAI Responses</option>
-                    <option value="anthropic-messages">
-                        Anthropic Messages
-                    </option>
-                </select>
-            </div>
-            <p
-                id="custom-service-name-hint"
-                class="extra-fields-hint"
-                style="display: none"
-            ></p>
-            <div class="form-group">
-                <label id="label-model">模型名称</label>
-                <div class="input-group">
-                    <input
-                        id="model"
-                        type="text"
-                        class="input-group-left"
-                        placeholder="选择或输入模型 (如: deepseek-flash)"
-                    />
-                    <select
-                        id="modelselect"
-                        class="input-group-select"
-                    ></select>
-                    <button
-                        type="button"
-                        id="btn-del-model"
-                        class="input-group-delete"
-                        title="删除自定义模型"
-                    >
-                        ×
-                    </button>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label id="label-api-key">LLM API KEY</label>
-                <div class="input-group">
-                    <input
-                        id="apiKey"
-                        type="text"
-                        class="input-group-left"
-                        placeholder="sk-..."
-                        autocomplete="off"
-                    />
-                    <select
-                        id="apiKeySelect"
-                        class="input-group-select"
-                    ></select>
-                    <button
-                        type="button"
-                        id="btn-del-apiKey"
-                        class="input-group-delete"
-                        title="删除API Key记录"
-                    >
-                        ×
-                    </button>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label id="label-base-url">LLM BASE URL</label>
-                <div class="input-group">
-                    <input
-                        id="apiUrl"
-                        type="text"
-                        class="input-group-left"
-                        placeholder="https://..."
-                        autocomplete="off"
-                    />
-                    <select
-                        id="apiUrlSelect"
-                        class="input-group-select"
-                    ></select>
-                    <button
-                        type="button"
-                        id="btn-del-url"
-                        class="input-group-delete"
-                        title="删除自定义URL"
-                    >
-                        ×
-                    </button>
-                </div>
-            </div>
-
-            <div class="form-group" id="custom-reasoning" hidden="hidden">
-                <label id="custom-reasoning-label" for="custom-reasoning-effort"
-                    >思考强度（pdf2zh_next）</label
-                >
-                <select id="custom-reasoning-effort"></select>
-            </div>
-
-            <div class="form-group">
-                <label
-                    style="
-                        display: inline-flex;
-                        align-items: center;
-                        cursor: pointer;
-                    "
-                >
-                    <input
-                        type="checkbox"
-                        id="activate"
-                        style="margin-right: 8px"
-                    />
-                    <span id="activate-label"
-                        >激活此配置（当前引擎支持时切换到该服务）</span
-                    >
-                </label>
-            </div>
-
-            <div class="form-group">
-                <label id="label-extra-params">额外参数</label>
-                <p id="extra-fields-hint" class="extra-fields-hint"></p>
-                <div id="extra-fields-container"></div>
-                <button
-                    type="button"
-                    id="add-extra-field-btn"
-                    class="btn btn-secondary"
-                    style="margin-top: 5px; padding: 5px 10px; font-size: 12px"
-                >
-                    + 添加参数
-                </button>
-            </div>
-
-            <p
-                id="zhipu-free-hint"
-                class="extra-fields-hint"
-                style="display: none"
-            ></p>
+                </details>
+            </main>
             <div class="button-container">
-                <a
-                    id="service-doc-link"
-                    class="model-list-link hidden"
-                    target="_blank"
-                >
-                    <span id="service-doc-link-text">查看支持的模型列表</span>
-                    <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
+                <label class="activation" for="activate">
+                    <input type="checkbox" id="activate" />
+                    <span id="activate-label">激活此配置</span>
+                </label>
+                <div class="save-actions">
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        id="cancel-btn"
                     >
-                        <path
-                            d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
-                        ></path>
-                        <polyline points="15 3 21 3 21 9"></polyline>
-                        <line x1="10" y1="14" x2="21" y2="3"></line>
-                    </svg>
-                </a>
-                <div style="display: flex">
-                    <button class="btn btn-secondary" id="cancel-btn">
                         取消
                     </button>
-                    <button class="btn btn-primary" id="save-btn">保存</button>
+                    <button type="button" class="btn btn-primary" id="save-btn">
+                        保存
+                    </button>
                 </div>
             </div>
         </div>
-
         <script>
             // <![CDATA[
             // 1. 预设配置
@@ -543,6 +425,11 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     name: "Grok",
                     models: ["grok-4-0709", "grok-3", "grok-3-mini"],
                 },
+                groq: {
+                    name: "Groq",
+                    models: ["llama-3-3-70b-versatile"],
+                    urls: ["https://api.groq.com/openai/v1"],
+                },
                 xinference: {
                     name: "XInference",
                     models: ["gemma-2-it"],
@@ -557,6 +444,13 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     urls: ["claude"],
                 },
             };
+
+            // Older editors allowed custom gateways named groq. Keep the
+            // explicit protocol and endpoint for that entry in this window.
+            const savedEntry = window.arguments?.[0]?.data;
+            if (savedEntry?.service === "groq" && savedEntry.apiType) {
+                delete DEFAULT_SERVICES.groq;
+            }
 
             let mergedServices = {};
             let currentData = {};
@@ -825,17 +719,24 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             const UI_TEXT = {
                 zh: {
                     windowTitle: "LLM API 配置编辑器",
-                    serviceName: "LLM 服务名称",
+                    serviceName: "服务名称",
                     servicePlaceholder: "选择或输入服务 (如: deepseek)",
                     deleteCustomService: "删除自定义服务",
                     modelName: "模型名称",
                     modelPlaceholder: "选择或输入模型 (如: deepseek-flash)",
                     deleteCustomModel: "删除自定义模型",
-                    apiKey: "LLM API KEY",
+                    apiKey: "API 密钥",
+                    rpm: "每分钟请求上限（RPM，可选）",
+                    rpmHint: "仅用于 Next 翻译。留空不为此服务设置额外上限。",
+                    rpmInvalid: "请为 RPM 输入正整数，或留空取消上限。",
                     deleteApiKey: "删除 API Key 记录",
-                    baseUrl: "LLM BASE URL",
+                    baseUrl: "接口地址（Base URL）",
                     deleteCustomUrl: "删除自定义 URL",
-                    activate: "激活此配置（当前引擎支持时切换到该服务）",
+                    activate: "保存后激活此配置",
+                    showKey: "显示",
+                    hideKey: "隐藏",
+                    serviceRequired: "请输入服务名称",
+                    removeParam: "移除参数",
                     extraParams: "额外参数",
                     addParam: "+ 添加参数",
                     zhipuFree:
@@ -843,19 +744,36 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     getApiKey: "注册 / 获取智谱 API Key",
                     customServiceChoice: "自定义接口（输入服务名）",
                     customServiceHint:
-                        "使用 OpenAI Chat Completions 协议。Base URL 填写服务商提供的 API 根地址。",
+                        "选择内置服务，或输入自定义名称并填写服务商提供的 API 地址。",
                     customApiType: "API 协议",
                     customResponsesHint:
                         "仅支持 pdf2zh_next。可填写 API 根地址或完整的 /responses 地址。",
                     customAnthropicHint:
                         "仅支持 pdf2zh_next。可填写 API 根地址或完整的 /messages 地址。",
-                    customReasoningEffort: "思考强度（pdf2zh_next）",
+                    customReasoningEffort: "思考强度",
+                    thinkingMode: "思考模式",
+                    deepseekEffortInvalid:
+                        "DeepSeek 仅支持低、高、最高三档思考强度，请重新选择。",
+                    customChoice: "自定义",
+                    builtinProtocol: "内置协议",
+                    effortLabels: {
+                        disabled: "关闭",
+                        enabled: "开启",
+                        none: "无",
+                        minimal: "极低",
+                        low: "低",
+                        medium: "中",
+                        high: "高",
+                        xhigh: "很高",
+                        max: "最高",
+                        ultra: "极高",
+                    },
                     customReasoningDefault: "默认（不发送）",
-                    modelList: "查看支持的模型列表",
+                    modelList: "模型文档",
                     cancel: "取消",
                     save: "保存",
                     editTitle: "编辑 LLM API 配置",
-                    addTitle: "添加新的 LLM API 配置",
+                    addTitle: "新增 LLM API 配置",
                     parameterName: "参数名",
                     parameterValue: "参数值",
                     selectPlaceholder: "请选择...",
@@ -894,12 +812,20 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     modelPlaceholder:
                         "Select or enter a model (e.g. deepseek-flash)",
                     deleteCustomModel: "Delete custom model",
-                    apiKey: "LLM API KEY",
+                    apiKey: "API Key",
+                    rpm: "Requests per minute (RPM, optional)",
+                    rpmHint:
+                        "Next translations only. Leave blank for no additional limit on this provider.",
+                    rpmInvalid:
+                        "Enter a positive whole number for RPM or leave it blank to remove the limit.",
                     deleteApiKey: "Delete API Key history",
-                    baseUrl: "LLM BASE URL",
+                    baseUrl: "Base URL",
                     deleteCustomUrl: "Delete custom URL",
-                    activate:
-                        "Activate this configuration and select its service if supported by the current engine",
+                    activate: "Activate after saving",
+                    showKey: "Show",
+                    hideKey: "Hide",
+                    serviceRequired: "Enter a service name",
+                    removeParam: "Remove parameter",
                     extraParams: "Extra Parameters",
                     addParam: "+ Add Parameter",
                     zhipuFree:
@@ -913,9 +839,15 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "Requires pdf2zh_next. Enter the API base URL or the full /responses URL.",
                     customAnthropicHint:
                         "Requires pdf2zh_next. Enter the API base URL or the full /messages URL.",
-                    customReasoningEffort: "Reasoning effort (pdf2zh_next)",
+                    customReasoningEffort: "Reasoning effort",
+                    thinkingMode: "Thinking mode",
+                    deepseekEffortInvalid:
+                        "Choose low, high, or max for DeepSeek reasoning effort.",
+                    customChoice: "Custom",
+                    builtinProtocol: "Built-in protocol",
+                    effortLabels: { disabled: "Disabled", enabled: "Enabled" },
                     customReasoningDefault: "Default (omit)",
-                    modelList: "View Supported Models",
+                    modelList: "Model docs",
                     cancel: "Cancel",
                     save: "Save",
                     editTitle: "Edit LLM API Configuration",
@@ -996,6 +928,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     t("deleteCustomModel");
                 document.getElementById("label-api-key").textContent =
                     t("apiKey");
+                document.getElementById("label-rpm").textContent = t("rpm");
+                document.getElementById("rpm-hint").textContent = t("rpmHint");
                 document.getElementById("btn-del-apiKey").title =
                     t("deleteApiKey");
                 document.getElementById("label-base-url").textContent =
@@ -1004,6 +938,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     t("customApiType");
                 document.getElementById("custom-reasoning-label").textContent =
                     t("customReasoningEffort");
+                document.getElementById("choose-custom").textContent =
+                    t("customChoice");
                 document.getElementById("btn-del-url").title =
                     t("deleteCustomUrl");
                 document.getElementById("activate-label").textContent =
@@ -1016,6 +952,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     t("modelList");
                 document.getElementById("cancel-btn").textContent = t("cancel");
                 document.getElementById("save-btn").textContent = t("save");
+                document.getElementById("reveal-key").textContent =
+                    t("showKey");
                 refreshExtraFieldSuggestions();
             }
 
@@ -1247,11 +1185,19 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             function getSupportedExtraFields(serviceKey) {
                 const canonical =
                     PDF2ZH_NEXT_SERVICE_ALIASES[serviceKey] || serviceKey;
-                return (
+                const fields =
                     PDF2ZH_NEXT_EXTRA_FIELDS[canonical] ||
                     (!DEFAULT_SERVICES[serviceKey]
                         ? PDF2ZH_NEXT_EXTRA_FIELDS.openaicompatible || []
-                        : [])
+                        : []);
+                return fields.filter(
+                    ({ key }) =>
+                        !DEEPSEEK_THINKING_FIELDS[key] &&
+                        !COMPATIBLE_EFFORT_FIELDS.includes(key) &&
+                        ![
+                            "openai_reasoning_effort",
+                            "openai_send_reasoning_effort",
+                        ].includes(key),
                 );
             }
 
@@ -1494,7 +1440,51 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 }
             }
 
+            function effortLabel(value) {
+                const label = t("effortLabels")[value];
+                if (!label) return value;
+                return ["enabled", "disabled"].includes(value)
+                    ? label
+                    : label + " · " + value;
+            }
+
+            function addThinkingControl(key, value) {
+                const field = DEEPSEEK_THINKING_FIELDS[key];
+                const row = document.createElement("div");
+                row.className = "form-group extra-field-row";
+                const label = document.createElement("label");
+                label.htmlFor = key;
+                label.textContent = t(
+                    key === "deepseek_thinking_mode"
+                        ? "thinkingMode"
+                        : "customReasoningEffort",
+                );
+                const name = document.createElement("input");
+                name.type = "hidden";
+                name.value = key;
+                name.className = "extra-key";
+                const select = document.createElement("select");
+                select.id = key;
+                select.className = "extra-value";
+                select.title = t(field.titleKey);
+                const choices = new Set(field.values);
+                if (value) choices.add(String(value));
+                for (const item of choices)
+                    appendSelectOption(select, item, effortLabel(item));
+                select.value = value || field.defaultValue;
+                select.addEventListener(
+                    "change",
+                    updateDeepSeekReasoningEffortState,
+                );
+                row.append(label, name, select);
+                document.getElementById("thinking-controls").appendChild(row);
+            }
+
             function addExtraFieldRow(key = "", value = "") {
+                if (Object.hasOwn(DEEPSEEK_THINKING_FIELDS, key)) {
+                    addThinkingControl(key, value);
+                    return;
+                }
                 const container = document.getElementById(
                     "extra-fields-container",
                 );
@@ -1509,6 +1499,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 btn.className = "btn btn-danger";
                 btn.style.padding = "6px 10px";
                 btn.textContent = "×";
+                btn.title = t("removeParam");
                 btn.onclick = function () {
                     container.removeChild(div);
                     refreshExtraFieldSuggestions();
@@ -1518,20 +1509,19 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 div.appendChild(btn);
                 container.appendChild(div);
 
-                if (key === "deepseek_thinking_mode") {
-                    inputValue.addEventListener(
-                        "change",
-                        updateDeepSeekReasoningEffortState,
-                    );
-                }
                 refreshExtraFieldSuggestions();
             }
 
             function findExtraFieldRow(key) {
-                const rows = document
-                    .getElementById("extra-fields-container")
-                    .getElementsByClassName("extra-field-row");
-                return Array.from(rows).find(
+                const rows = [
+                    ...document
+                        .getElementById("thinking-controls")
+                        .getElementsByClassName("extra-field-row"),
+                    ...document
+                        .getElementById("extra-fields-container")
+                        .getElementsByClassName("extra-field-row"),
+                ];
+                return rows.find(
                     (row) => row.querySelector(".extra-key")?.value === key,
                 );
             }
@@ -1617,7 +1607,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 uniqueList.forEach((item) => {
                     const option = document.createElement("option");
                     option.value = item;
-                    option.text = item;
+                    option.text =
+                        selectId === "apiKeySelect"
+                            ? item.length > 8
+                                ? "•••••• " + item.slice(-4)
+                                : "••••••"
+                            : item;
                     if (currentValue && item === currentValue) {
                         option.selected = true;
                         matched = true;
@@ -1703,6 +1698,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             function usesSavedChatEffort(apiType, effort) {
                 return (
                     apiType === CHAT_API_TYPE &&
+                    currentData.service !== "openai" &&
                     (currentData.apiType || CHAT_API_TYPE) === CHAT_API_TYPE &&
                     effort === savedCompatibleEffort()
                 );
@@ -1713,14 +1709,24 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     "custom-service-name-hint",
                 );
                 const custom =
-                    force || Boolean(value && !DEFAULT_SERVICES[value]);
+                    force || !value || !Object.hasOwn(DEFAULT_SERVICES, value);
                 const apiType = selectedApiType(value);
+                const rpmService = value.trim();
+                document.getElementById("rpm-group").hidden =
+                    Object.hasOwn(DEFAULT_SERVICES, rpmService) &&
+                    !window.arguments?.[0]?.rpmServices?.includes(rpmService);
                 hint.textContent = t(CUSTOM_API_TYPE_HINTS[apiType]);
                 hint.style.display = custom ? "block" : "none";
-                document.getElementById("custom-api-type-group").hidden =
-                    !custom;
+                document.getElementById("custom-api-type").hidden = !custom;
+                document.getElementById("fixed-protocol").hidden = custom;
+                document.getElementById("protocol-name").textContent = [
+                    "openailiked",
+                    "openai",
+                ].includes(value)
+                    ? "OpenAI Chat Completions"
+                    : DEFAULT_SERVICES[value]?.name || t("builtinProtocol");
                 document.getElementById("custom-reasoning").hidden =
-                    !custom && value !== "openailiked";
+                    !custom && !["openailiked", "openai"].includes(value);
 
                 const select = document.getElementById(
                     "custom-reasoning-effort",
@@ -1737,19 +1743,32 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 select.replaceChildren();
                 appendSelectOption(select, "", t("customReasoningDefault"));
                 for (const value of values) {
-                    appendSelectOption(select, value, value);
+                    appendSelectOption(select, value, effortLabel(value));
                 }
                 select.value = values.includes(effort) ? effort : "";
             }
 
             function savedCompatibleEffort() {
                 const extra = currentData.extraData;
-                const send = String(extra?.[COMPATIBLE_SEND_EFFORT] ?? "")
+                const isOpenAI = currentData.service === "openai";
+                const send = String(
+                    extra?.[
+                        isOpenAI
+                            ? "openai_send_reasoning_effort"
+                            : COMPATIBLE_SEND_EFFORT
+                    ] ?? "",
+                )
                     .trim()
                     .toLowerCase();
                 // Saving the default clears an old enabled flag lacking a value.
                 return ["true", "1", "yes", "on", "t", "y"].includes(send)
-                    ? String(extra?.[COMPATIBLE_EFFORT] ?? "").trim() || null
+                    ? String(
+                          extra?.[
+                              isOpenAI
+                                  ? "openai_reasoning_effort"
+                                  : COMPATIBLE_EFFORT
+                          ] ?? "",
+                      ).trim() || null
                     : "";
             }
 
@@ -1822,11 +1841,16 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 if (currentData.apiKey)
                     document.getElementById("apiKey").value =
                         currentData.apiKey;
+                document.getElementById("rpm").value = String(
+                    currentData.rpm ?? "",
+                );
                 if (currentData.apiUrl)
                     document.getElementById("apiUrl").value =
                         currentData.apiUrl;
 
                 const currentService = document.getElementById("service").value;
+                document.getElementById("apiUrl").placeholder =
+                    DEFAULT_SERVICES[currentService]?.urls?.[0] || "https://…";
                 updateModelOptions(currentService);
                 updateUrlSelectOptions(
                     currentService,
@@ -1851,7 +1875,14 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 for (const [key, value] of Object.entries(
                     currentData.extraData || {},
                 )) {
-                    if (COMPATIBLE_EFFORT_FIELDS.includes(key)) {
+                    if (
+                        COMPATIBLE_EFFORT_FIELDS.includes(key) ||
+                        (currentService === "openai" &&
+                            [
+                                "openai_reasoning_effort",
+                                "openai_send_reasoning_effort",
+                            ].includes(key))
+                    ) {
                         continue;
                     }
                     addExtraFieldRow(key, value);
@@ -1862,6 +1893,54 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function bindEvents() {
+                const rpm = document.getElementById("rpm");
+                rpm.addEventListener("blur", validateRpm);
+                rpm.addEventListener("input", () => {
+                    if (document.getElementById("rpm-error").textContent)
+                        validateRpm();
+                });
+                const reveal = document.getElementById("reveal-key");
+                const keyInput = document.getElementById("apiKey");
+                // Gecko's native reveal control can only be styled by a UA sheet.
+                // Scope this rule to the editor so there is one accessible toggle.
+                try {
+                    const utils = window.windowUtils;
+                    utils?.loadSheetUsingURIString(
+                        "data:text/css," +
+                            encodeURIComponent(
+                                "#apiKey::-moz-reveal{display:none!important}",
+                            ),
+                        utils.AGENT_SHEET,
+                    );
+                } catch {
+                    // Older Gecko builds may not expose per-window sheets.
+                }
+                const displayKey = (visible) => {
+                    keyInput.type = visible ? "text" : "password";
+                    reveal.textContent = t(visible ? "hideKey" : "showKey");
+                    reveal.setAttribute("aria-pressed", String(visible));
+                };
+                reveal.addEventListener("click", () =>
+                    displayKey(keyInput.type === "password"),
+                );
+                document
+                    .getElementById("apiKeySelect")
+                    .addEventListener("change", () => displayKey(false));
+                window.addEventListener?.("blur", () => displayKey(false));
+                document
+                    .getElementById("serviceselect")
+                    .addEventListener("change", () => {
+                        displayKey(false);
+                        document.getElementById("apiUrl").placeholder =
+                            "https://…";
+                    });
+                document
+                    .getElementById("service")
+                    .addEventListener("input", (e) => {
+                        document.getElementById("apiUrl").placeholder =
+                            DEFAULT_SERVICES[e.target.value]?.urls?.[0] ||
+                            "https://…";
+                    });
                 document
                     .getElementById("save-btn")
                     .addEventListener("click", saveLLMApi);
@@ -1892,6 +1971,16 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 // Service Listener
                 const sInput = document.getElementById("service");
                 const sSelect = document.getElementById("serviceselect");
+                document
+                    .getElementById("choose-custom")
+                    .addEventListener("click", () => {
+                        document.getElementById("custom-api-type").value =
+                            CHAT_API_TYPE;
+                        sSelect.value = "__custom__";
+                        sSelect.dispatchEvent(
+                            new Event("change", { bubbles: true }),
+                        );
+                    });
                 document
                     .getElementById("custom-api-type")
                     .addEventListener("change", () =>
@@ -2085,11 +2174,32 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 return true;
             }
 
+            function validateRpm() {
+                const field = document.getElementById("rpm");
+                const value = field.value.trim();
+                const rpm = Number(value);
+                const valid =
+                    !value ||
+                    (/^\d+$/.test(value) &&
+                        Number.isSafeInteger(rpm) &&
+                        rpm > 0);
+                field.setAttribute("aria-invalid", String(!valid));
+                document.getElementById("rpm-error").textContent = valid
+                    ? ""
+                    : t("rpmInvalid");
+                return valid;
+            }
+
             function saveLLMApi() {
                 let extraDataObject = {};
-                const rows = document
-                    .getElementById("extra-fields-container")
-                    .getElementsByClassName("extra-field-row");
+                const rows = [
+                    ...document
+                        .getElementById("extra-fields-container")
+                        .getElementsByClassName("extra-field-row"),
+                    ...(document
+                        .getElementById("thinking-controls")
+                        ?.getElementsByClassName("extra-field-row") || []),
+                ];
                 for (let i = 0; i < rows.length; i++) {
                     const k = rows[i].querySelector(".extra-key").value;
                     const v = rows[i].querySelector(".extra-value").value;
@@ -2097,7 +2207,22 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         extraDataObject[k] = v;
                 }
 
-                const s = document.getElementById("service").value;
+                const s = document.getElementById("service").value.trim();
+                if (!s) {
+                    document.getElementById("service").focus();
+                    alert(t("serviceRequired"));
+                    return;
+                }
+                const rpmField = document.getElementById("rpm");
+                const rpm =
+                    rpmField.value.trim() &&
+                    !document.getElementById("rpm-group").hidden
+                        ? Number(rpmField.value)
+                        : undefined;
+                if (rpm !== undefined && !validateRpm()) {
+                    rpmField.focus();
+                    return;
+                }
                 // let 而非 const: 兼容守卫会把非 V4 的 deepseek-* 名称
                 // 自动改写为 deepseek-v4-flash。
                 let m = document.getElementById("model").value;
@@ -2147,28 +2272,19 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 }
                 if (s === "deepseek") {
                     const mode = extraDataObject.deepseek_thinking_mode;
-                    const FLASH_EFFORTS = [
-                        "minimal",
-                        "low",
-                        "medium",
-                        "high",
-                        "xhigh",
-                        "max",
-                        "ultra",
-                    ];
+                    const effort = extraDataObject.deepseek_reasoning_effort;
                     if (mode !== "enabled") {
                         extraDataObject.deepseek_thinking_mode = "disabled";
                         delete extraDataObject.deepseek_reasoning_effort;
-                    } else if (
-                        !FLASH_EFFORTS.includes(
-                            extraDataObject.deepseek_reasoning_effort,
-                        )
-                    ) {
+                    } else if (effort === undefined || effort === "") {
                         extraDataObject.deepseek_reasoning_effort = "high";
+                    } else if (!["low", "high", "max"].includes(effort)) {
+                        alert(t("deepseekEffortInvalid"));
+                        return;
                     }
                 }
 
-                const customService = !DEFAULT_SERVICES[s];
+                const customService = !Object.hasOwn(DEFAULT_SERVICES, s);
                 const apiType = customService ? selectedApiType(s) : undefined;
                 if (customService) {
                     if (!m.trim()) {
@@ -2187,6 +2303,29 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     } catch {
                         alert(t("customServiceUrlInvalid"));
                         return;
+                    }
+                }
+                if (s === "openai") {
+                    delete extraDataObject.openai_reasoning_effort;
+                    delete extraDataObject.openai_send_reasoning_effort;
+                    const effort = document.getElementById(
+                        "custom-reasoning-effort",
+                    ).value;
+                    if (REASONING_EFFORT_VALUES.includes(effort)) {
+                        extraDataObject.openai_reasoning_effort = effort;
+                        extraDataObject.openai_send_reasoning_effort = true;
+                    } else if (
+                        currentData.service === s &&
+                        savedCompatibleEffort() === ""
+                    ) {
+                        for (const key of [
+                            "openai_reasoning_effort",
+                            "openai_send_reasoning_effort",
+                        ]) {
+                            const saved = currentData.extraData?.[key];
+                            if (saved !== undefined)
+                                extraDataObject[key] = saved;
+                        }
                     }
                 }
                 if (customService || s === "openailiked") {
@@ -2221,6 +2360,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     model: m,
                     apiKey: k,
                     apiUrl: u,
+                    ...(rpm !== undefined && { rpm }),
                     activate: a,
                     extraData: extraDataObject,
                 };

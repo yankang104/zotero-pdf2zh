@@ -51,7 +51,7 @@
 ### 提问渠道
 
 - **QQ 群**：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
-- **GitHub Issues**：[提交问题](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- **GitHub Issues**：[提交问题](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ### 示例：好的提问
 
@@ -211,7 +211,7 @@ Failed to canonicalize script path
 
 #### 第三步：搜索 GitHub Issues
 
-1. 前往 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+1. 前往 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 2. 使用搜索框搜索错误信息
 3. 查看是否有类似问题和解决方案
 

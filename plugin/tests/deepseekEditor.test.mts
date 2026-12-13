@@ -120,7 +120,12 @@ test("an explicit saved mode takes priority over legacy model defaults", () => {
 
 // Execute the XHTML's real save handler: this catches reassignment of a const
 // after accepting the compatibility prompt (#399), not just migration logic.
-function saveEditor(model: string, supported: boolean, accept = true) {
+function saveEditor(
+    model: string,
+    supported: boolean,
+    accept = true,
+    extra: Record<string, string> = {},
+) {
     const source = readFileSync(
         new URL("../addon/content/llmApiEditor.xhtml", import.meta.url),
         "utf8",
@@ -134,8 +139,16 @@ function saveEditor(model: string, supported: boolean, accept = true) {
         model: { value: model },
         apiKey: { value: "test-key" },
         apiUrl: { value: "https://api.deepseek.com" },
+        rpm: { value: "" },
         activate: { checked: true },
-        "extra-fields-container": { getElementsByClassName: () => [] },
+        "extra-fields-container": {
+            getElementsByClassName: () =>
+                Object.entries(extra).map(([key, value]) => ({
+                    querySelector: (selector: string) => ({
+                        value: selector === ".extra-key" ? key : value,
+                    }),
+                })),
+        },
     };
     const state = {
         confirmations: 0,
@@ -248,4 +261,24 @@ test("V4 saves on an older server while unknown DeepSeek spellings stay editable
     assert.equal(invalid.result, undefined);
     assert.equal(invalid.closed, false);
     assert.deepEqual(invalid.alerts, ["deepseekNonFlashSpellingAlert"]);
+});
+
+test("unsupported DeepSeek efforts stay editable instead of silently changing the saved choice", () => {
+    const { state } = saveEditor("deepseek-v4-flash", true, true, {
+        deepseek_thinking_mode: "enabled",
+        deepseek_reasoning_effort: "ultra",
+    });
+    assert.equal(state.closed, false);
+    assert.deepEqual(state.alerts, ["deepseekEffortInvalid"]);
+    assert.equal(state.history.length, 0);
+    for (const effort of ["low", "high", "max"]) {
+        const { state } = saveEditor("deepseek-v4-flash", true, true, {
+            deepseek_thinking_mode: "enabled",
+            deepseek_reasoning_effort: effort,
+        });
+        assert.equal(
+            state.result?.data.extraData.deepseek_reasoning_effort,
+            effort,
+        );
+    }
 });

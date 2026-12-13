@@ -1,8 +1,8 @@
 # Installation Guide
 
-The **v4.1.8** release allows `pdf2zh_next>=2.9.0,<3.0.0`. The current `main` source also reports 4.1.8 and pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+**Zotero PDF2zh (YK) v4.2.1** has its own plugin ID and update channel. When switching to YK, manually install the [Zotero plugin](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) and [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest). For Docker, download [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip) and follow the included instructions to build locally. No prebuilt image is provided.
 
-This guide applies to Zotero PDF2zh **v4.1.8**. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
+Windows x64 wheels for CPython 3.12 are bundled in `server/wheels`. On other platforms, install Rust (including Cargo) and native build tools to compile BabelDOC from source. Initial setup needs internet access for third-party dependencies, models and fonts. Online translation sends text to the selected provider.
 
 ::: tip Before You Begin
 Recommended:
@@ -20,7 +20,7 @@ Use **v4.1.1** or later. v4.1.0 looked for Conda Python at `<env>\\Scripts\\pyth
 Download `server.zip` from the latest GitHub Release. Do not use a static zip from the repository `main` branch:
 
 ```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 ```
 
 After extracting, the layout should look like:
@@ -71,11 +71,11 @@ Existing conda users do not need to migrate to uv. The default `env_tool=auto` k
 
 ## 4. Start the Server
 
-If the extracted folder contains launchers, double-click `Start-Server.cmd` on Windows, `Start-Server.command` on macOS, or `Start-Server.desktop` on Linux. Keep the launcher beside `server.py`. For desktop access, create a Windows shortcut, a Finder alias, or a Linux symbolic link to the launcher. On Linux, allow launching if prompted, or run `sh ./Start-Server.command` in that folder.
+If the extracted folder contains launchers, double-click `Start-Server-Windows.cmd` on Windows, `Start-Server-macOS.command` on macOS, or `Start-Server-Linux.desktop` on Linux. Keep the launcher beside `server.py`. For desktop access, create a Windows shortcut, a Finder alias, or a Linux symbolic link to the launcher. On Linux, allow launching if prompted or use the manual startup commands below.
 
 The launcher uses an existing uv or downloads it from Astral into the local `.launcher-tools` directory. It prepares Python 3.12 and the Server dependencies. Keep the terminal open, enter the displayed address in Zotero, and click **Check Connection**. The default is `http://127.0.0.1:8890`. A second launch recognizes an existing PDF2zh service on that port. If Zotero already uses a different port, create `launcher-port.txt` beside `server.py` and enter just that port number (for example, `8891`). Subsequent double-clicks will use that port.
 
-For the published v4.1.8 archive, which predates these launchers, use the commands below.
+For a manual start, use the commands below.
 
 With uv, run `uv run --python 3.12 --with-requirements requirements.txt server.py` from the extracted Server directory. If you installed the requirements into an activated Python environment in step 2, use:
 
@@ -108,12 +108,12 @@ On the first real `pdf2zh_next` translation, the Server automatically:
 1. chooses the environment manager (uv for a fresh setup);
 2. probes PyPI, USTC, TUNA, Aliyun and optional custom indexes;
 3. finds or creates the canonical environment;
-4. installs the configured engine baseline (pdf2zh_next 2.10.2, BabelDOC 0.7.1 and PyMuPDF 1.28.2 on main);
+4. installs `pdf2zh_next 2.10.2+yk.1`, `BabelDOC 0.8.2+yk.1` and `PyMuPDF 1.28.2`;
 5. validates dependencies and DeepSeek V4 capability.
 
 If installation fails, retry later with `python update_packages.py`.
 
-## 6. Existing Users Upgrading to v4.1.0 / v4.1.1
+## 6. Updating an Existing Translation Environment
 
 If an existing uv or conda translation environment is found, the new Server asks once whether to perform a safe refresh:
 
@@ -182,7 +182,7 @@ The Server will not update your system Python environment in this mode. Runtime 
 Latest XPI:
 
 ```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi
+https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi
 ```
 
 Steps:
@@ -202,7 +202,7 @@ Steps:
 | `--enable_venv` | `True` | Enable managed translation environments |
 | `--env_tool` | `auto` | Keep existing uv/conda; prefer uv for a fresh environment |
 | `--check_update` | `True` | Check Server updates on startup |
-| `--update_source` | `gitee` | Preferred update source; both GitHub and Gitee are tried |
+| `--update_source` | `github` | Check YK GitHub Releases for Server updates |
 | `--enable_mirror` | `True` | Enable package-download source optimization |
 | `--skip_install` | `False` | Disable automatic environment creation/repair |
 
@@ -218,7 +218,7 @@ python server.py --env_tool=uv
 # Force conda
 python server.py --env_tool=conda
 
-# Prefer GitHub for Server updates (Gitee is still tried if GitHub fails)
+# Check YK GitHub Releases for Server updates
 python server.py --update_source=github
 
 # Allow LAN access (advanced)

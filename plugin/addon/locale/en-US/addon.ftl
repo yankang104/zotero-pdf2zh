@@ -7,6 +7,22 @@ prefs-menu-translate-mono = Translate to Monolingual PDF
 prefs-menu-translate-dual = Translate to Bilingual PDF
 
 operation-progress-title = PDF2zh
+operation-server-port-synced = Updated the local port from { $address }.
+operation-progress-details = Details
+operation-progress-close = Close
+operation-progress-cancel = Cancel translation
+operation-progress-cancelling = Cancelling…
+operation-progress-cancel-error = Could not confirm cancellation. Tracking will continue. { $detail }
+operation-progress-collapse = Collapse
+operation-progress-expand = Expand
+operation-progress-queued = Waiting to translate
+operation-progress-not-submitted = Connection lost. File not submitted.
+operation-progress-skipped = Cancelled
+operation-panel-submitting = Submitting…
+operation-panel-accepted = Submitted, waiting for translation…
+operation-panel-importing = Importing translation…
+operation-panel-done = Imported
+operation-panel-partial = Partial translation imported. Translated { $translated } of { $total } paragraphs. Check { $unresolved } on source page(s) { $pages }.
 operation-progress-processing = Preparing request...
 operation-progress-submitting = Submitting “{ $fileName }”...
 operation-progress-accepted = Submitted. { $action } “{ $fileName }” now
@@ -32,6 +48,7 @@ operation-error-single-file = Could not process { $fileName }
 operation-batch-started = Started { $count } file(s). Please wait.
 operation-batch-completed =
     { $kind ->
+        [partial] Succeeded: { $succeeded }, partially translated: { $partial }, failed: { $failed }, cancelled: { $cancelled }
         [cancelled] Finished. Succeeded: { $succeeded }, failed: { $failed }, cancelled: { $cancelled }
         [failed] Failed. { $failed } file(s) failed
         [mixed] Finished. Succeeded: { $succeeded }, failed: { $failed }
@@ -53,6 +70,7 @@ operation-error-wait-timeout = Timed out waiting for the result. The task may st
 operation-error-task-missing = The Server no longer has this task. Check the output folder before translating the PDF again.
 operation-error-task-pending = The task is still running. Check its progress on the Server.
 operation-error-flash-server = This Server cannot control thinking for deepseek-flash. No translation was submitted. Use a Server that supports this feature and try again.
+operation-error-rpm-server = This Server does not report support for per-provider RPM limits. No translation was submitted. Update the Server and Next engine, or clear RPM in the affected LLM API configurations.
 operation-error-result-empty = The Server returned an empty file for { $fileName }. Check the file in the Server output folder first.
 operation-error-result-invalid = The Server returned an invalid PDF for { $fileName }. Open the file in the Server output folder to check it.
 
@@ -61,7 +79,7 @@ operation-error-import-no-item = Zotero did not create an attachment.
 operation-error-import-file = Zotero could not import { $fileName }. Check that you can edit the library, or add the file manually from the Server output folder.
 
     Technical details: { $detail }
-operation-error-detail-truncated = See the Zotero debug log for the full error.
+operation-error-detail-truncated = Select Copy Error for the full error message.
 
 server-error-missing-address-title = Set the PDF2zh Server address
 server-error-missing-address-help = In Zotero Settings → PDF2zh, enter the address under “Python Server IP”, for example http://localhost:8890.
@@ -101,3 +119,27 @@ glossary-template-failed = Failed to save template: {$error}
 custom-service-server-required = This Server cannot use the custom model configuration. Update the Server or choose a built-in provider.
 custom-service-protocol-engine-required = This API protocol requires the PDF2zh_next engine.
 custom-service-protocol-server-required = Update the Server to use the selected API protocol.
+failover-consent = If translation fails, document text may be sent to other active providers. The Server will receive the credentials for all eligible providers. Each provider may charge for requests. Enable automatic switching?
+failover-count = Eligible providers ({ $count })
+failover-primary = Primary
+failover-current = Using { $current } · Round { $round } · Switches { $switches }
+failover-summary = Last provider { $current } · Rounds { $round } · Switches { $switches }
+failover-waiting = Waiting before the next round
+failover-usage = { $service } · Requests { $requests } · Failures { $failures } · Tokens { $tokens }
+failover-quota = Quota exceeded
+failover-timeout = Request timed out
+failover-network = Connection failed
+failover-invalid_response = Invalid response
+failover-unknown = Request failed
+failover-http-401 = HTTP 401 · Authentication failed
+failover-http-403 = HTTP 403 · Access denied
+failover-http-429 = HTTP 429 · Rate limit reached
+failover-http-502 = HTTP 502 · Bad gateway
+failover-http-503 = HTTP 503 · Service unavailable
+operation-error-failover-exhausted = All providers failed. Check credentials, quotas and connectivity before trying again.
+failover-disabled = Inactive
+failover-incomplete = Missing model, API key or required endpoint
+failover-incompatible = Unsupported by Next automatic switching
+failover-no-backup = No backup available. Only the primary provider will be used.
+operation-error-failover-primary = Select and activate a compatible primary provider in LLM API configuration or turn off automatic switching. Check the model, API key and endpoint.
+operation-error-failover-server = This Server does not support automatic switching for all selected providers and protocols. Update the Server and Next engine, disable unsupported backups or turn off automatic switching.

@@ -7,7 +7,10 @@ type ServerErrorKind =
     | "unexpected-response"
     | "http";
 
-export class ServerRequestError extends Error {
+// Expected file and server errors can be reported at the batch boundary.
+export class FileProcessingError extends Error {}
+
+export class ServerRequestError extends FileProcessingError {
     readonly kind: ServerErrorKind;
     readonly serverUrl: string;
     readonly phase: ServerRequestPhase;
@@ -27,6 +30,24 @@ export class ServerRequestError extends Error {
         this.phase = phase;
         this.status = status;
     }
+}
+
+export function isGatewayInterruption(status?: number): boolean {
+    return status === 502 || status === 503 || status === 504;
+}
+
+export function isConnectionFailure(
+    error: unknown,
+    includeGateway = false,
+): error is ServerRequestError {
+    return (
+        error instanceof ServerRequestError &&
+        (error.kind === "unreachable" ||
+            error.kind === "timeout" ||
+            (includeGateway &&
+                error.kind === "http" &&
+                isGatewayInterruption(error.status)))
+    );
 }
 
 export function errorMessage(error: unknown): string {
@@ -102,6 +123,9 @@ export async function withServerTransport<T>(
 
 export interface ServerCapabilities {
     customServices?: unknown;
+    llmRpm?: unknown;
+    llmFailover?: unknown;
+    llmFailoverServices?: unknown;
     llmApiProtocols?: unknown;
     deepseekFlashThinkingPatch?: unknown;
     tableModes?: unknown;
@@ -130,6 +154,7 @@ export async function fetchServerHealth(value: string, get: HealthTransport) {
         | (ServerCapabilities & {
               status?: unknown;
               version?: unknown;
+              message?: unknown;
               supportsGlossaryUpload?: unknown;
               recoverableJobs?: unknown;
               engines?: unknown;
@@ -219,4 +244,178 @@ export function formatServerRequestError(
         parts.push(text("server-error-details", { detail }));
     }
     return parts.join("\n\n");
+}
+
+export const LOCAL_PORT_POOL = [
+    8890, 8891, 8892, 8893, 8894, 8895, 8896, 8897, 8898, 8899,
+] as const;
+
+export async function readLocalPortDiscoveryFile(): Promise<number | null> {
+    const env = (globalThis as any).Services?.env;
+    if (!env) return null;
+    const home = env.get("HOME") || env.get("USERPROFILE");
+    if (!home) return null;
+    const file = PathUtils.join(home, ".zotero-pdf2zh", "server-port.json");
+    if (!(await IOUtils.exists(file))) return null;
+    const { port } = (await IOUtils.readJSON(file)) as { port: number };
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error("Invalid PDF2zh Server discovery port");
+    }
+    return port;
+}
+
+export async function discoverLocalServerHealth(
+    value: string,
+    get: HealthTransport,
+    options: {
+        probeGet?: HealthTransport;
+        readDiscoveryPort?: () => Promise<number | null>;
+        portPool?: readonly number[];
+    } = {},
+) {
+    const address = normalizeServerAddress(value);
+    try {
+        return {
+            ...(await probeServerHealth(address, get)),
+            autoSynced: false,
+        };
+    } catch (primaryError) {
+        if (!(primaryError instanceof ServerRequestError)) throw primaryError;
+        const URLConstructor =
+            typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
+        const configured = new URLConstructor(address);
+        if (
+            configured.protocol !== "http:" ||
+            configured.pathname !== "/" ||
+            configured.username ||
+            configured.password ||
+            !["localhost", "127.0.0.1", "[::1]"].includes(configured.hostname)
+        ) {
+            throw primaryError;
+        }
+        const ports = new Set<number>();
+        if (options.readDiscoveryPort) {
+            try {
+                const port = await options.readDiscoveryPort();
+                if (port !== null) ports.add(port);
+            } catch (error) {
+                // The discovery file is optional. The fixed loopback pool still applies.
+                console.warn(
+                    "PDF2zh discovery file could not be read:",
+                    errorMessage(error),
+                );
+            }
+        }
+        for (const port of options.portPool ?? LOCAL_PORT_POOL) ports.add(port);
+        ports.delete(Number(configured.port || "80"));
+        const probes = await Promise.allSettled(
+            [...ports].map((port) => {
+                const url = new URLConstructor(address);
+                url.port = String(port);
+                return probeServerHealth(url.origin, options.probeGet ?? get);
+            }),
+        );
+        const matches = [];
+        for (const probe of probes) {
+            if (probe.status === "rejected") {
+                if (!(probe.reason instanceof ServerRequestError))
+                    throw probe.reason;
+            } else if (
+                probe.value.capabilities.message === "PDF2zh Server is running"
+            ) {
+                matches.push(probe.value);
+            }
+        }
+        if (matches.length === 0) throw primaryError;
+        if (matches.length > 1) {
+            const activePorts = matches
+                .map((h) => new URLConstructor(h.serverUrl).port)
+                .join(", ");
+            throw new ServerRequestError(
+                "unexpected-response",
+                address,
+                "check",
+                `Multiple PDF2zh Servers found on ports ${activePorts}. Select the intended Server address in settings.`,
+            );
+        }
+        return { ...matches[0], autoSynced: true };
+    }
+}
+
+export interface ActionableErrorDialogOptions {
+    title?: string;
+    message: string;
+    serverUrl?: string;
+    copyText?: string;
+    locale?: string;
+    promptService?: {
+        BUTTON_POS_0: number;
+        BUTTON_POS_1: number;
+        BUTTON_POS_2: number;
+        BUTTON_TITLE_IS_STRING: number;
+        confirmEx: (
+            parent: unknown,
+            dialogTitle: string,
+            text: string,
+            buttonFlags: number,
+            button0Title: string | null,
+            button1Title: string | null,
+            button2Title: string | null,
+            checkMsg: string | null,
+            checkState: { value: boolean },
+        ) => number;
+    };
+    openUrl?: (url: string) => void;
+    copyToClipboard?: (text: string) => void;
+    fallbackAlert?: (message: string) => void;
+}
+
+export function showActionableErrorDialog(
+    options: ActionableErrorDialogOptions,
+) {
+    const prompt =
+        options.promptService ?? (globalThis as any).Services?.prompt;
+    if (!prompt) {
+        (options.fallbackAlert ?? ztoolkit.getGlobal("alert"))(options.message);
+        return;
+    }
+    const parent =
+        typeof Zotero === "undefined" ? null : Zotero.getMainWindow();
+    const zh = (
+        options.locale ?? (typeof Zotero === "undefined" ? "en" : Zotero.locale)
+    )
+        .toLowerCase()
+        .startsWith("zh");
+    const copyLabel = zh ? "复制错误信息" : "Copy Error";
+    const web = options.serverUrl;
+    const flags =
+        (prompt.BUTTON_POS_0 |
+            prompt.BUTTON_POS_1 |
+            (web ? prompt.BUTTON_POS_2 : 0)) *
+        prompt.BUTTON_TITLE_IS_STRING;
+    const clicked = prompt.confirmEx(
+        parent,
+        options.title ?? "Zotero PDF2zh (YK)",
+        options.message,
+        flags,
+        zh ? "关闭" : "Close",
+        web
+            ? zh
+                ? "打开网页日志与自检"
+                : "Open Web Logs & Doctor"
+            : copyLabel,
+        web ? copyLabel : null,
+        null,
+        { value: false },
+    );
+    if (clicked === 1 && web) {
+        (options.openUrl ?? Zotero.launchURL)(
+            normalizeServerAddress(web) + "/#doctor",
+        );
+    } else if (clicked === (web ? 2 : 1)) {
+        (
+            options.copyToClipboard ??
+            Zotero.Utilities.Internal.copyTextToClipboard
+        )(options.copyText ?? options.message);
+    }
 }

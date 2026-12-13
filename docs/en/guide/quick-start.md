@@ -9,6 +9,8 @@ Before you begin, make sure you have:
 - [Python 3.12](https://www.python.org/downloads/)
 - [Zotero 7–11](https://www.zotero.org/download/)
 
+This YK v4.2.1 release includes CPython 3.12 wheels for Windows x64. Other platforms need Rust (including Cargo) and native build tools to compile BabelDOC. Setup needs internet access for third-party dependencies, models and fonts; online translation sends text to the selected provider.
+
 ::: tip Note
 On Windows use a folder your account can write to. Open CMD or PowerShell there.
 :::
@@ -29,14 +31,14 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 ### Step 2: Download and Setup
 
-On Windows, [download server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip), extract it, and open CMD or PowerShell in the folder containing `server.py` and `requirements.txt`. On macOS or Linux use the following commands.
+On Windows x64, [download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip), extract it, and open CMD or PowerShell in the folder containing `server.py` and `requirements.txt`. Other platforms need Rust and native build tools to compile BabelDOC. On macOS or Linux use the following commands.
 
 ```shell
 # Create project folder
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # Download and extract server from the latest Release
-curl -L -o server.zip https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # Enter server folder
@@ -52,7 +54,7 @@ uv run --python 3.12 --with-requirements requirements.txt server.py
 
 ### Step 3: Install Plugin
 
-1. Download the latest plugin: [XPI release](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
+1. Download the latest plugin: [XPI release](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
 2. In Zotero, open "Tools → Add-ons"
 3. Drag the xpi file into the add-ons window
 4. Restart Zotero if needed

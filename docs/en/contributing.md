@@ -66,7 +66,7 @@ cd zotero-pdf2zh
 
 3. Add upstream repository:
 ```bash
-git remote add upstream https://github.com/guaguastandup/zotero-pdf2zh.git
+git remote add upstream https://github.com/yankang104/zotero-pdf2zh.git
 ```
 
 4. Create a new branch:
@@ -163,7 +163,7 @@ npm run docs:dev
 
 - [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 - 📖 Check [FAQ](/en/guide/faq/)
-- 🐛 [Submit an Issue](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- 🐛 [Submit an Issue](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ---
 
@@ -199,7 +199,7 @@ The following features are being planned or already have implementation plans. P
 | ❌ | llmapi-table double-click popup | Not implementing at this time |
 
 ::: tip Suggestion
-If you have new feature suggestions, please submit a [Feature Request](https://github.com/guaguastandup/zotero-pdf2zh/issues) first for discussion to avoid duplicate development.
+If you have new feature suggestions, please submit a [Feature Request](https://github.com/yankang104/zotero-pdf2zh/issues) first for discussion to avoid duplicate development.
 :::
 
 ---

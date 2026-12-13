@@ -1,10 +1,70 @@
 """Real issue-derived error explanations and conservative non-matches."""
 
+import json
 import unittest
-from utils.error_catalog import classify_error_message, classify_error_blob
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from utils.error_catalog import (
+    ERROR_RULES, classify_error_message, classify_error_blob, error_info,
+    read_unknown_errors, record_unknown_error,
+)
 
 
 class ErrorCatalogTests(unittest.TestCase):
+    def test_report_and_historical_codes_have_stable_descriptions(self):
+        self.assertEqual(error_info("TRANSLATION_REPORT_INVALID"), {
+            "errorCode": "TRANSLATION_REPORT_INVALID",
+            "userMessage": "翻译引擎没有提供有效的翻译报告。",
+            "hint": "请核对 Next 和 BabelDOC 是否为配套版本。",
+        })
+        for code in ("NO_TRANSLATABLE_CONTENT", "NO_TRANSLATED_TEXT",
+                     "API_CLIENT_RESTRICTED", "API_PROVIDER_OVERLOADED"):
+            self.assertTrue(error_info(code)["hint"])
+        for rule in ERROR_RULES:
+            self.assertEqual(error_info(rule["code"])["userMessage"], rule["user"])
+
+    def test_fatal_error_takes_priority_over_previous_retries(self):
+        self.assertEqual(
+            classify_error_message("HTTP 429: insufficient_quota")["errorCode"],
+            "API_QUOTA_EXCEEDED",
+        )
+        log = "WARNING: Retrying request after HTTP 429 in 1.0 seconds\n"
+        self.assertEqual(classify_error_blob(log)["errorCode"], "UNKNOWN_ERROR")
+        self.assertEqual(classify_error_blob(log + "FileNotDecryptedError")["errorCode"],
+                         "PDF_ENCRYPTED_OR_CORRUPTED")
+
+    def test_unexpected_rule_errors_propagate(self):
+        with patch.dict(ERROR_RULES[0], match=lambda *_: 1 / 0):
+            with self.assertRaises(ZeroDivisionError):
+                classify_error_blob("sample error")
+
+    def test_unknown_error_ledger_stores_only_fingerprints_and_metadata(self):
+        with TemporaryDirectory() as root:
+            path = Path(root, "unknown_errors.json")
+            for step in (12, 43):
+                fp = record_unknown_error(
+                    f"Traceback:\n  File '/Users/alice/app.py'\nPrivate prompt at step {step}",
+                    log_dir=root, engine="pdf2zh_next", error_type="RuntimeError", exit_code=1,
+                )
+            raw = path.read_text(encoding="utf-8")
+            self.assertNotIn("Private prompt", raw)
+            self.assertNotIn("alice", raw)
+            rows = json.loads(raw)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["count"], 2)
+            self.assertEqual(read_unknown_errors(root)[0]["fingerprint"], fp)
+            rows[0]["sample"] = "legacy private text"
+            path.write_text(json.dumps(rows), encoding="utf-8")
+            self.assertNotIn("legacy private text", str(read_unknown_errors(root)))
+            record_unknown_error("new error", log_dir=root)
+            self.assertNotIn("legacy private text", path.read_text(encoding="utf-8"))
+            path.write_text("{", encoding="utf-8")
+            with self.assertRaises(json.JSONDecodeError):
+                record_unknown_error("new error", log_dir=root)
+            self.assertEqual(path.read_text(encoding="utf-8"), "{")
+
     def test_bitstring_5_import_regression_issue_366(self):
         result = classify_error_blob(
             'File ".../pdf_creater.py", line 16, in <module>\n'
@@ -25,6 +85,41 @@ class ErrorCatalogTests(unittest.TestCase):
                 "errorCode"
             ], "API_AUTH_FAILED",
         )
+
+    def test_provider_429_preserves_only_explicit_request_windows(self):
+        for text, requests, window, unit, description in (
+            ("Error code: 429 - You have reached the request limit: maximum 12 requests in 1 minutes",
+             12, 1, "minute", "每分钟最多 12 次请求"),
+            ("RuntimeError: HTTP 429: maximum 3 requests in 15 seconds",
+             3, 15, "second", "每 15 秒最多 3 次请求"),
+            ("openai.RateLimitError: Error code: 429 - You have reached the request\n"
+             "  limit: maximum 1 request in 2\n  minutes",
+             1, 2, "minute", "每 2 分钟最多 1 次请求"),
+        ):
+            with self.subTest(text=text):
+                result = classify_error_blob(text + " private-body sk-test-secret")
+                self.assertEqual(result["errorCode"], "API_RATE_LIMIT")
+                self.assertEqual(result.get("rateLimit"), {
+                    "requests": requests, "window": window, "unit": unit,
+                })
+                self.assertIn(description, result["userMessage"])
+                self.assertNotIn("private-body", str(result))
+                self.assertNotIn("sk-test-secret", str(result))
+
+    def test_generic_429_never_borrows_a_window_or_overrides_quota(self):
+        generic = error_info("API_RATE_LIMIT")
+        for text in (
+            "HTTP 429: retry after 35 seconds",
+            "HTTP 429: maximum 5000 tokens in 1 minute",
+            "HTTP 429: maximum 1 request in 0 seconds",
+            "HTTP 429: maximum 4 requests in 2 hours",
+            "HTTP 429: maximum 12 requests in 1 minute\nHTTP 429: Too Many Requests",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(classify_error_blob(text), generic)
+        self.assertEqual(classify_error_blob(
+            "HTTP 429: maximum 12 requests in 1 minute\nHTTP 429: insufficient_quota"
+        ), error_info("API_QUOTA_EXCEEDED"))
 
     def test_client_restriction_in_wrapped_engine_log(self):
         result = classify_error_blob(

@@ -5,9 +5,6 @@ services:
         build:
             context: ..
             dockerfile: docker2/Dockerfile
-            args:
-                # 开发版同样基于 next 引擎镜像
-                - ZOTERO_PDF2ZH_FROM_IMAGE=awwaawwa/pdfmathtranslate-next:latest
         container_name: zotero-pdf2zh-dev
         restart: unless-stopped
         ports:

@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: "Zotero PDF2zh"
+  name: "Zotero PDF2zh (YK)"
   text: "Translate PDFs using PDF2zh and PDF2zh_next in Zotero"
   tagline: A Zotero plugin for PDF translation with format preservation
   image:
@@ -12,6 +12,9 @@ hero:
     - theme: brand
       text: Get Started
       link: /en/guide/installation
+    - theme: alt
+      text: Download YK
+      link: https://github.com/yankang104/zotero-pdf2zh/releases/latest
     - theme: alt
       text: Translation Environment Updates
       link: /en/guide/package-update
@@ -66,5 +69,5 @@ See [Translation Environment Install & Update](/en/guide/package-update).
 
 ## Get Help
 
-- [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 - For community group information, see the latest project README.

@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
-from package_server import ROOT, package_contents, server_manifest, verify_runtime_modules
+from package_server import ROOT, add_windows_wheels, package_contents, server_manifest, verify_runtime_modules
 
 EDITOR_ASSETS = (
     'content/llmApiEditor.xhtml',
@@ -71,7 +71,7 @@ def verify_xpi(root, xpi, version):
     return addon_id
 
 
-def verify_server_zip(root, server_zip, version):
+def verify_server_zip(root, server_zip, version, wheel_dir=None):
     files = read_archive(server_zip)
     if 'server/server.py' not in files:
         raise ValueError('Server ZIP does not contain server/server.py')
@@ -87,7 +87,10 @@ def verify_server_zip(root, server_zip, version):
     if manifest != server_manifest(server_zip, files):
         raise ValueError('Server manifest does not match server.zip')
     verify_runtime_modules(files)
-    compare_contents('Server ZIP', files, package_contents(root))
+    expected = package_contents(root)
+    if wheel_dir is not None:
+        add_windows_wheels(expected, wheel_dir)
+    compare_contents('Server ZIP', files, expected)
     return files
 
 
@@ -121,12 +124,13 @@ def main():
     parser.add_argument('--tag', required=True)
     parser.add_argument('--xpi', required=True, type=Path)
     parser.add_argument('--server-zip', required=True, type=Path)
+    parser.add_argument('--wheel-dir', type=Path)
     args = parser.parse_args()
     version = args.tag.removeprefix('v')
     try:
         addon_id = verify_xpi(ROOT, args.xpi, version)
         verify_update_manifests(args.xpi, addon_id, version)
-        files = verify_server_zip(ROOT, args.server_zip, version)
+        files = verify_server_zip(ROOT, args.server_zip, version, args.wheel_dir)
         smoke_server(files, version)
     except (BadZipFile, OSError, ValueError, KeyError, SyntaxError, subprocess.SubprocessError) as exc:
         parser.exit(1, f'Release artifact verification failed: {exc}\n')

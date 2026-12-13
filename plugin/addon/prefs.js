@@ -13,6 +13,8 @@ pref("__prefsPrefix__.service", "bing");
 pref("__prefsPrefix__.serviceSelect", "bing");
 pref("__prefsPrefix__.next_service", "siliconflowfree");
 pref("__prefsPrefix__.next_serviceSelect", "siliconflowfree");
+pref("__prefsPrefix__.llmFailover", false);
+pref("__prefsPrefix__.llmFailoverConsent", false);
 
 pref("__prefsPrefix__.skipLastPages", 0);
 pref("__prefsPrefix__.threadNum", 4);

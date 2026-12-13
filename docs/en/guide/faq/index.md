@@ -27,5 +27,5 @@ When encountering problems, please troubleshoot in the following order:
 
 ## Get More Help
 
-- 💬 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- 💬 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 - [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)

@@ -122,7 +122,7 @@
 
 4. **仍未解决**
    - 阅读 [有效提问指南](./asking-questions.md)
-   - 在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 提问
+   - 在 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提问
    - 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 
 ---
@@ -141,7 +141,7 @@
 
 ## 获取更多帮助
 
-- 💬 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- 💬 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 - 👥 在 [仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件) 查看目前可加入的群和入群口令。
 
 ::: warning 提问规则

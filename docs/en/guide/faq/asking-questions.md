@@ -19,4 +19,4 @@ Before asking, please:
 ## Get Help
 
 - [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
-- **GitHub Issues**: [Submit Issue](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- **GitHub Issues**: [Submit Issue](https://github.com/yankang104/zotero-pdf2zh/issues)

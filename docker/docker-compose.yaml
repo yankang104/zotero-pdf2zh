@@ -1,5 +1,20 @@
 services:
+    pdf2zh-engine:
+        image: zotero-pdf2zh-next:yk
+        pull_policy: never
+        build:
+            context: ..
+            dockerfile: docker2/Dockerfile
+            target: engine
+            args:
+                SERVER_URL: ${ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL:-}
+                GITHUB_PROXY_PREFIX: ${ZOTERO_PDF2ZH_GITHUB_PROXY_PREFIX:-}
+        command: ["python", "-m", "pip", "check"]
+
     pdf2zh-server:
+        depends_on:
+            pdf2zh-engine:
+                condition: service_completed_successfully
         image: zotero-pdf2zh
         container_name: zotero-pdf2zh
         build:
@@ -12,7 +27,7 @@ services:
         environment:
             PORT: "8890"
             TZ: Asia/Shanghai
-            ZOTERO_PDF2ZH_FROM_IMAGE: awwaawwa/pdfmathtranslate-next:latest
+            ZOTERO_PDF2ZH_FROM_IMAGE: ${ZOTERO_PDF2ZH_FROM_IMAGE:-zotero-pdf2zh-next:yk}
         volumes:
             - ./translated:/app/server/translated
             - ./config:/app/server/config

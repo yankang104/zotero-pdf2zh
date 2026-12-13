@@ -75,15 +75,16 @@ class TableProcessTests(unittest.TestCase):
 class TableVersionFallbackTests(unittest.TestCase):
     def test_runner_fallback_enables_native_tables_without_installing_hooks(self):
         for mode in ("fixed", "preserve"):
-            for existing_flag in ([], ["--translate-table-text"]):
-                with self.subTest(mode=mode, existing_flag=existing_flag):
+            with tempfile.TemporaryDirectory() as temp:
+                settings = Path(temp, "settings.toml")
+                settings.write_text("[pdf]\ntranslate_table_text = false\n", encoding="utf-8")
+                with self.subTest(mode=mode):
                     arguments = [
                         "table_runner.py",
                         mode,
                         "paper.pdf",
                         "--config-file",
-                        "settings.toml",
-                        *existing_flag,
+                        str(settings),
                     ]
                     observed = []
 
@@ -99,7 +100,7 @@ class TableVersionFallbackTests(unittest.TestCase):
                     install = Mock(side_effect=AssertionError("unexpected hook"))
                     with (
                         patch.object(sys, "argv", arguments),
-                        patch("importlib.metadata.version", return_value="0.7.0"),
+                        patch("importlib.metadata.version", return_value="0.8.2"),
                         patch(
                             "importlib.metadata.distribution",
                             return_value=SimpleNamespace(entry_points=[entry]),
@@ -113,9 +114,10 @@ class TableVersionFallbackTests(unittest.TestCase):
                         self.assertEqual(table_runner.main(), 17)
                     install.assert_not_called()
                     self.assertEqual(observed[0], "pdf2zh_next")
-                    self.assertEqual(observed.count("--translate-table-text"), 1)
+                    self.assertNotIn("--translate-table-text", observed)
+                    self.assertTrue(toml.load(settings)["pdf"]["translate_table_text"])
                     self.assertNotIn(mode, observed)
-                    self.assertIn("settings.toml", observed)
+                    self.assertIn(str(settings), observed)
 
 
 if __name__ == "__main__":

@@ -13,8 +13,10 @@ Upgrade, then run `python update_packages.py --env-tool conda`. This release ins
 If you only use one engine (pdf2zh_next or pdf2zh) and have Python 3.12 globally, you can skip virtual environment management:
 
 ```shell
-# Current main baseline for pdf2zh_next, in the Python environment used for the Server
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
+# Run in the extracted server folder, using the same Python environment as the Server.
+# YK v4.2.1 bundles CPython 3.12 wheels for Windows x64. On other platforms, first
+# build BabelDOC with Rust, Cargo and native build tools. Place matching YK wheels in server/wheels.
+python -m pip install -r requirements.txt --find-links wheels pdf2zh_next==2.10.2+yk.1 BabelDOC==0.8.2+yk.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 python server.py --enable_venv=False
 ```
 

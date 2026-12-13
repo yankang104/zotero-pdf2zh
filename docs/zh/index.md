@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: "Zotero PDF2zh"
+  name: "Zotero PDF2zh (YK)"
   text: ""
   tagline: 完美保留原文格式的 Zotero PDF 翻译插件
   image:
@@ -12,6 +12,9 @@ hero:
     - theme: brand
       text: 快速开始
       link: /zh/guide/installation
+    - theme: alt
+      text: 下载 YK 最新版
+      link: https://github.com/yankang104/zotero-pdf2zh/releases/latest
     - theme: alt
       text: 翻译环境更新说明
       link: /zh/guide/package-update
@@ -66,7 +69,7 @@ features:
 
 ## 获取帮助
 
-- [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 - QQ 群信息请以项目 GitHub 首页最新说明为准。
 
 ## Star History

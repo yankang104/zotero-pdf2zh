@@ -27,9 +27,10 @@ Zotero PDF2zh 是一个在 Zotero 中使用 PDF2zh 和 PDF2zh_next 进行 PDF �
 
 ## 项目链接
 
-- [GitHub 仓库](https://github.com/guaguastandup/zotero-pdf2zh)
-- [插件下载](https://github.com/guaguastandup/zotero-pdf2zh/releases)
-- [问题反馈](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- [YK GitHub 仓库](https://github.com/yankang104/zotero-pdf2zh)
+- [YK 插件、Server 和 Docker 构建包](https://github.com/yankang104/zotero-pdf2zh/releases/latest)
+- [原项目和作者 guaguastandup](https://github.com/guaguastandup/zotero-pdf2zh)
+- [问题反馈](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ## 致谢
 
@@ -52,12 +53,12 @@ Zotero PDF2zh 是一个在 Zotero 中使用 PDF2zh 和 PDF2zh_next 进行 PDF �
 
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 
-本项目采用 GNU Affero General Public License v3（AGPLv3）。个人和企业均可依照协议使用、修改和分发，包括用于商业目的。项目不另行提供商业许可证。官方安装包可在 [GitHub Releases](https://github.com/guaguastandup/zotero-pdf2zh/releases) 免费下载。完整条款见[项目 LICENSE](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)。
+本项目采用 GNU Affero General Public License v3（AGPLv3）。个人和企业均可依照协议使用、修改和分发，包括用于商业目的。项目不另行提供商业许可证。官方安装包可在 [GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases) 免费下载。完整条款见[项目 LICENSE](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)。
 
 ## 联系方式
 
 - QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
-- GitHub Issues：[提交问题](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+- GitHub Issues：[提交问题](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 ## Star History
 

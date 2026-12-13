@@ -2,17 +2,21 @@
 
 ![Zotero PDF2zh](../favicon@0.5x.svg)
 
-<h2 id="title">Zotero PDF2zh</h2>
+<h2 id="title">Zotero PDF2zh (YK)</h2>
 
 [![zotero target version](https://img.shields.io/badge/Zotero-7--11-blue?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/download/)
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
-![Downloads release](https://img.shields.io/github/downloads/guaguastandup/zotero-pdf2zh/total?color=yellow)
-[![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
-[![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/guaguastandup/zotero-pdf2zh)
+![Downloads release](https://img.shields.io/github/downloads/yankang104/zotero-pdf2zh/total?color=yellow)
+[![License](https://img.shields.io/github/license/yankang104/zotero-pdf2zh)](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)
+[![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/yankang104/zotero-pdf2zh)
 
-Use [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) and [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) in Zotero for PDF translation
+Use [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) and [PDF2zh_next](https://github.com/yankang104/PDFMathTranslate-next) in Zotero for PDF translation
 
-Version v4.1.8 | [Old version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+[YK v4.2.1](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
+
+Windows x64 wheels for CPython 3.12 are included. Other platforms need Rust and Cargo to compile BabelDOC. Setup downloads third-party dependencies, models and fonts. Online translation sends text to your chosen provider. Docker users build locally using the included instructions.
+
+Based on [guaguastandup/zotero-pdf2zh](https://github.com/guaguastandup/zotero-pdf2zh)
 
 **📝 Available Languages:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -29,14 +33,13 @@ This guide will walk you through the installation and configuration of the Zoter
 
 - Go to the FAQ: [FAQ](#frequently-asked-questions-faq)
 - Ask basic questions (like how to install Python, conda, etc.) to AI
-- Ask in GitHub Issues
-- [Current QQ groups](../README.md#如何使用本插件)
+- Ask in [YK GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 # Installation Guide
 
 **Message to copy to your Agent**
 
-> Follow the official guide at <https://zotero-pdf2zh.github.io/zh/guide/agent-install.html> to set up Zotero PDF2zh. Check my existing installation, help me choose a translation service, let me enter my own API key if needed, and show me how to translate one page. For a local Server, help me create and test a double-click launcher.
+> Follow the YK installation guide at <https://github.com/yankang104/zotero-pdf2zh#readme> to set up Zotero PDF2zh (YK). Check my existing installation, help me choose a translation service, let me enter my own API key if needed, and show me how to translate one page. For a local Server, help me create and test a double-click launcher.
 
 ## Step 0: Install Python and Zotero
 
@@ -79,14 +82,14 @@ conda --version
 
 ## Step 2: Download Project Files
 
-On Windows, download [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip), extract it and open CMD or PowerShell in the folder containing both server.py and requirements.txt. The shell commands below are for macOS/Linux.
+On Windows x64, extract [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) and run `server/Start-Server-Windows.cmd`. Use the address printed in the terminal. For a manual setup, open CMD or PowerShell in the folder containing `server.py` and `requirements.txt`. The download commands below are for macOS and Linux.
 
 ```shell
 # 1. Create and enter zotero-pdf2zh folder
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # 2. Download and extract server folder
-curl -fLO https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # 3. Enter server folder
@@ -147,8 +150,8 @@ The translation function depends on this Python script, **you need to keep the s
 - Python version: 3.12
 - Auto install dependencies: Enabled
 - Auto check updates: Enabled
-- Update source: gitee
-- Port: 8890
+- Update source: [YK GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases)
+- Port: 8891
 - Mirror source: USTC
 
 ### Common Command Line Parameters
@@ -158,13 +161,12 @@ The translation function depends on this Python script, **you need to keep the s
 | Basic startup | Default configuration | `python server.py` |
 | `--port` | Change port number | `python server.py --port=9999` |
 | `--check_update` | Auto check for updates | `python server.py --check_update=False` |
-| `--update_source` | Update source selection | `python server.py --update_source="github"` |
+| `--update-mode` | `prompt` / `notify` / `off` | `python server.py --update-mode=notify` |
 | `--enable_mirror` | Mirror acceleration | `python server.py --enable_mirror=False` |
 | `--mirror_source` | Custom mirror source | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Windows exe mode | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
 ::: tip Note
-- update_source options: `github` / `gitee` (default)
 - mirror_source default: USTC mirror
 :::
 
@@ -172,11 +174,10 @@ The translation function depends on this Python script, **you need to keep the s
 
 - If using uv method, don't move server folder or rename it after installation (affects virtual environment path).
 - If using conda method, virtual environment is stored in conda's envs directory, server folder can be safely moved.
-- If update check fails on startup, switch update source based on network: `python server.py --update_source="gitee"` or `python server.py --update_source="github"`
 
 ## Step 4: Download and Install Plugin
 
-Download v4.1.8 [here](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
+Download YK [here](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
 
 In Zotero, open "Tools → Plugins", drag the xpi file to install. Restart Zotero if needed.
 
@@ -186,7 +187,7 @@ In Zotero, open "Tools → Plugins", drag the xpi file to install. Restart Zoter
 
 - Switch between `pdf2zh`/`pdf2zh_next` translation engines
 
-- Optionally use [Wenyi](../docs/en/guide/configuration.md#wenyi-engine-first-version) with matching main-source plugin and Server builds for mono or bilingual output.
+- Optionally use [Wenyi](../docs/en/guide/configuration.md#wenyi-engine-first-version) with the plugin and Server from the same YK release for mono or bilingual output.
 
 **Translation Engine Comparison**
 
@@ -202,7 +203,7 @@ In Zotero, open "Tools → Plugins", drag the xpi file to install. Restart Zoter
 | **OCR Compatibility** | ❌ Not supported | ✅ Supports OCR compatibility & auto-OCR |
 | **Watermark Removal** | ❌ Not supported | ✅ Supports watermark-free mode |
 | **Supported Services** | Relatively fewer | Supports more services (including free siliconflowfree) |
-| **Upstream Project** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
+| **Upstream Project** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) |
 
 ::: tip Recommendation
 Unless you need custom fonts or require maximum speed, we recommend using **PDF2ZH Next** engine.
@@ -302,7 +303,7 @@ python server.py --enable_venv=False
 A:
 - Check the plugin and Server versions against the current release.
 - Keep server.py running
-- Check if port 8890 is occupied
+- Check if port 8891 is occupied
 - Try switching ports
 - Check firewall and antivirus
 
@@ -315,7 +316,7 @@ A: pdf2zh_next downloads assets on first run. This is slow. You can download the
 **Q: DLL initialization routine failed?**
 
 A:
-- Check the failing DLL and Python architecture, then follow the [environment guide](https://zotero-pdf2zh.github.io/en/guide/faq/environment.html).
+- Check the failing DLL and Python architecture, then follow the [environment guide](../docs/en/guide/faq/environment.md).
 
 ### About Remote Services
 
@@ -341,7 +342,7 @@ A:
 - Read the guide carefully
 - Copy terminal output to txt
 - Screenshot Zotero settings
-- Share all three in QQ group with: what you've checked, methods tried, tutorials watched
+- [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) — Report the issue with steps to reproduce it and remove API keys from logs and screenshots.
 
 # Acknowledgments
 
@@ -356,7 +357,7 @@ Thanks to all contributors!
 
 <a href="https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors"> <img src="https://contrib.rocks/image?repo=guaguastandup/zotero-pdf2zh" /></a>
 
-# How to Support Me
+# Support the original author (guaguastandup)
 
 💐 Free and open-source plugin, your support keeps me going!
 
@@ -366,4 +367,4 @@ Thanks to all contributors!
 
 # Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=guaguastandup/zotero-pdf2zh&type=Date)](https://www.star-history.com/#guaguastandup/zotero-pdf2zh&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=yankang104/zotero-pdf2zh&type=Date)](https://www.star-history.com/#yankang104/zotero-pdf2zh&Date)

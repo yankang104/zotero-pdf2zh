@@ -256,3 +256,31 @@ test("connection tests omit upload context, and explicit rejections do not look 
     assert.match(upload, /server-error-phase-rejected/);
     assert.doesNotMatch(upload, /server-error-phase-submit/);
 });
+
+test("the native error dialog can open the active Server doctor or copy full details", async () => {
+    const { showActionableErrorDialog } = await import(
+        "../src/modules/pdf2zhServerErrors.ts"
+    );
+    const opened: string[] = [];
+    const copied: string[] = [];
+    let action = 1;
+    const options = {
+        message: "short",
+        copyText: "full details",
+        serverUrl: "http://localhost:8893/",
+        promptService: {
+            BUTTON_POS_0: 1,
+            BUTTON_POS_1: 256,
+            BUTTON_POS_2: 65536,
+            BUTTON_TITLE_IS_STRING: 127,
+            confirmEx: () => action,
+        },
+        openUrl: (url: string) => opened.push(url),
+        copyToClipboard: (text: string) => copied.push(text),
+    };
+    showActionableErrorDialog(options);
+    action = 2;
+    showActionableErrorDialog(options);
+    assert.deepEqual(opened, ["http://localhost:8893/#doctor"]);
+    assert.deepEqual(copied, ["full details"]);
+});

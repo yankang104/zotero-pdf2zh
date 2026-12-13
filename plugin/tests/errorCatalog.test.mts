@@ -41,6 +41,78 @@ test("known API authentication and unknown balances are distinct", () => {
     );
 });
 
+test("provider windows are localized without exposing the command or response", () => {
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    try {
+        for (const [locale, minute, seconds] of [
+            ["zh-CN", /每分钟最多 12 次请求/, /每 15 秒最多 1 次请求/],
+            ["en-US", /12 requests per minute\b/, /1 request per 15 seconds/],
+        ] as const) {
+            globals.Zotero = { locale };
+            for (const [rateLimit, expected] of [
+                [{ requests: 12, window: 1, unit: "minute" }, minute],
+                [{ requests: 1, window: 15, unit: "second" }, seconds],
+            ] as const) {
+                const out = presentableError(
+                    "CalledProcessError: private-command",
+                    {
+                        errorCode: "API_RATE_LIMIT",
+                        userMessage: "private-body",
+                        hint: "sk-test-secret",
+                        rateLimit,
+                    },
+                );
+                assert.match(out, /HTTP 429/);
+                assert.match(out, expected);
+                assert.doesNotMatch(
+                    out,
+                    /private-|sk-test-secret|CalledProcessError/,
+                );
+            }
+        }
+    } finally {
+        globals.Zotero = original;
+    }
+});
+
+test("legacy 429 text supplies only explicit windows and never exposes the body", () => {
+    const raw =
+        "Error code: 429 - You have reached the request limit: maximum 12 requests in 1 minutes private-body";
+    for (const data of [undefined, { errorCode: "API_RATE_LIMIT" }]) {
+        const out = presentableError(raw, data);
+        assert.match(out, /每分钟最多 12 次请求/);
+        assert.doesNotMatch(out, /private-body/);
+    }
+    const quota = presentableError("HTTP 429: insufficient_quota private-body");
+    assert.match(quota, /余额不足/);
+    assert.doesNotMatch(quota, /private-body|QPS/);
+    const retry = presentableError(`${raw}\nHTTP 429: retry after 35 seconds`);
+    assert.match(retry, /HTTP 429/);
+    assert.doesNotMatch(retry, /12|35|private-body/);
+});
+
+test("generic throttle and invalid metadata never invent a limit or display untrusted fields", () => {
+    for (const rateLimit of [
+        undefined,
+        { requests: "12 private-body", window: 1, unit: "minute" },
+        { requests: 12, window: 0, unit: "minute" },
+        { requests: 12, window: 1, unit: "private-body" },
+        { requests: 12.5, window: 1, unit: "minute" },
+    ]) {
+        const out = presentableError(
+            "HTTP 429: retry after 35 seconds private-body",
+            {
+                errorCode: "API_RATE_LIMIT",
+                rateLimit,
+                errorFingerprint: "private-body",
+            },
+        );
+        assert.match(out, /HTTP 429/);
+        assert.doesNotMatch(out, /12|35|private-body/);
+    }
+});
+
 test("already-friendly server message passes through unchanged", () => {
     const friendly =
         "检测到扫描版 PDF：页面是图片，没有可提取的文字层，无法翻译。";
@@ -166,4 +238,135 @@ test("the Server overload code shows localized English even without engine detai
     } finally {
         globals.Zotero = original;
     }
+});
+
+test("coverage failures use the Server code and original pages in the Zotero language", () => {
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    try {
+        for (const [locale, noContent, untranslated] of [
+            ["zh-CN", /所选页面没有可翻译正文/, /3 段.*第 2、5 页/],
+            ["en-US", /no translatable text/i, /3 paragraphs.*pages 2, 5/],
+        ] as const) {
+            globals.Zotero = { locale };
+            const error = presentableError("HTTP 429", {
+                errorCode: "NO_TRANSLATED_TEXT",
+                quality: {
+                    outcome: "untranslated",
+                    translated: 0,
+                    unresolved: 3,
+                    pages: [2, 5],
+                },
+            });
+            assert.match(error, untranslated);
+            assert.doesNotMatch(error, /429|QPS/);
+            assert.match(
+                presentableError("HTTP 429", {
+                    errorCode: "NO_TRANSLATABLE_CONTENT",
+                }),
+                noContent,
+            );
+        }
+    } finally {
+        globals.Zotero = original;
+    }
+});
+
+test("expanded compound rules match real SDK exceptions without loose-keyword false positives", () => {
+    const codeOf = (value: string) => classifyErrorFromText(value).errorCode;
+
+    // 1. OpenAI 429 + insufficient_quota must classify as quota exceeded, not transient rate limit
+    assert.equal(
+        codeOf(
+            "RateLimitError: Error code: 429 - {'error': {'code': 'insufficient_quota', 'message': 'You exceeded your current quota'}}",
+        ),
+        "API_QUOTA_EXCEEDED",
+    );
+    assert.equal(
+        codeOf("HTTP status code: 402 Payment Required"),
+        "API_QUOTA_EXCEEDED",
+    );
+    assert.equal(
+        codeOf('{"code":"AccessDenied.Arrearage","message":"Account overdue"}'),
+        "API_QUOTA_EXCEEDED",
+    );
+
+    // 2. Model not found matches explicit model errors, NEVER local file missing errors
+    assert.equal(
+        codeOf(
+            "NotFoundError: Error code: 404 - {'error': {'code': 'model_not_found', 'message': 'The model `deepseek-v9` does not exist'}}",
+        ),
+        "API_MODEL_NOT_FOUND",
+    );
+    assert.equal(
+        codeOf(
+            "FileNotFoundError: [Errno 2] File /tmp/paper.pdf does not exist",
+        ),
+        "UNKNOWN_ERROR",
+    );
+    assert.equal(
+        codeOf("404 page not found on local static asset"),
+        "UNKNOWN_ERROR",
+    );
+
+    // 3. Invalid endpoint (HTML webpage returned instead of JSON API)
+    assert.equal(
+        codeOf(
+            "JSONDecodeError: Expecting value: <!DOCTYPE html><html>openai proxy 404</html>",
+        ),
+        "API_ENDPOINT_INVALID",
+    );
+
+    // 4. Content filter, local Ollama offline, SSL/Proxy network failure
+    assert.equal(
+        codeOf(
+            "BabelDOCException.ContentFilterError: content_filter triggered",
+        ),
+        "API_CONTENT_FILTERED",
+    );
+    assert.equal(
+        codeOf("ConnectError: [Errno 61] Connection refused (ollama 11434)"),
+        "LOCAL_SERVICE_UNREACHABLE",
+    );
+    assert.equal(
+        codeOf(
+            "ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed",
+        ),
+        "NETWORK_CONNECTION_FAILED",
+    );
+
+    // 5. PDF-specific & disk/file lock exceptions
+    assert.equal(
+        codeOf("InputFileGeneratedByBabelDOCError: generated by BabelDOC"),
+        "PDF_ALREADY_TRANSLATED",
+    );
+    assert.equal(
+        codeOf(
+            "pypdf.errors.FileNotDecryptedError: File has not been decrypted",
+        ),
+        "PDF_ENCRYPTED_OR_CORRUPTED",
+    );
+    assert.equal(
+        codeOf(
+            "PermissionError: [WinError 32] 另一个程序正在使用此文件，进程无法访问。",
+        ),
+        "DISK_OR_FILE_LOCKED",
+    );
+});
+
+test("unknown error attaches server errorFingerprint for closed-loop diagnostics", () => {
+    const out = presentableError("SomeNovelEngineError: unexpected token", {
+        errorFingerprint: "a1b2c3d4",
+    });
+    assert.ok(out.includes("#a1b2c3d4"));
+    assert.ok(out.includes("SomeNovelEngineError: unexpected token"));
+});
+
+test("a broken translation report shows the protocol error without reclassifying the task", () => {
+    assert.match(
+        presentableError("HTTP 429", {
+            errorCode: "TRANSLATION_REPORT_INVALID",
+        }),
+        /翻译报告/,
+    );
 });

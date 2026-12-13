@@ -6,6 +6,8 @@ from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from utils.error_catalog import error_info
+
 
 class TaskStoreError(RuntimeError):
     pass
@@ -17,7 +19,7 @@ class TaskStore:
     _FIELDS = (
         "taskId", "fileName", "engine", "service", "modelName",
         "startTime", "endTime", "active", "finished", "state", "status",
-        "progress", "fileList", "filePaths", "outputDir",
+        "progress", "fileList", "filePaths", "outputDir", "quality", "errorCode", "failover", "rateLimit",
     )
 
     def __init__(self, path):
@@ -110,7 +112,15 @@ class TaskStore:
         if task.get("state") == "interrupted":
             task["error"] = "Server 在任务完成前重启了。请检查输出目录后再提交翻译。"
         elif task.get("state") == "failed":
-            task["error"] = "翻译任务失败。请查看当时的 Server 日志。"
+            if "errorCode" in task:
+                info = error_info(task["errorCode"], rate_limit=task.get("rateLimit"))
+                task["result"] = {"status": "error", **info}
+                if task['errorCode'] == 'LLM_FAILOVER_EXHAUSTED' and task.get('failover'):
+                    from utils.failover import exhaustion_message
+                    task['result'].update(userMessage=exhaustion_message(task['failover']), failover=task['failover'])
+                task["error"] = task["result"]["userMessage"]
+            else:
+                task["error"] = "翻译任务失败。请查看当时的 Server 日志。"
         return task
 
     def get(self, task_id):

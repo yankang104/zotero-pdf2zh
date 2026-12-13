@@ -32,14 +32,18 @@ def main():
         sys.argv.pop(1)
     if mode and not table_policy_supported():
         warn_native_table_fallback()
-        # Restore native table OCR for an unverified upstream version.
-        if "--translate-table-text" not in sys.argv:
-            sys.argv.append("--translate-table-text")
+        # This runner owns the final selection in the job's private TOML.
+        import tomlkit
+        path = Path(sys.argv[sys.argv.index("--config-file") + 1])
+        settings = tomlkit.parse(path.read_text(encoding="utf-8"))
+        settings["pdf"]["translate_table_text"] = True
+        path.write_text(tomlkit.dumps(settings), encoding="utf-8")
         mode = None
     # The parent handles debug/in-process translation. The composed process
     # policy reinstalls hooks in fork/spawn child workers.
     restore = install_table_process_policy(
-        mode, flash_patch=flash_patch or effort_patch, math_compat=math_compat
+        mode, flash_patch=flash_patch or effort_patch,
+        math_compat=math_compat
     )
     try:
         entry = next(

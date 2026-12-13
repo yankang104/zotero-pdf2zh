@@ -1,10 +1,10 @@
-> 这是 Zotero PDF2zh (YK) 的开发仓库。Windows 开发环境、改进清单和自有更新通道见 [开发与发布说明](docs/fork-development.md)。下方保留上游项目的介绍与使用文档。
+> **Zotero PDF2zh (YK)** 由 [yankang104](https://github.com/yankang104/zotero-pdf2zh) 独立维护和发布，基于 [guaguastandup 的 Zotero PDF2zh](https://github.com/guaguastandup/zotero-pdf2zh)。YK 使用独立的插件 ID 和更新通道。首次切换请手动安装 YK 插件及配套 Server，已有 YK 用户可在 Zotero 中检查更新。
 
 <div align="center">
 
 ![Zotero PDF2zh](./favicon@0.5x.svg)
 
-<h2 id="title">Zotero PDF2zh</h2>
+<h2 id="title">Zotero PDF2zh (YK)</h2>
 
 [![zotero target version](https://img.shields.io/badge/Zotero-7-red?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org)
 [![zotero target version](https://img.shields.io/badge/Zotero-8-orange?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
@@ -14,13 +14,13 @@
 
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
 
-![Downloads release](https://img.shields.io/github/downloads/guaguastandup/zotero-pdf2zh/total?color=yellow)
-[![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
-[![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/guaguastandup/zotero-pdf2zh)
+![Downloads release](https://img.shields.io/github/downloads/yankang104/zotero-pdf2zh/total?color=yellow)
+[![License](https://img.shields.io/github/license/yankang104/zotero-pdf2zh)](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)
+[![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/yankang104/zotero-pdf2zh)
 
-在 Zotero 中直接使用 [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) 与 [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 翻译 PDF，保留公式与排版。右键可选择单语译文或左右双语对照，两种都支持批量翻译。
+在 Zotero 中直接使用 [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) 与 [PDF2zh_next](https://github.com/yankang104/PDFMathTranslate-next) 翻译 PDF，保留公式与排版。右键可选择单语译文或左右双语对照，两种都支持批量翻译。
 
-**📚 项目文档：** [zotero-pdf2zh.github.io](https://zotero-pdf2zh.github.io)
+**YK v4.2.1** · [安装说明](#安装说明) · [开发与发布说明](docs/fork-development.md) · [问题反馈](https://github.com/yankang104/zotero-pdf2zh/issues)
 
 **📝 其他语言 / Other Languages:**
 
@@ -28,7 +28,7 @@
 
 > **Note:** The translations above were generated by AI and may contain inaccuracies. For the most accurate information, please refer to this document.
 
-> 📦 **下载最新版本：** [Zotero 插件 XPI](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [Server](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) · [完整文档](https://zotero-pdf2zh.github.io/) · [开发者指南](CONTRIBUTING.md)
+> 📦 **[下载 YK 最新版](https://github.com/yankang104/zotero-pdf2zh/releases/latest)** · [Zotero 插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [Docker 构建包](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
 
 </div>
 
@@ -57,7 +57,7 @@
   - [关于支持本插件](#关于支持本插件)
 - [致谢](#致谢)
 - [贡献者](#贡献者)
-- [如何支持我](#如何支持我)
+- [如何支持原项目作者](#如何支持原项目作者)
 - [开源协议与使用声明](#开源协议与使用声明)
 
 ---
@@ -68,14 +68,10 @@
 
 ❓ 遇到问题
 
-- 跳转至本项目总结的常见问题：[常见问题(FAQ)](https://github.com/guaguastandup/zotero-pdf2zh?tab=readme-ov-file#%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98faq)
+- [常见问题（FAQ）](#常见问题faq)
 - 基础问题（例如如何安装python，如何安装conda等问题）请向AI提问
-- 在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 提问
-- QQ群提问: 1-10 群已满，请加 **11 群 1043819190** 或 **12 群 635857533**或**13群 817752536**（入群口令 github）
-    - 提问时需要遵循规则：
-      1. 进群后先阅读群公告
-      2. **确保已经阅读过issue区和常见问题文档，重复问题不会得到回复。确定问题为新问题后, 将终端报错复制到txt文件, 并截图zotero插件设置端配置**。发送前请遮住截图中的 API Key，并删去日志里的密钥。
-- 📢 **翻译环境**：GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`；当前 `main` 源码同样显示 4.1.8，但固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。源码版交互式启动时，已有环境不匹配基线会询问是否更新；可选择保留现有环境。DeepSeek V4 思考控制的最低引擎版本仍为 2.9.0。
+- 如需反馈，请在 [YK GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提供插件和 Server 版本、复现步骤及已移除密钥的错误信息。
+- YK v4.2.1 使用 [PDF2zh Next 2.10.2+yk.1](https://github.com/yankang104/PDFMathTranslate-next) 和 [BabelDOC 0.8.2+yk.1](https://github.com/yankang104/BabelDOC)。在 Server 目录运行 `python manage_packages.py status` 可查看实际环境。
     - 🔧 环境更新方法见下方[第七步：关于包更新](#第七步-关于包更新)。
 
 # 安装说明
@@ -84,12 +80,12 @@
 
 如果你已经有能操作这台电脑的 AI Agent，把下面整段话复制给它即可。想自己安装，可以从下面的第零步开始。
 
-> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。已有报错时从第一个未通过的环节查项目 README；改过启动方式后，请核实新进程已接手端口，再让我重试。只用官方发布包和文档支持的设置，不开启调试模式，不修改 Server 或翻译引擎源码。请带我亲手检查连接、翻译一页、打开正常译文。帮我按阅读习惯选设置、选免费服务或自己的 API，Key 由我输入。本地部署请帮我做好并验证下次能双击启动的图标。
+> 请先读 https://github.com/yankang104/zotero-pdf2zh#readme ，帮我安装或排查 Zotero PDF2zh (YK)。从 yankang104/zotero-pdf2zh 的同一正式发布下载插件和 Server，检查已有安装和实际端口，帮我选翻译服务和阅读选项。API Key 由我输入。请让我亲手检查连接、翻译一页，等首次资源下载完成后打开译文验收。本地部署时请帮我创建并验证双击启动的快捷方式。排查问题时请先查本仓库的常见问题，不开启调试模式，不修改 Server 或引擎源码。
 
 ## 第零步：安装Python和Zotero
 
 - **Python**：[下载链接](https://www.python.org/downloads/)，建议安装 3.12 版本
-- **Zotero**：正式版 XPI 声明兼容 Zotero 7 至 Zotero 11（各项实测情况见[兼容性验收记录](./docs/maintenance/4.1.8-beta.1-testing.md)），如无意外插件会持续支持最新版本，如果Zotero内自动更新失败，请下载最新插件文件重新安装尝试。
+- **Zotero**：安装 [Zotero](https://www.zotero.org/download/)。如 Zotero 内自动更新失败，可下载 YK 的最新 XPI 重新安装。
 
 - **打开终端**：
   - **Windows**：按 `Win + R`，输入 `cmd` 打开命令提示符，或从开始菜单打开 PowerShell。按所用终端选择下方命令。
@@ -130,19 +126,18 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 ## 第二步：下载项目文件
 
-**Windows 用户**：下载 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) 并解压到自己有写入权限的文件夹。GitHub 下载失败时，可改用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。
+**Windows 用户**：下载 [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip)，完整解压到有写入权限的新文件夹。Windows x64 使用包内 `server/wheels` 的 CPython 3.12 配套引擎。双击 `server/Start-Server-Windows.cmd` 即可[一键启动](#一键启动脚本)。首次使用仍需联网准备其他依赖、模型和字体。
 
 在资源管理器打开同时包含 `server.py` 和 `requirements.txt` 的文件夹，点击地址栏，输入 `cmd` 或 `powershell` 后按回车，终端就会从该目录打开。如果使用 Anaconda Prompt，请输入 `cd /d "这里替换为该文件夹的完整路径"`。运行 `dir` 应能看到上述两个文件。
 
-**macOS / Linux 用户**：
+**macOS / Linux 等其他平台**：请先准备 Rust 工具链（含 Cargo）和系统编译工具，以便从 YK 源码编译 BabelDOC。安装依赖、下载模型和字体仍需访问第三方站点；使用在线翻译服务时，待译内容会发送给所选服务商。
 
 ```shell
 # 1. 创建并进入zotero-pdf2zh文件夹
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # 2. 下载并解压server文件夹
-# GitHub 下载失败时，可改用 Gitee: https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip
-curl -LO https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
+curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # 3. 进入server文件夹
@@ -178,7 +173,7 @@ cd server
 
 ## 第三步：启动服务
 
-如果解压后能看到 `Start-Server` 启动文件，可以直接按[一键启动](#一键启动脚本)双击运行。正式发布的 v4.1.8 压缩包没有这些入口时，请使用下面的 uv 或 Conda 命令。
+直接按[一键启动](#一键启动脚本)运行对应平台的启动文件，或使用下面的 uv 或 Conda 命令。macOS 和 Linux 通过 YK 的引擎仓库安装对应版本，缺少预编译 wheel 时需在本机编译。
 
 **uv 用户（推荐）**
 
@@ -227,9 +222,9 @@ python server.py --env_tool=conda
 | 参数 | 说明 | 默认值 |
 |------|------|--------|
 | `--host` | Server 监听地址；默认仅本机访问，远程部署时才使用 `0.0.0.0` | `127.0.0.1` |
-| `--port` | 服务端口号 | `8890` |
+| `--port` | 首选端口。未指定端口且默认端口已占用时自动选择可用端口 | `8891` |
 | `--check_update` | 启动时检查更新 | `True` |
-| `--update_source` | 优先更新源（`github` / `gitee`）。会两个都试，失败自动换另一个 | `gitee` |
+| `--update-mode` | 检查更新后询问（`prompt`）、仅通知（`notify`）或关闭检查（`off`） | 命令行 `prompt`，双击启动器 `notify` |
 | `--enable_mirror` | 启用 pip 镜像加速 | `True` |
 | `--mirror_source` | 自定义镜像源 URL | `https://mirrors.ustc.edu.cn/pypi/simple` |
 | `--enable_winexe` | 使用 Windows exe 模式（需配合 `--winexe_path`） | `False` |
@@ -242,7 +237,7 @@ python server.py --env_tool=conda
 
 ## 第四步：下载并安装插件
 
-最新版本 [下载链接](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)（历史版本见 [Releases](https://github.com/guaguastandup/zotero-pdf2zh/releases)）
+最新版本 [下载链接](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)（历史版本见 [Releases](https://github.com/yankang104/zotero-pdf2zh/releases)）
 
 1. 安装方式：在zotero中打开“工具-插件”，将xpi文件拖入，进行安装。（若拖入后功能未生效，请重启Zotero）
 2. 如何更新：您可以在zotero中检查更新，或选择自动更新，来获取最新版本插件。
@@ -259,10 +254,10 @@ python server.py --env_tool=conda
 在插件设置页面中，点击"Python Server IP"输入框旁边的"检查连接"按钮，可测试与Python服务的连接状态。若显示连接成功，则服务正常运行；若显示连接失败，请检查：
 
 -   server.py 脚本是否正在运行
--   端口号是否正确（默认8890）
+-   地址是否与 Server 终端显示的一致（默认 `http://127.0.0.1:8891`）。存在多个本机实例时，请手动选择目标端口。
 -   防火墙/杀毒软件是否阻止了连接
 
-首次试译可以使用默认的 `pdf2zh_next` 和免 Key 服务 `siliconflowfree`。右键点击论文的原文 PDF，选择“PDF2zh → 翻译PDF”，完成后在该条目下查看结果附件。
+首次试译可以使用默认的 `pdf2zh_next` 和免 Key 服务 `siliconflowfree`。右键点击论文的原文 PDF，选择“Zotero PDF2zh (YK) → 翻译为单语 PDF”，完成后在该条目下查看结果附件。
 
 选择需要 Key 的服务后，若插件中尚未填写并激活 API 配置，设置页会提示配置；SiliconFlow Free 等免 Key 服务不提示。已在 Server 配置凭据的用户可忽略此提示。
 
@@ -293,7 +288,7 @@ python server.py --env_tool=conda
 
 **网页端查看翻译进度**
 
-服务启动后，可在浏览器中访问 `http://127.0.0.1:8890` 查看翻译进度和使用相关功能：
+服务启动后，可在插件设置中打开监控页，或在浏览器访问终端显示的地址（默认 `http://127.0.0.1:8891`）查看进度。
 
 <div align="center">
   <img src="./images/html1.png" width="400"/><br>
@@ -326,13 +321,13 @@ python server.py --env_tool=conda
 | **自定义字体** | ✅ 支持更换自定义字体 | ❌ 不支持 |
 | **配置文件** | `config.json` | `config.toml` |
 | **双语对照** | 插件将对应的原文页和译文页左右合并 | 引擎直接输出左右对照 |
-| **术语表功能** | ❌ 不支持 | ✅ 自动提取术语；用当前 main 的配套插件和 Server 还可导入自定义 CSV |
+| **术语表功能** | ❌ 不支持 | ✅ 自动提取术语；用 YK 配套插件和 Server 还可导入自定义 CSV |
 | **表格翻译** | ❌ 不支持 | ✅ 支持表格内容翻译 |
 | **OCR兼容** | ❌ 不支持 | ✅ 支持 OCR 兼容模式和自动 OCR |
 | **支持的翻译服务** | 支持海量翻译服务 | 提供免费 siliconflowfree |
-| **上游项目** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
+| **上游项目** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) |
 
-当前 `main` 的插件和 Server 也支持文译（Wenyi）；正式发布的 v4.1.8 安装包提供 PDF2zh 和 PDF2zh_next。[Wenyi GitHub 项目与特性](https://github.com/BigDawnGhost/wenyi) · [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md)
+YK 插件和 Server 还支持文译（Wenyi）。[Wenyi GitHub 项目与特性](https://github.com/BigDawnGhost/wenyi) · [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md)
 
 **翻译服务配置**
 
@@ -386,7 +381,7 @@ python server.py --env_tool=conda
 
 ## 第七步: 关于包更新
 
-插件可以通过 Zotero 检查更新。Server 源码启动时会检查 GitHub/Gitee（优先用 `--update_source`，失败自动换另一个）。
+在 Zotero 插件管理器中检查 YK 插件更新。Server 启动时默认检查 [YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases)，双击启动器只提示新版。手动升级时，等任务结束后关闭旧 Server，将同版 `server.zip` 完整解压到新目录。若手动保存过服务配置，请备份原有 `config/config.json` 和 `config/config.toml`，按需复制到新目录再启动。
 
 Python 翻译环境（`pdf2zh_next` / BabelDOC）是另一件事。普通用户只需在 `server` 目录运行：
 
@@ -394,7 +389,7 @@ Python 翻译环境（`pdf2zh_next` / BabelDOC）是另一件事。普通用户�
 python update_packages.py
 ```
 
-它会沿用已有 uv/conda，并按安装包随附的配置更新。当前 `main` 源码的固定测试组合为：`pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2`。固定版本可能将更高版本调整回这组基线；更新前可运行 `python manage_packages.py status` 查看当前版本。交互式启动只有在三项均匹配时才跳过更新提示；选择暂不更新仍可继续使用已有环境。
+脚本沿用已有的 uv 或 Conda。YK v4.2.1 配套版本为 `pdf2zh_next==2.10.2+yk.1`、`BabelDOC==0.8.2+yk.1` 和 `PyMuPDF==1.28.2`。安装时可能将更高版本调整到这组版本，更新前可运行 `python manage_packages.py status` 检查。
 
 Server 的裁剪库与翻译引擎环境可能不同。`update_packages.py` 只维护翻译环境；请在**实际启动 Server 的 Python 环境**中运行 `python -m pip install -r requirements.txt` 更新裁剪依赖。使用 `uv run --python 3.12 --with-requirements requirements.txt server.py` 启动时，uv 会按该文件准备 Server 依赖。
 
@@ -406,14 +401,13 @@ Windows Conda 的 Python 在 `<env>\python.exe`；找不到时会用 `conda run`
 
 ### Windows exe 版本安装（仅限Windows用户）
 
-如果您不想配置Python虚拟环境，可以直接使用pdf2zh_next 提供的预编译exe版本。
+如果已有兼容 YK 版的 `pdf2zh.exe`，仍可手动指定可执行文件。常规安装请直接使用 `server.zip` 中的启动器。
 
 **安装步骤：**
 
-1. 下载exe包：访问 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 页面，下载 `pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64.zip`（选择 `with-assets` 版本）
+1. 确认 exe 支持本版 Server 的输出清单和翻译报告参数。
 
-2. 解压文件：将下载的zip文件解压到 `server` 目录下，   
-  - 解压后目录结构：`server/pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64/pdf2zh/pdf2zh.exe`
+2. 将 exe 及配套文件放在 `server` 目录下，例如 `server/pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64/pdf2zh/pdf2zh.exe`。
 
 3. 运行服务：
 ```shell
@@ -425,18 +419,14 @@ python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0
 - 如果遇到DLL相关错误，请安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)
 - exe模式目前可能存在一些兼容性问题，如果遇到问题建议使用虚拟环境方式
 
-旧版资料见 [2.4.3 归档分支](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)。
-
 ### Docker 部署
 
-- zotero-pdf2zh [docker链接](https://hub.docker.com/r/vanxv/zotero-pdf2zh) by [@xucongyong](https://github.com/xucongyong)
-- 请参考：[Docker部署方法一](./docker/README.md) by [@Rosetears520](https://github.com/Rosetears520)
-- 请参考：[Docker部署方法二](./docker2/README.md) by [@taozhe6](https://github.com/taozhe6)
+- [Docker 部署说明](./docs/zh/guide/docker.md)：可选择 `docker/` 双服务方案或 `docker2/` 单容器方案。
+- 下载 [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)，解压后按包内说明在本地构建。YK v4.2.1 不提供预构建镜像。感谢 [@Rosetears520](https://github.com/Rosetears520) 和 [@taozhe6](https://github.com/taozhe6) 的原部署方案。
 
 ### Homebrew/Linuxbrew 部署（MacOS/Linux用户）
 
-- 参考：[做了一个 homebrew 的 tap，便于 mac 用户直接使用 #187](https://github.com/guaguastandup/zotero-pdf2zh/issues/187) by [@NightWatcher314](https://github.com/NightWatcher314)
-- 仓库链接: [NightWatcher314/zotero-pdf2zh-server](https://github.com/NightWatcher314/zotero-pdf2zh-server)
+- 可使用 Homebrew 安装 uv 和 Rust（`brew install uv rust`），然后按上面的 macOS / Linux 步骤下载 YK Server 并启动。
 
 ### 不使用虚拟环境管理
 
@@ -444,7 +434,7 @@ python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0
 
 > ⚠️ **注意**：不使用虚拟环境管理时，您需要确保：
 > - 用于启动 Server 的 Python 版本为 3.12
-> - 已手动安装所需的依赖包
+> - 将适配当前系统和 Python 的两份 YK wheel 放入 `server/wheels`。Windows x64 已随包提供，其他平台可从 [Next](https://github.com/yankang104/PDFMathTranslate-next/releases) 和 [BabelDOC](https://github.com/yankang104/BabelDOC/releases) 获取或按相应版本的源码构建。
 
 #### uv 用户（推荐）
 
@@ -461,7 +451,7 @@ uv venv --seed zotero-pdf2zh-server --python 3.12
 source ./zotero-pdf2zh-server/bin/activate
 
 # 安装 Server 和所选引擎的依赖
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
+python -m pip install -r requirements.txt --find-links wheels "pdf2zh_next==2.10.2+yk.1" "BabelDOC==0.8.2+yk.1" PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 启动服务
 python server.py --enable_venv=False
@@ -477,7 +467,7 @@ conda create -n zotero-pdf2zh-server python=3.12 -y
 conda activate zotero-pdf2zh-server
 
 # 安装 Server 和所选引擎的依赖
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
+python -m pip install -r requirements.txt --find-links wheels "pdf2zh_next==2.10.2+yk.1" "BabelDOC==0.8.2+yk.1" PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 启动服务
 python server.py --env_tool=conda --enable_venv=False
@@ -489,13 +479,13 @@ python server.py --env_tool=conda --enable_venv=False
 
 | 系统 | 启动文件 |
 |---|---|
-| Windows | `Start-Server.cmd`（资源管理器） |
-| macOS | `Start-Server.command`（Finder） |
-| Linux 桌面 | `Start-Server.desktop`（文件管理器，如有提示请选择“允许启动”） |
+| Windows | `Start-Server-Windows.cmd`（资源管理器） |
+| macOS | `Start-Server-macOS.command`（Finder） |
+| Linux 桌面 | `Start-Server-Linux.desktop`（文件管理器，如有提示请选择“允许启动”） |
 
-启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
+启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里核对实际地址（默认 `http://127.0.0.1:8891`）并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
 
-想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可在解压目录打开终端运行 `sh ./Start-Server.command`。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`）。以后双击就会使用该端口。
+想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可在 `server.py` 所在目录打开终端运行 `uv run --python 3.12 --with-requirements requirements.txt server.py`。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `9999`）。以后双击就会使用该端口。
 
 **旧包或自定义部署**可以沿用下面的手工启动脚本：
 
@@ -608,28 +598,19 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
     -   若显示连接失败，请按以下步骤排查：
         -   记录插件和 Server 的完整版本号，反馈时一并提供
         -   翻译过程中需要保证server.py脚本开启
-        -   请检查8890端口是否被其他程序占用
-        -   先按[网络 FAQ](https://zotero-pdf2zh.github.io/zh/guide/faq/network.html)核实监听进程。正确的 PDF2zh 可以复用；改过启动脚本时先确认新实例已接手。其他程序需要保留该端口时，再换端口
+        -   核对 Server 终端显示的实际端口。默认端口 `8891` 已占用时，Server 可能已自动换到空闲端口。
+        -   如果有多个本机实例，请核对启动时间和进程，确保 Zotero 连接的是目标实例。
             -   切换端口需要修改两个地方（以新端口号为9999为例）
-                -   zotero插件配置里的python server ip里的8890修改为9999
+                -   zotero插件配置里的python server ip里的8891修改为9999
                 -   在原启动命令的 `server.py` 后追加 `--port=9999`，保留已有的 uv 或 Conda 参数
-        -   在运行 Server 的电脑上打开 `http://127.0.0.1:8890/health`（改过端口时使用实际端口）。如果能看到状态和版本，请核对 Zotero 中填写的 Server 地址。
+        -   在运行 Server 的电脑上打开 `http://127.0.0.1:8891/health`（改过端口时使用实际端口）。如果能看到状态和版本，请核对 Zotero 中填写的 Server 地址。
         -   远程连接时，再检查 Server 监听地址、防火墙规则和安全软件的拦截记录。
     -   另外如果您执行翻译时，终端有日志输出/正在尝试翻译，此后报网络错误，则不符合上述情况，应该优先解决终端中提示的报错。
 
 -  **【🔥高频问题】Q: 翻译卡在某个地方不动了 / pdf2zh_next第一次翻译时进度条一直卡在某一处（例如10/100）/ 出现assets download failed问题**
 -   A：
     -   如果终端显示正在下载字体或模型，首次启动可能需要等待；出现 `assets download failed` 时再按下面的方法排查。
-    -   您可以：
-        -   Windows 用户可访问 pdf2zh_next 的 release: https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases, 选择与实际引擎及 BabelDOC 版本匹配的 Windows `with-assets` 包；在同一账号下确认资源缓存位置
-            -   如果由于网络问题无法下载, 请加入QQ群下载群文件
-        -   解压后打开其中的pdf2zh.exe，然后打开命令行中提示的gui路径(`http://127.0.0.1:7860/`)，翻译一篇文章后退出。
-        -   回到插件重新翻译。
-
-    **为什么这样做是有效的：**
-    -   **资源已下载并加入缓存**：通过exe包完成一次翻译后，字体和模型文件会被下载并缓存到系统中。之后再次使用插件时，就可以直接使用缓存的资源，无需重新下载。
-    -   **网络环境检查**：如果依然出现下载失败的情况，请检查您的网络环境是否能够正常访问GitHub或相关资源服务器。您可以尝试切换网络、使用代理工具，或者加入QQ群下载群文件中的离线资源包。
-    
+    -   检查报错中的下载地址能否访问，确认运行 Server 的账号有权限写入缓存。网络恢复后重新翻译，已下载并缓存的字体和模型可继续使用。
 
 ### 关于环境
 
@@ -643,7 +624,6 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
         -   [VC_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)（32位版本）
         -   [VC_redist.x15.x64.exe](https://aka.ms/vs/16/release/vc_redist.x64.exe)（64位版本，2015-2019）
         -   [VC_redist.x17.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)（64位版本，2015-2022）
-        -   如果您在QQ群中，也可以直接在群文件中下载这三个文件
     -   macOS 用户请按终端里的具体报错排查；当前项目使用 Python 3.12，Windows 的 DLL 处理方法仅适用于 Windows
     -   另有群友贡献的方法供您尝试:
         - <img src="./images/onnx-solution.png" style="width: 100px"/>
@@ -699,7 +679,7 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
 
 ### 关于插件功能
 
-- **Windows 多个任务只有一个进度条更新怎么办？** 这个现象曾在 v4.0.3 的 Windows 端报告。4.1.8 的 Windows 多任务界面仍待实机复核。如遇到同样现象，可先在 Server 监控页核对每份文件的状态，反馈时请附上插件和 Server 的版本。
+- **Windows 多个任务只有一个进度条更新怎么办？** 这个现象曾在 v4.0.3 的 Windows 端报告。如遇到同样现象，可先在 Server 监控页核对每份文件的状态，反馈时请附上插件和 Server 的版本。
 
 -   **Q：我不知道zotero插件里的各个功能是什么意思**
 -   A：您可以自由尝试，请尽量不要对这些问题进行提问，翻译引擎具有缓存的设置，重复翻译同一篇文献时，命中缓存的部分可以复用；勾选“跳过翻译缓存”或缓存未命中的部分仍可能产生费用
@@ -711,27 +691,17 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
   - 将终端报错信息发送给AI（ChatGPT、Gemini、DeepSeek等）进行分析
   - 在本文档中搜索错误关键词或查阅相关章节
 
-**如需在群内提问，请提供：**
+**在 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提问时请提供以下信息**
   - 终端(命令行）完整输出（复制到txt文件）从启动到报错的全部输出
   - Zotero 设置截图（遮住 API Key，发送终端输出前也请检查并删去密钥）
   - Zotero弹窗截图
   - 说明您已尝试过的解决方法
 
--   **Q：我在群里问问题，怎么没人回复我？**
--   A：
-    -   请确认您的问题不属于常见问题，或在问题描述中说明"已查阅常见问题但仍未解决"
-    -   请提供终端输出、Zotero设置截图和弹窗截图，以便定位问题
-    -   如果被漏看，可以稍后重新发或@群主
-
--   **Q：可是我给作者打赏了，希望能得到优先支持。**
--   A：非常感谢您的支持！打赏是对项目的肯定和鼓励，如果打赏后遇到问题，欢迎私聊群主，我会尽力协助您解决。
-
-
 ### 关于支持本插件
 
 -   **Q：我很喜欢这个插件，想要提供支持，让这个插件更好地长期运行，我该怎么做？**
 -   A：
-    -   您可以继续下滑，找到支持本项目开发者的方式（支付码/爱发电等方式，您的昵称将出现在赞助者名单）
+    -   您可以支持[原项目作者](#如何支持原项目作者)。
     -   您可以参与本项目的开发
     -   您可以为本项目点一个star
     -   您可以在issue区提出您期望的未来功能（需是合理的功能建议）
@@ -740,15 +710,15 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
 # 致谢
 
 - [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) by [@Byaidu](https://github.com/Byaidu) 
--  [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) by [@awwaawwa](https://github.com/awwaawwa)
+-  [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) by [@awwaawwa](https://github.com/awwaawwa)
 - [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template) by [@windingwind](https://github.com/windingwind)
 - [沉浸式翻译](https://immersivetranslate.com)为本项目的活跃贡献者赞助每月Pro会员兑换码，详情请见：[CONTRIBUTOR_REWARD.md](https://github.com/funstory-ai/BabelDOC/blob/main/docs/CONTRIBUTOR_REWARD.md)
 
-- 关于贡献者和赞助者名单更新：本部分名单更新进度稍慢，但是一定会保证更新每一位赞助者和开发者的信息！
+以下贡献者、赞助记录和支持方式来自上游项目，归属原作者 guaguastandup。
 
 # 贡献者
 
-> 📢: 重构版开发中，改动较大，暂不接收难以与新版本合并的 Pull Request
+YK 版由 [yankang104](https://github.com/yankang104) 维护，以下保留上游项目的贡献者名单。
 
 感谢各位贡献者对项目的付出!!
 
@@ -769,7 +739,7 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
 [![chunzhimoe](https://img.shields.io/static/v1?label=@chunzhimoe&message=Contributor&color=2d5a27&labelColor=f5fbf0&style=flat-square&logo=github&logoColor=2d5a27)](https://github.com/chunzhimoe)
 [![tcpsoftware](https://img.shields.io/static/v1?label=@tcpsoftware&message=Contributor&color=2d5a27&labelColor=f5fbf0&style=flat-square&logo=github&logoColor=2d5a27)](https://github.com/tcpsoftware)
 
-# 如何支持我
+# 如何支持原项目作者
 
 下方邀请活动的奖励和价格由服务商调整，参与前请以活动页面为准。
 
@@ -881,13 +851,13 @@ Server 重启后一直等待，或设置对部分服务不生效时，可查[当
 
 # Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=guaguastandup/zotero-pdf2zh&type=Date)](https://star-history.com/#guaguastandup/zotero-pdf2zh&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=yankang104/zotero-pdf2zh&type=Date)](https://star-history.com/#yankang104/zotero-pdf2zh&Date)
 
 
 # 开源协议与使用声明
 
 Zotero PDF2zh 是免费开源项目，采用 **GNU Affero General Public License v3（AGPLv3）**。个人和企业都可以依照协议使用、修改和分发本项目，包括用于商业目的。项目不另行提供商业许可证。
 
-官方插件和 Server 可在 [GitHub Releases](https://github.com/guaguastandup/zotero-pdf2zh/releases) 免费下载。第三方可以按协议对分发或技术服务收费；这些费用由第三方收取。
+YK 插件和 Server 可在 [GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases) 免费下载。第三方可以按协议对分发或技术服务收费；这些费用由第三方收取。
 
 欢迎在本项目基础上改进和贡献。再分发时请按协议保留版权和许可声明，并履行相应的源码提供义务。如果您修改了程序，并让用户通过网络与该版本远程交互，请按第 13 节向这些用户提供获取该版本对应源码的途径。完整条款见 [LICENSE](./LICENSE)。

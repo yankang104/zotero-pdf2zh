@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-The **v4.1.8** release allows `pdf2zh_next>=2.9.0,<3.0.0`. The current `main` source also reports 4.1.8 and pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions. The pinned versions and Wenyi commands below apply to source builds.
+The current YK release is **v4.2.1** and uses `pdf2zh_next 2.10.2+yk.1`, `BabelDOC 0.8.2+yk.1` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 
@@ -20,7 +20,7 @@ On first actual use of `pdf2zh_next`, the Server:
 
 1. keeps an existing uv/conda environment, or creates the canonical one (uv preferred for a fresh install);
 2. probes PyPI, USTC, TUNA, Aliyun, and an optional custom index;
-3. installs `pdf2zh_next==2.10.2`, `BabelDOC==0.7.1`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
+3. installs `pdf2zh_next==2.10.2+yk.1`, `BabelDOC==0.8.2+yk.1`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
 4. validates dependency completeness and the CLI entry point;
 5. verifies DeepSeek V4 capability from the installed distribution without launching `pdf2zh_next --help`.
 
@@ -145,7 +145,7 @@ python manage_packages.py status
 
 ### Diagnose the translation environment (read-only)
 
-Check `python manage_packages.py --help` first. Use `status` on the v4.1.8 release. Run the following command if the help lists `doctor`.
+Run `python manage_packages.py status` to check versions. Use the following command only if `python manage_packages.py --help` lists `doctor`.
 
 ```shell
 python manage_packages.py doctor
@@ -175,7 +175,7 @@ The updater never uses `--no-deps` to bypass upstream dependency constraints.
 
 > **install the fixed test combination supplied by the current Zotero PDF2zh release while respecting upstream dependency constraints.**
 
-The current baseline is `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. BabelDOC 0.7.1 requires `PyMuPDF>=1.26.7,<2`, so PyMuPDF is not independently upgraded to 2.x. This is not a complete dependency lock file; the package manager still resolves other transitive dependencies.
+Windows x64 wheels for CPython 3.12 are included in `server/wheels`. Other platforms need Rust, Cargo and native build tools to compile BabelDOC. The package manager resolves other transitive dependencies. Third-party packages, models and fonts still require internet access.
 
 ## DeepSeek V4 thinking controls
 
@@ -186,7 +186,7 @@ Explicit DeepSeek V4 controls require the actual `pdf2zh_next` runtime to suppor
 --deepseek-reasoning-effort
 ```
 
-New environments use `pdf2zh_next==2.10.2`; the minimum version check for DeepSeek thinking controls remains 2.9.0. Capability detection reads the installed distribution's settings/CLI source statically instead of starting the heavyweight `pdf2zh_next --help` path.
+New environments use `pdf2zh_next==2.10.2+yk.1`; the minimum version check for DeepSeek thinking controls remains 2.9.0. Capability detection reads the installed distribution's settings/CLI source statically instead of starting the heavyweight `pdf2zh_next --help` path.
 
 Existing users who decline the environment update can continue using other capabilities supported by their old environment. New DeepSeek V4 configurations default to thinking disabled; saved choices are preserved. Both enabling and disabling thinking require a capable runtime (`pdf2zh_next >= 2.9.0`). Unsupported runtimes stop before an API call and show an update message, because omitting the control parameters uses the provider's default of enabled thinking.
 
@@ -213,27 +213,21 @@ Expected dict-like object, got NoneType
 
 Zotero PDF2zh does not automatically rewrite, repack, or rasterize every user PDF. For isolated failures, re-download the original PDF first and only repair the affected file if necessary.
 
-## Server source updates
+## Server updates
 
 Server source updates remain separate:
 
 ```shell
 python server.py --update_source=github
-python server.py --update_source=gitee
 ```
 
-Both GitHub and Gitee are tried for version checks and `server.zip` downloads. `--update_source` only chooses **which source is tried first**; if it fails or is older, the other source is used. Version checks use published release records, and the updater verifies the downloaded ZIP and the Server version.
-
-Gitee Release attachments may show a security captcha or 404, so the updater also tries Gitee `raw/vX.Y.Z/server.zip`, GitHub Releases, and the versioned file in the GitHub repo. Do not use Gitee source archives (`repository/archive/*.zip`); that endpoint often returns HTML.
-
-Manual download:
+The Server checks YK GitHub Releases for updates. For a manual update, let active jobs finish, stop the old Server and download the new version from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest). Docker users should rebuild using the instructions in that release's `docker.zip`.
 
 ```text
-https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
-https://gitee.com/guaguastandup/zotero-pdf2zh/raw/v4.1.1/server.zip
+https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
 ```
 
-Source updates and Python translation-environment updates remain independent operations.
+Server updates and Python translation-environment updates remain independent operations. The Docker release asset contains build materials, not a prebuilt image.
 
 ## Project notices
 

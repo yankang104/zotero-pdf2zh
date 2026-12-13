@@ -268,7 +268,7 @@ class RealTransformTests(unittest.TestCase):
 
     def test_verified_versions_all_install_and_message_lists_them(self):
         # 白名单是集合: 2.9.0(存量用户)与 2.10.2(venv.json 新装默认)都必须放行。
-        for known in sorted(deepseek_flash_patch.SUPPORTED_PDF2ZH_NEXT):
+        for known in sorted(deepseek_flash_patch.SUPPORTED_PDF2ZH_NEXT | {"2.10.2+yk.1"}):
             with patch.object(deepseek_flash_patch, "version", return_value=known):
                 restore = deepseek_flash_patch.install_deepseek_flash_patch()
                 restore()

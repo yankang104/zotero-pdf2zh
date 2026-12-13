@@ -4,3 +4,9 @@
 /server/Start-Server.cmd text eol=crlf
 /server/Start-Server.command text eol=lf
 /server/Start-Server.desktop text eol=lf
+/server/Start-Server-Windows.cmd text eol=crlf
+/server/Start-Server-macOS.command text eol=lf
+/server/Start-Server-Linux.desktop text eol=lf
+/server/warmup/*.bat text eol=crlf
+/server/warmup/*.sh text eol=lf
+/docker/update.sh text eol=lf

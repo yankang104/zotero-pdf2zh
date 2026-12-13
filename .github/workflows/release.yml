@@ -8,8 +8,29 @@ on:
 permissions:
   contents: write
 
+concurrency: yk-release
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      exists: ${{ steps.lookup.outputs.exists }}
+    steps:
+      - name: Leave manually prepared releases untouched
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
+          if grep -Fxq "$GITHUB_REF_NAME" "$RUNNER_TEMP/tags"; then
+            echo 'exists=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'exists=false' >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: check
+    if: needs.check.outputs.exists == 'false'
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -72,15 +93,20 @@ jobs:
       - name: Lint plugin
         run: cd plugin/ && npm run lint:check
 
+      - name: Test plugin
+        run: npm --prefix plugin test
+
       - name: Build plugin
         run: cd plugin/ && npm run build
 
       # Build and validate every artifact before creating/updating the GitHub
       # Release. This prevents a failed Server packaging step from leaving a
       # release that contains only the plugin artifact.
-      - name: Build server.zip from tagged source
+      - name: Fetch pinned YK wheels and build archives
         run: |
-          python tools/package_server.py --output server.zip
+          python tools/fetch_release_wheels.py dist/wheels
+          python tools/package_server.py --output server.zip --wheel-dir dist/wheels
+          python docker/package_docker.py server.zip
           python -m unittest discover -s tools/tests -p 'test_*.py'
 
       - name: Verify the built release pair offline
@@ -88,19 +114,17 @@ jobs:
           python tools/verify_release_artifacts.py \
             --tag "$GITHUB_REF_NAME" \
             --xpi plugin/build/zotero-pdf-2-zh.xpi \
-            --server-zip server.zip
+            --server-zip server.zip --wheel-dir dist/wheels
+          cp plugin/build/zotero-pdf-2-zh.xpi .
+          sha256sum zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
 
-      - name: Release plugin to GitHub
+      - name: Publish verified release assets
         run: |
-          cd plugin/ && npm run release
-          sleep 1s
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes \
+            zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip SHA256SUMS.txt
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
 
-      - name: Upload canonical Release assets
+      - name: Update Zotero manifests after the download is public
         run: |
-          # The scaffold can rebuild the XPI while preparing the release.
-          python tools/verify_release_artifacts.py \
-            --tag "$GITHUB_REF_NAME" \
-            --xpi plugin/build/zotero-pdf-2-zh.xpi \
-            --server-zip server.zip
-          gh release upload ${{ github.ref_name }} plugin/build/zotero-pdf-2-zh.xpi --clobber
-          gh release upload ${{ github.ref_name }} server.zip --clobber
+          gh release upload release plugin/build/update.json plugin/build/update-beta.json --clobber
