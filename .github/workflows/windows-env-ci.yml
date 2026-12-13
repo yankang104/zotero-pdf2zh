@@ -26,12 +26,14 @@ jobs:
                   python -m pip install uv
                   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                   python -m unittest discover -s tools/tests -p test_server_launchers.py
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  python -m unittest discover -s tools/tests -p test_windows_ci_dependencies.py
 
             - name: Install Server validation deps
               shell: pwsh
               run: |
-                  $baseline = Get-Content server/config/venv.json.example -Encoding UTF8 -Raw | ConvertFrom-Json
-                  $engineRequirements = $baseline.pdf2zh_next.uv.packages
+                  $engineRequirements = @(python server/utils/engine_sources.py)
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                   python -m pip install --disable-pip-version-check -r server/requirements.txt @engineRequirements
 
             - name: Test Windows uv and Conda layouts
