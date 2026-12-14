@@ -20,11 +20,9 @@
 
 开发环境使用 Node.js 22 和 Python 3.12。在 `plugin` 目录执行 `npm ci`、`npm test`、`npm run lint:check` 和 `npm run build`。构建结果位于 `plugin/build`，包括 `zotero-pdf-2-zh.xpi` 和更新清单。
 
-YK v4.2.1 对应 `pdf2zh_next==2.10.2+yk.1`、`BabelDOC==0.8.2+yk.1` 和 `PyMuPDF==1.28.2`。Windows x64 的 CPython 3.12 wheel 在 `server.zip` 的 `server/wheels` 目录中。其他平台需要 Rust、Cargo 和系统编译工具，从匹配的 YK 源码构建 BabelDOC。首次安装仍需联网获取第三方依赖、模型和字体，在线翻译还需访问服务商 API。详见[依赖基线](../server/doc/dependency-baseline.md)。
+YK v4.2.4 对应 `pdf2zh_next==2.10.2+yk.4`、`BabelDOC==0.8.2+yk.2` 和 `PyMuPDF==1.28.2`。Windows x64 的 CPython 3.12 wheel 在 `server.zip` 的 `server/wheels` 目录中。其他平台需要 Rust、Cargo 和系统编译工具，从匹配的 YK 源码构建 BabelDOC。首次安装仍需联网获取第三方依赖、模型和字体，在线翻译还需访问服务商 API。详见[依赖基线](https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/dependency-baseline.md)。
 
-本机工作区的 `Start-Dev-Server.ps1` 使用现有的 Conda 环境 `zotero-pdf2zh-next-venv`，在 `127.0.0.1:8891` 启动 Server。启动时会打印实际的 Python 解释器路径。脚本关闭源码自动更新，以便保留开发改动。`Start-Dev-Zotero.ps1` 使用独立配置和空文库，安装上一次构建的 XPI。通过 Zotero 的“工具 → 插件”启用 Zotero PDF2zh (YK)，然后在插件设置中检查连接。安装正式版本时，Server 启动器也默认使用 8891 端口。
-
-`Start-Dev-Server.ps1` 将工作区的 PDF2zh Next 和 BabelDOC 源码加入 `PYTHONPATH`。BabelDOC 源码目录需要与当前源码匹配的原生扩展 `_rust_il.pyd`（仅限本机开发，Git 忽略该文件）。修改其 Rust 字体、布局、排版或 PDF 写出逻辑后，应使用该项目的 wheel 工作流构建，再更新调试环境的原生扩展。0.8 系列使用 `rust/ir` 的类型化中间表示，Python 的 PDF 组装模块改名为 `pdf_assembler.py`，旧扩展与新源码不能混用。
+开发时在 `server` 目录启动测试实例。若同时调试引擎，可把两个相邻源码仓库加入当前终端的 `PYTHONPATH`。BabelDOC 需要与源码匹配的原生扩展，修改 Rust 实现后请重新编译。
 
 在「LLM API 配置管理」新增自定义接口时，可以选择 Chat Completions、OpenAI Responses 或 Anthropic Messages。使用后两种协议时，选择 `pdf2zh_next` 引擎，并运行与插件配套的 YK Server 和 PDF2zh Next。Base URL 可以填写带网关前缀的 API 根地址，也可以填写完整请求地址。思考强度留在「默认」时，请求由模型自身的默认设置决定。
 
@@ -42,7 +40,7 @@ YK v4.2.1 对应 `pdf2zh_next==2.10.2+yk.1`、`BabelDOC==0.8.2+yk.1` 和 `PyMuPD
 ## 版本与更新通道
 
 1. 先在 YK 的 Next 和 BabelDOC 仓库发布匹配的引擎版本和源码。核对 Server 的安装清单与发布资产，并保留上游许可证。
-2. 同步 `plugin/package.json`、`plugin/package-lock.json` 和 `server/server.py` 的版本。本版为 `4.2.1`，对应标签 `v4.2.1`。保留插件 ID `pdf2zh@users.noreply.github.com.yankang104` 和偏好前缀 `extensions.zotero.pdf2zh-yk`，使旧版 YK 能原位升级。
+2. 同步 `plugin/package.json`、`plugin/package-lock.json` 和 `server/server.py` 的版本。本版为 `4.2.4`，对应标签 `v4.2.4`。保留插件 ID `pdf2zh@users.noreply.github.com.yankang104` 和偏好前缀 `extensions.zotero.pdf2zh-yk`，使旧版 YK 能原位升级。
 3. 在同一个正式版本下发布 [zotero-pdf-2-zh.xpi](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)、[server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) 和 [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)。Docker 仅提供本地构建材料，不发布预构建镜像。手动下载使用 `releases/latest/download/`。Server 默认检查本仓库的正式发布。
-4. Zotero 读取 `release` 标签下的 [update.json](https://github.com/yankang104/zotero-pdf2zh/releases/download/release/update.json)。该标签只承载清单，不设为最新正式版本。清单中的 `update_link` 指向对应版本的 `releases/download/v4.2.1/zotero-pdf-2-zh.xpi`，`update_hash` 必须与实际上传的 XPI 的 SHA-512 一致。若重新构建 XPI，应同步上传同次构建的清单。
+4. Zotero 读取 `release` 标签下的 [update.json](https://github.com/yankang104/zotero-pdf2zh/releases/download/release/update.json)。该标签只承载清单，不设为最新正式版本。清单中的 `update_link` 指向对应版本的 `releases/download/v4.2.4/zotero-pdf-2-zh.xpi`，`update_hash` 必须与实际上传的 XPI 的 SHA-512 一致。若重新构建 XPI，应同步上传同次构建的清单。
 5. 用旧版 YK 插件和 Server 分别检查更新，核对版本、端口、偏好及已有模型配置，再翻译一页验证。上游插件与 YK 的插件 ID 不同，首次切换需手动安装 YK 的 XPI。

@@ -25,8 +25,8 @@ class FetchReleaseWheelsTests(unittest.TestCase):
             fetch(root, download)
             self.assertEqual({p.name for p in root.iterdir()}, set(pins))
             self.assertCountEqual(urls, [
-                'https://github.com/yankang104/BabelDOC/releases/download/v0.8.2-yk.1/babeldoc-0.8.2%2Byk.1-cp312-cp312-win_amd64.whl',
-                'https://github.com/yankang104/PDFMathTranslate-next/releases/download/v2.10.2-yk.3/pdf2zh_next-2.10.2%2Byk.3-py3-none-any.whl',
+                'https://github.com/yankang104/BabelDOC/releases/download/v0.8.2-yk.2/babeldoc-0.8.2%2Byk.2-cp312-cp312-win_amd64.whl',
+                'https://github.com/yankang104/PDFMathTranslate-next/releases/download/v2.10.2-yk.4/pdf2zh_next-2.10.2%2Byk.4-py3-none-any.whl',
             ])
             with self.assertRaisesRegex(ValueError, 'SHA-256'):
                 fetch(root, lambda *args, **kwargs: BytesIO(b'damaged'))

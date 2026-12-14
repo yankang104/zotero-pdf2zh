@@ -1,251 +1,44 @@
-# Installation Guide
+# Install Zotero PDF2zh (YK) 4.2.4
 
-**Zotero PDF2zh (YK) v4.2.1** has its own plugin ID and update channel. When switching to YK, manually install the [Zotero plugin](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) and [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest). For Docker, download [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip) and follow the included instructions to build locally. No prebuilt image is provided.
+Install [Zotero Desktop](https://www.zotero.org/download/). In the [YK release list](https://github.com/yankang104/zotero-pdf2zh/releases), open **Assets** for `v4.2.4`. Download `zotero-pdf-2-zh.xpi` and `server.zip` from the same release. Leave the XPI intact. Extract the entire ZIP to a new writable folder and keep `server/wheels` in place. The source archives are for developers.
 
-Windows x64 wheels for CPython 3.12 are bundled in `server/wheels`. On other platforms, install Rust (including Cargo) and native build tools to compile BabelDOC from source. Initial setup needs internet access for third-party dependencies, models and fonts. Online translation sends text to the selected provider.
+If you already have access to a trusted YK Server, check its version and address with the administrator and skip to step 2.
 
-::: tip Before You Begin
-Recommended:
-- **Python 3.12**
-- **Zotero 7–11**
-- **uv** for new installations, or an existing conda setup
-:::
+## 1. Start the Server
 
-::: warning Windows Conda users
-Use **v4.1.1** or later. v4.1.0 looked for Conda Python at `<env>\\Scripts\\python.exe` and could treat a healthy environment as broken. The correct path is `<env>\\python.exe` at the environment root.
-:::
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On Windows with WinGet you can run `winget install --id astral-sh.uv -e`. Open a new terminal and run these commands. The final one should print the path to Python.
 
-## 1. Download the Server
-
-Download `server.zip` from the latest GitHub Release. Do not use a static zip from the repository `main` branch:
-
-```text
-https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
-```
-
-After extracting, the layout should look like:
-
-```text
-zotero-pdf2zh/
-└── server/
-    ├── server.py
-    ├── requirements.txt
-    ├── update_packages.py
-    ├── config/
-    └── utils/
-```
-
-Enter the Server directory:
-
-```shell
-cd server
-```
-
-## 2. Install Server Runtime Dependencies
-
-If you use the uv launch command in step 4, skip this step. Otherwise activate your Server environment first. This installs only the dependencies required to run the Server itself, such as Flask, TOML and PDF utilities. You do **not** need to install `pdf2zh_next` or BabelDOC manually:
-
-```shell
-python -m pip install -r requirements.txt
-```
-
-## 3. Recommended: Install uv
-
-If this machine does not already have a managed translation environment, install uv:
-
-```shell
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Windows CMD or PowerShell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-Verify:
-
-```shell
+```sh
 uv --version
+uv python install 3.12
+uv python find 3.12
 ```
 
-Existing conda users do not need to migrate to uv. The default `env_tool=auto` keeps an existing uv or conda project environment; only a fresh installation prefers uv.
+- **Windows x64** — Double-click `Start-Server-Windows.cmd` in the folder containing `server.py`. The bundle includes the two engine wheels for CPython 3.12 on Windows x64.
+- **macOS and Linux** — Install Rust, Cargo and native build tools to compile BabelDOC. Run `sh ./Start-Server.command` from the extracted `server` directory.
+- **Existing Conda setup** — Alternatively, activate a dedicated Python 3.12 environment and run `python -m pip install -r requirements.txt` followed by `python server.py --env_tool=conda` in `server`.
+- **Docker** — Use `docker.zip` and build locally following the included README. Check the host port, which defaults to `8890` in the Compose files.
 
-## 4. Start the Server
+Keep the terminal open. Visit [the local health endpoint](http://127.0.0.1:8891/health) and look for `status` equal to `ok` and `version` equal to `4.2.4`. If the terminal shows another port, use that port in the browser and in Zotero.
 
-If the extracted folder contains launchers, double-click `Start-Server-Windows.cmd` on Windows, `Start-Server-macOS.command` on macOS, or `Start-Server-Linux.desktop` on Linux. Keep the launcher beside `server.py`. For desktop access, create a Windows shortcut, a Finder alias, or a Linux symbolic link to the launcher. On Linux, allow launching if prompted or use the manual startup commands below.
+## 2. Connect Zotero
 
-The launcher uses an existing uv or downloads it from Astral into the local `.launcher-tools` directory. It prepares Python 3.12 and the Server dependencies. Keep the terminal open, enter the displayed address in Zotero, and click **Check Connection**. The default is `http://127.0.0.1:8890`. A second launch recognizes an existing PDF2zh service on that port. If Zotero already uses a different port, create `launcher-port.txt` beside `server.py` and enter just that port number (for example, `8891`). Subsequent double-clicks will use that port.
+Open **Tools → Plugins**, click the gear, choose **Install Plugin From File**, and select the XPI. Restart if prompted. Verify that **Zotero PDF2zh (YK)** is enabled. YK has a separate plugin ID and update channel, so switching from the upstream plugin requires a manual install.
 
-For a manual start, use the commands below.
+Open **Settings → PDF2zh**. Set **Server address** to `http://127.0.0.1:8891` without `/health`, then click **Check Connection**. This checks the Server. A sample translation checks your model access and engine installation.
 
-With uv, run `uv run --python 3.12 --with-requirements requirements.txt server.py` from the extracted Server directory. If you installed the requirements into an activated Python environment in step 2, use:
+## 3. Translate one page
 
-```shell
-python server.py
-```
+Start with a one-page English PDF containing selectable text that you can share with the provider. The defaults are `pdf2zh_next`, `siliconflowfree`, and Simplified Chinese. Provider availability and quotas may vary.
 
-Default address:
+To use your own API, open **Advanced → LLM API configuration**, create or edit a profile, enter the provider URL, model and key, then save and activate it. Select the same service in the translation settings. Online providers receive document text. Model tests, translations and fallback requests may incur charges.
 
-```text
-http://127.0.0.1:8890
-```
+Expand a Zotero item, right-click the downloaded original PDF and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. The first job may download dependencies, fonts and layout models. Open the new attachment under the original item and check the translated text. For translated text only, use **Translate to Monolingual PDF**.
 
-The Server binds to `127.0.0.1` by default. Only expose it to other devices when you intentionally need remote access:
+## Updates and troubleshooting
 
-```shell
-python server.py --host 0.0.0.0
-```
+Start the Server each time you need it. For an upgrade, finish active jobs, stop the old Server and extract the new release into a fresh folder. Keep the old folder and settings until the new XPI and Server pass the one-page test. Update shortcuts to point to the new folder.
 
-::: warning Remote access
-`--host 0.0.0.0` exposes the Server to other devices reachable on the current network. Use it only when you understand the firewall/network implications.
-:::
+If the version is wrong, check whether the launcher reused an older process. For missing tools, repeat step 1 in a new terminal. If the connection works but translation fails, check the first error for download failures, permissions or provider limits. Include versions and a redacted error in [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues). Keep API keys, configuration files and private PDFs out of reports.
 
-## 5. What Happens on the First Translation?
-
-New users do not need to run `pip install pdf2zh_next` first.
-
-On the first real `pdf2zh_next` translation, the Server automatically:
-
-1. chooses the environment manager (uv for a fresh setup);
-2. probes PyPI, USTC, TUNA, Aliyun and optional custom indexes;
-3. finds or creates the canonical environment;
-4. installs `pdf2zh_next 2.10.2+yk.1`, `BabelDOC 0.8.2+yk.1` and `PyMuPDF 1.28.2`;
-5. validates dependencies and DeepSeek V4 capability.
-
-If installation fails, retry later with `python update_packages.py`.
-
-## 6. Updating an Existing Translation Environment
-
-If an existing uv or conda translation environment is found, the new Server asks once whether to perform a safe refresh:
-
-```text
-Existing Python translation environment detected
-Current pdf2zh_next: ...
-
-[Y] Check and update (recommended)
-[N] Keep current environment
-
-Choose [Y/n]:
-```
-
-Press Enter to select `Y`.
-
-The update path is:
-
-```text
-install in the current conda/uv environment
-→ validation
-```
-
-Staging / backup environments are no longer created. If you choose `N`, other supported capabilities continue to work. Both enabling and disabling DeepSeek V4 thinking require a capable runtime. The Server checks before an API request and asks you to update if the controls are unsupported.
-
-To retry later:
-
-```shell
-python update_packages.py
-```
-
-This command automatically detects an existing uv or conda environment; if no managed environment exists, it prefers uv.
-
-## 7. conda Users
-
-If your previous installation already uses conda, simply run:
-
-```shell
-python server.py
-```
-
-The default `auto` mode discovers and keeps the existing conda environment.
-
-To force conda only:
-
-```shell
-python server.py --env_tool=conda
-python update_packages.py --env-tool conda
-```
-
-An explicitly selected manager is strict: conda failure does not silently switch to uv, and vice versa.
-
-On Windows, Conda Python is `<conda>\\envs\\zotero-pdf2zh-next-venv\\python.exe`. uv / venv use `Scripts\\python.exe`. v4.1.1 distinguishes these paths.
-
-## 8. Without a Managed Virtual Environment (Advanced)
-
-Only use this when you intentionally maintain the Python environment yourself:
-
-```shell
-python server.py --enable_venv=False
-```
-
-The Server will not update your system Python environment in this mode. Runtime capability checks such as DeepSeek V4 protection still apply.
-
-## 9. Install the Zotero Plugin
-
-Latest XPI:
-
-```text
-https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi
-```
-
-Steps:
-
-1. Zotero → **Tools → Add-ons**;
-2. drag the downloaded `.xpi` into the Add-ons window;
-3. restart Zotero after installation;
-4. open Zotero settings and select **Zotero PDF2zh**;
-5. keep the Python Server URL at `http://127.0.0.1:8890` unless you intentionally changed it.
-
-## 10. Default Server Arguments
-
-| Parameter | Default | Description |
-|---|---|---|
-| `--host` | `127.0.0.1` | Localhost-only by default |
-| `--port` | `8890` | Server port |
-| `--enable_venv` | `True` | Enable managed translation environments |
-| `--env_tool` | `auto` | Keep existing uv/conda; prefer uv for a fresh environment |
-| `--check_update` | `True` | Check Server updates on startup |
-| `--update_source` | `github` | Check YK GitHub Releases for Server updates |
-| `--enable_mirror` | `True` | Enable package-download source optimization |
-| `--skip_install` | `False` | Disable automatic environment creation/repair |
-
-Examples:
-
-```shell
-# Change port
-python server.py --port 9999
-
-# Force uv
-python server.py --env_tool=uv
-
-# Force conda
-python server.py --env_tool=conda
-
-# Check YK GitHub Releases for Server updates
-python server.py --update_source=github
-
-# Allow LAN access (advanced)
-python server.py --host 0.0.0.0
-```
-
-## 11. Windows Standalone exe (Advanced)
-
-A Windows standalone `pdf2zh_next` executable can also be used:
-
-```shell
-python server.py --enable_winexe=True --winexe_path="<path-to-pdf2zh.exe>"
-```
-
-The standalone executable must be maintained separately. Both enabling and disabling DeepSeek V4 thinking require the executable to support the controls. An unsupported executable stops before an API call and shows an update message.
-
-## Notes
-
-- Keep `server.py` running while translating.
-- Do not use `--no-deps` to force incompatible BabelDOC / PyMuPDF / pdf2zh_next combinations.
-- Prefer the startup update prompt or `python update_packages.py` for translation-environment maintenance.
-- Some malformed PDFs may still trigger upstream BabelDOC / PyMuPDF parser failures; Zotero PDF2zh does not automatically rewrite or rasterize every user PDF.
-
-## Next Steps
-
-- [Configuration](/en/guide/configuration)
-- [Translation Options](/en/guide/translation-options)
-- [Extra Parameters](/en/guide/extra-params)
-- [Translation Environment Updates](/en/guide/package-update)
-- [FAQ](/en/guide/faq/)
+[Configuration](./configuration.md) · [Environment updates](./package-update.md) · [FAQ](./faq/index.md)

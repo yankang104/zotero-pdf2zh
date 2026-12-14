@@ -11,7 +11,7 @@
 2. 在 **LLM API 配置管理**中添加并激活 **DeepSeek**，填写密钥并设置思考模式和推理强度。
    模型固定为 `deepseek-flash`，不使用该配置的模型名、API URL 或其他额外参数，
    也不回退到 Server 的密钥环境变量。未设置思考参数时使用关闭 / 高。
-3. 按[安装指南](./installation.md)启动 Server。在 Zotero 中右键原文 PDF，选择 **PDF2zh → 翻译PDF**。使用默认托管模式时，首次翻译会自动创建专用
+3. 按[安装指南](./installation.md)启动 Server。在 Zotero 中右键原文 PDF，选择 **Zotero PDF2zh (YK) → 翻译为双语对照 PDF**。使用默认托管模式时，首次翻译会自动创建专用
    Python 3.12 环境 `zotero-wenyi-venv`，从 PyPI 或所选镜像安装最新稳定版 Wenyi 包，
    并启动本机 bridge；无需手工安装。首次安装和模型资源下载可能较慢。
 

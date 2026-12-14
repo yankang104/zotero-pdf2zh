@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_FILES = {'server.py', 'requirements.txt', 'index.html', 'favicon.svg', 'bo.mp3',
+ROOT_FILES = {'server.py', 'requirements.txt', 'INSTALL.txt', 'index.html', 'favicon.svg', 'bo.mp3',
               'notice.json', 'manage_packages.py', 'update_packages.py'}
 UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-macOS.command', 'Start-Server-Linux.desktop'}
 LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
@@ -22,7 +22,7 @@ RELEASE_UTILS = {
     'log_tee.py', 'logging_setup.py', 'next_engine.py', 'port_discovery.py',
     'server_prefs.py', 'table_native.py', 'translation_outputs.py',
 }
-REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/index.html'} | {
+REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/INSTALL.txt', 'server/index.html'} | {
     'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS} | {
     'server/utils/' + name for name in RELEASE_UTILS}
 

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zotero-PDF2zh | guaguastandup - PDF翻译进度监控</title>
+    <title>Zotero PDF2zh (YK) | PDF 翻译进度监控</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -710,7 +710,7 @@
         <div class="header-left">
           <img src="/favicon.svg" alt="icon" class="header-icon" />
           <div class="header-text">
-            <h1>PDF2zh</h1>
+            <h1>PDF2zh (YK)</h1>
             <p id="headerSubtitle"><a href="https://github.com/yankang104">YK</a> · upstream by <a href="https://github.com/guaguastandup" target="_blank">guaguastandup</a> &middot; <span data-i18n="headerTagline">Zotero PDF 全文翻译插件</span></p>
           </div>
         </div>
@@ -775,8 +775,8 @@
                 <div class="link-desc" data-i18n="linkGithubDesc">项目主页 - 源代码、Issue 反馈、版本发布</div>
               </li>
               <li>
-                <a href="https://gitee.com/guaguastandup/zotero-pdf2zh" target="_blank">Gitee（上游）</a>
-                <div class="link-desc" data-i18n="linkGiteeDesc">国内镜像仓库（无法访问 GitHub 时使用）</div>
+                <a href="https://github.com/yankang104/zotero-pdf2zh/issues" target="_blank">YK Issues</a>
+                <div class="link-desc" data-i18n="linkIssuesDesc">报告 YK 版问题或提出建议</div>
               </li>
               <li>
                 <a href="https://github.com/yankang104/zotero-pdf2zh#readme" target="_blank" data-i18n="linkDocsTitle">官方文档</a>
@@ -806,8 +806,8 @@
                 <div class="link-desc" data-i18n="tipDoctorDesc">在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）</div>
               </li>
               <li>
-                <strong>QQ 交流群：11 群 1043819190 / 12 群 635857533 / 13 群 817752536</strong>
-                <div class="link-desc" data-i18n="tipCommunityDesc">入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题</div>
+                <strong><a href="https://github.com/yankang104/zotero-pdf2zh/issues" target="_blank">YK Issues</a></strong>
+                <div class="link-desc" data-i18n="tipCommunityDesc">请附上插件与服务器版本、复现步骤和脱敏报错。请勿上传密钥或私人 PDF。</div>
               </li>
             </ul>
           </div>
@@ -904,7 +904,7 @@
       // ================= 国际化 (zh / en) =================
       const I18N = {
         zh: {
-          pageTitle: "Zotero-PDF2zh | PDF 翻译进度监控",
+          pageTitle: "Zotero PDF2zh (YK) | PDF 翻译进度监控",
           headerTagline: "Zotero PDF 全文翻译插件",
           langToggle: "EN",
           connecting: "连接中...",
@@ -928,7 +928,7 @@
           ftLRDesc: "左右双语 - 原文译文左右分栏排列（Left & Right 模式）",
           ftTBDesc: "上下双语 - 原文译文交替分页排列（Top & Bottom 模式）",
           linkGithubDesc: "项目主页 - 源代码、Issue 反馈、版本发布",
-          linkGiteeDesc: "国内镜像仓库（无法访问 GitHub 时使用）",
+          linkIssuesDesc: "报告 YK 版问题或提出建议",
           linkDocsTitle: "官方文档",
           linkDocsDesc: "使用教程、常见问题、配置说明",
           tipQueueTitle: "支持自定义并行任务数（默认排队执行）",
@@ -937,7 +937,7 @@
           tipKeepOpenDesc: "关闭终端会中断正在进行的翻译任务",
           tipDoctorTitle: "报错排障只需复制脱敏报告",
           tipDoctorDesc: "在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）",
-          tipCommunityDesc: "入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题",
+          tipCommunityDesc: "请附上插件与服务器版本、复现步骤和脱敏报错。请勿上传密钥或私人 PDF。",
           tasksTitle: "当前翻译任务",
           concurrencyLabel: "并行任务",
           concurrencyTitle: "同时运行的最大翻译任务数；大于 1 时请确认 API 限流配额",
@@ -1021,7 +1021,7 @@
           confirmResetSound: "确定要恢复默认提示音吗？",
         },
         en: {
-          pageTitle: "Zotero-PDF2zh | Translation Monitor",
+          pageTitle: "Zotero PDF2zh (YK) | Translation Monitor",
           headerTagline: "Zotero PDF Full-Text Translation Plugin",
           langToggle: "中文",
           connecting: "Connecting...",
@@ -1045,7 +1045,7 @@
           ftLRDesc: "Left & Right bilingual layout",
           ftTBDesc: "Top & Bottom alternating bilingual pages",
           linkGithubDesc: "Source code, issues, and releases",
-          linkGiteeDesc: "China mirror repository",
+          linkIssuesDesc: "Report a YK issue or suggest a feature",
           linkDocsTitle: "Documentation",
           linkDocsDesc: "Setup guide, FAQ, and configuration",
           tipQueueTitle: "Configurable Parallel Jobs (Queued by Default)",
@@ -1054,7 +1054,7 @@
           tipKeepOpenDesc: "Closing the terminal interrupts active translation jobs",
           tipDoctorTitle: "One-Click Redacted Diagnostic Report",
           tipDoctorDesc: "Open the Doctor & Logs tab and copy the redacted diagnostic report (API keys and usernames are masked automatically)",
-          tipCommunityDesc: "QQ Groups (China): 1043819190 / 635857533 / 817752536 (passcode: github)",
+          tipCommunityDesc: "Include both versions, reproduction steps and a redacted error. Omit keys and private PDFs.",
           tasksTitle: "Translation Tasks",
           concurrencyLabel: "Parallel Jobs",
           concurrencyTitle: "Maximum concurrent translation jobs; values > 1 may trigger API 429 rate limits",

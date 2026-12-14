@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: YK 安装与升级指南
+    url: https://github.com/yankang104/zotero-pdf2zh/blob/main/docs/zh/guide/installation.md
+    about: 检查安装步骤、运行环境和连接地址。
+  - name: 常见问题
+    url: https://github.com/yankang104/zotero-pdf2zh/blob/main/docs/zh/guide/faq/index.md
+    about: 按报错和使用阶段排查问题。

@@ -4,6 +4,7 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { rpmServices } from "../src/modules/pdf2zhFailover.ts";
+import { resolveApiBaseUrl } from "../src/modules/llmApiUrl.ts";
 
 const editor = fs.readFileSync(
     new URL("../addon/content/llmApiEditor.xhtml", import.meta.url),
@@ -218,6 +219,7 @@ test("changing a custom API to Anthropic Messages clears an incompatible effort"
 
 class EditorElement {
     id = "";
+    className = "";
     value = "";
     textContent = "";
     disabled = false;
@@ -250,8 +252,13 @@ class EditorElement {
     replaceChildren() {
         this.children = [];
     }
-    getElementsByClassName() {
-        return [];
+    getElementsByClassName(name: string) {
+        return this.children.filter((child) =>
+            child.className.split(" ").includes(name),
+        );
+    }
+    querySelector(selector: string) {
+        return this.getElementsByClassName(selector.slice(1))[0];
     }
     addEventListener(
         event: string,
@@ -307,6 +314,7 @@ function openCustomEditor(
             arguments: [
                 {
                     rpmServices,
+                    resolveApiBaseUrl,
                     data: {
                         service,
                         apiType,
@@ -321,6 +329,7 @@ function openCustomEditor(
         URL,
         Zotero: {
             HTTP: {
+                TimeoutException: class extends Error {},
                 request: async (
                     method: string,
                     url: string,
@@ -351,6 +360,7 @@ function openCustomEditor(
         requests,
         alerts,
         http: context.Zotero.HTTP,
+        document: context.document,
         readProbeResponse: vm.runInContext("readModelProbeResponse", context),
         save() {
             control("save-btn")!.emit("click");
@@ -485,8 +495,52 @@ test("reopening a Responses configuration restores its protocol and updates effo
     );
 });
 
+test("all three probes use /v1 for a bare custom host without editing the saved URL", async () => {
+    const base = "https://gateway.test";
+    const { control, requests, save } = openCustomEditor(
+        "openai-compatible",
+        base,
+    );
+    control("model")!.value = "fixture-model";
+    for (const [protocol, route] of [
+        ["openai-compatible", "chat/completions"],
+        ["openai-responses", "responses"],
+        ["anthropic-messages", "messages"],
+    ]) {
+        control("custom-api-type")!.value = protocol;
+        control("custom-api-type")!.emit("change");
+        await control("probe-api")!.emit("click");
+        await control("fetch-models-btn")!.emit("click");
+        await control("probe-model")!.emit("click");
+        assert.deepEqual(
+            requests
+                .splice(0)
+                .map((request: any) => [request.method, request.url]),
+            [
+                ["GET", "https://gateway.test/v1/models"],
+                ["GET", "https://gateway.test/v1/models"],
+                ["POST", `https://gateway.test/v1/${route}`],
+            ],
+        );
+        assert.equal(control("apiUrl")!.value, base);
+    }
+    assert.equal(save().apiUrl, base);
+});
+
 test("Fetch Model List uses the selected API authentication and provider prefix", async () => {
     for (const [protocol, base, url, headers] of [
+        [
+            "openai-compatible",
+            "http://[::1]:8080/?tenant=a%2Fb",
+            "http://[::1]:8080/v1/models?tenant=a%2Fb",
+            { Authorization: "Bearer test-only" },
+        ],
+        [
+            "openai-compatible",
+            "https://gateway.test/custom/",
+            "https://gateway.test/custom/models",
+            { Authorization: "Bearer test-only" },
+        ],
         [
             "openai-compatible",
             "https://gateway.test/chat/completions",
@@ -515,6 +569,26 @@ test("Fetch Model List uses the selected API authentication and provider prefix"
         const { control, requests } = openCustomEditor(protocol, base);
         await control("fetch-models-btn")!.emit("click");
         assert.deepEqual(requests, [{ method: "GET", url, headers }]);
+    }
+});
+
+test("built-in probes preserve their own path conventions", async () => {
+    for (const [service, path] of [
+        ["openailiked", "/models"],
+        ["xinference", "/v1/models"],
+        ["ollama", "/api/tags"],
+    ]) {
+        const { control, requests } = openCustomEditor(
+            "",
+            "http://localhost:8080",
+            {},
+            service,
+        );
+        await control("probe-api")!.emit("click");
+        assert.equal(
+            (requests[0] as { url: string }).url,
+            `http://localhost:8080${path}`,
+        );
     }
 });
 
@@ -621,6 +695,89 @@ test("a model test rejects a successful HTTP response with no reply", async () =
         "error",
     );
     assert.match(control("probe-result")!.textContent, /no valid reply/i);
+});
+
+test("a slow model can reply after 109 seconds without extending connection checks or retrying", async () => {
+    const { control, http } = openCustomEditor(
+        "openai-responses",
+        "https://test.invalid/v1",
+    );
+    control("model")!.value = "demo-v1";
+    const calls: string[] = [];
+    http.request = async (method, url, { timeout, responseType }) => {
+        calls.push(method);
+        const duration = method === "GET" ? 25_000 : 109_000;
+        if (timeout < duration) throw new http.TimeoutException();
+        const data = {
+            status: "completed",
+            output: [
+                {
+                    type: "message",
+                    content: [{ type: "output_text", text: "OK" }],
+                },
+            ],
+        };
+        return {
+            status: 200,
+            response: responseType === "json" ? data : JSON.stringify(data),
+        };
+    };
+    const result = control("probe-result")!;
+    await control("probe-api")!.emit("click");
+    assert.equal(result.attributes.get("data-state"), "error");
+    await control("probe-model")!.emit("click");
+    assert.equal(
+        result.attributes.get("data-state"),
+        "good",
+        result.textContent,
+    );
+    assert.deepEqual(calls, ["GET", "POST"]);
+});
+
+test("model timeouts identify the current service's edited time limit without leaking provider details", async () => {
+    for (const [service, field] of [
+        ["Fixture Gateway", "openai_compatible_timeout"],
+        ["openailiked", "openai_compatible_timeout"],
+        ["openai", "openai_timeout"],
+        ["AliyunDashScope", "aliyun_dashscope_timeout"],
+    ]) {
+        const { control, http, document } = openCustomEditor(
+            "openai-compatible",
+            "https://test.invalid/v1",
+            { [field]: "90" },
+            service,
+        );
+        document.documentElement.lang = "zh-CN";
+        control("model")!.value = "demo-v1";
+        const row = control("extra-fields-container")!.children[0];
+        const input = row.querySelector(".extra-value");
+        const timeouts: number[] = [];
+        http.request = async (method, url, { timeout }) => {
+            timeouts.push(timeout);
+            throw new http.TimeoutException("private-provider-message");
+        };
+        for (const value of ["45.5", "", "-2", "Infinity"]) {
+            input.value = value;
+            await control("probe-model")!.emit("click");
+            const result = control("probe-result")!;
+            assert.equal(result.attributes.get("data-state"), "error");
+            assert.match(result.textContent, /超时/);
+            assert.match(
+                result.textContent,
+                value === "45.5" ? /45\.5 秒/ : /120 秒/,
+            );
+            assert.doesNotMatch(
+                result.textContent,
+                /private-provider-message|test-only/,
+            );
+            assert.equal(control("probe-model")!.disabled, false);
+        }
+        assert.deepEqual(
+            timeouts,
+            [45_500, 120_000, 120_000, 120_000],
+            service,
+        );
+    }
 });
 
 test("model probes recognize completed Responses and Chat streams returned by gateways", async () => {

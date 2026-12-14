@@ -1,5 +1,6 @@
 import { titlePrefixOf } from "./pdf2zhTitleFormat";
 import { failoverCandidates, rpmServices } from "./pdf2zhFailover";
+import { resolveApiBaseUrl } from "./llmApiUrl";
 import { config } from "../../package.json";
 import { setPref, getPref } from "../utils/prefs";
 import {
@@ -809,6 +810,7 @@ async function openLLMApiEditDialog(key?: string) {
         Zotero: typeof Zotero;
         serverUrl: string;
         rpmServices: string[];
+        resolveApiBaseUrl: typeof resolveApiBaseUrl;
         data: Omit<LLMApiData, "key">;
         isEdit: boolean;
         result?: {
@@ -821,6 +823,7 @@ async function openLLMApiEditDialog(key?: string) {
         _initPromise: Zotero.Promise.defer(),
         Zotero,
         rpmServices,
+        resolveApiBaseUrl,
         serverUrl: (getPref("new_serverip")?.toString() || "")
             .trim()
             .replace(/\/+$/, ""),

@@ -296,6 +296,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
     };
     for (const name of [
         "pdf2zhTypes",
+        "llmApiUrl",
         "pdf2zhFailover",
         "llmApiManager",
         "llmApiPreferences",

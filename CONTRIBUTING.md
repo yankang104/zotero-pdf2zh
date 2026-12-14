@@ -1,7 +1,7 @@
 # 开发者指南
 
 面向贡献者与维护者的仓库结构、开发环境与发布流程说明。使用类问题请看
-[README](README.md) 与[文档站](https://zotero-pdf2zh.github.io/)。
+[README](README.md) 与[安装指南](docs/zh/guide/installation.md)。
 
 ## 仓库结构
 
@@ -23,23 +23,23 @@
 
 ## 开发环境
 
-### Server（Python 3.10+）
+### Server（Python 3.12）
 
 ```bash
 cd server
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python server.py --check_update False               # 默认 127.0.0.1:8890
+python server.py --check_update False               # 默认 127.0.0.1:8891
 ```
 
 翻译引擎环境（uv/conda 托管）不用手动建：首次翻译时 Server 自动创建，
 或手动运行 `python update_packages.py --engine all`。
 
-### 插件（Node 18+）
+### 插件（Node.js 22）
 
 ```bash
 cd plugin
-npm install        # 中国大陆用户可加 --registry=https://registry.npmmirror.com
+npm ci
 npm run lint:check # prettier + eslint
 npm test           # node --test
 npm run build      # tsc --noEmit + 打包 XPI 到 build/
@@ -52,40 +52,18 @@ npm start          # 开发模式: 热重载 + 独立 Zotero 实例(见 plugin/.
 ### 测试
 
 ```bash
-python -m unittest discover -s server/tests -p 'test_*.py'   # 需 PYTHONPATH=server
+python -m pytest -q server/tests  # 需安装 pytest、配套引擎，并设置 PYTHONPATH=server
 python -m unittest discover -s tools/tests -p 'test_*.py'
 cd plugin && npm test
 ```
 
-Server 端改动原则上用一次性脚本验证（`server/tests` 以外的路径），
-插件侧测试照常添加。
+## 维护与发布
 
-## 维护者入口
-
-| 操作 | 命令 |
-| --- | --- |
-| 打包 server.zip（git 白名单，默认排除 tests） | `python tools/package_server.py --output dist/server.zip` |
-| 发布（校验版本一致 + 打包 + 传 Release 资产） | `python tools/release.py` |
-| 部署文档站 | `bash tools/deploy-docs.sh` |
-| 更新翻译引擎环境 | `python update_packages.py --engine all` |
-
-## CI 与发布流程
-
-- `ci.yml`：push/PR 触发——Server 测试 + 安全/更新器不变量断言、插件
-  测试/lint/build、发布产物布局模拟。
-- `windows-env-ci.yml`：Windows 下的环境管理语义测试。
-- `release.yml`：仅 `v*` tag 触发——校验 tag 与两处版本号一致 → 密钥扫描
-  → 插件 lint/build → `tools/package_server.py` 白名单打包 → 上传 Release
-  资产。
-
-**发版步骤**：
-
-1. 确认 `plugin/package.json` 的 `version` 与 `server/server.py` 的
-   `__version__` 一致（release.yml 会拒绝不一致的 tag）；
-2. 提交版本号变更（commit 信息如 `chore: bump version to 4.2.0`）；
-3. 打 tag 并推送：`git tag v4.2.0 && git push origin v4.2.0`；
-4. CI 通过后 GitHub Release 自动带上 XPI 与 server.zip；
-5. 同步 Gitee 镜像、重跑 `tools/deploy-docs.sh`（README 版本号如有提及一并更新）。
+- `python tools/release.py` 只做本地源码扫描和基础打包，要求已安装 gitleaks，且暂存区为空。
+- 配套引擎先分别发布到 YK 的两个引擎仓库。Windows wheel 构建与校验见[依赖基线](server/doc/dependency-baseline.md)。
+- `python tools/package_server.py --wheel-dir dist/wheels --output dist/server.zip` 生成含引擎的服务包及校验清单。`python docker/package_docker.py dist/server.zip` 使用同一份服务端快照。
+- 在 `docs` 下执行 `npm ci` 和 `npm run docs:build` 验证中英文文档。
+- 版本标签触发 `.github/workflows/release.yml`，先校验安装包，再发布并更新 Zotero 清单。操作顺序和通道说明见[开发与发布](docs/fork-development.md)。
 
 ## 分支惯例
 

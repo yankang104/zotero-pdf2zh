@@ -4,6 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import type { LLMApiData } from "../src/modules/llmApiManager.ts";
+import * as apiUrl from "../src/modules/llmApiUrl.ts";
 import * as failover from "../src/modules/pdf2zhFailover.ts";
 
 const source = fs.readFileSync(
@@ -203,6 +204,7 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
     };
     let editorResult: Omit<LLMApiData, "key">;
     let openedApi: Omit<LLMApiData, "key">;
+    let probeBaseUrl: string;
     const selection = {
         selected: [0],
         select(index: number) {
@@ -236,10 +238,12 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
                         _initPromise: PromiseWithResolvers<void>;
                         isEdit: boolean;
                         data: Omit<LLMApiData, "key">;
+                        resolveApiBaseUrl: typeof apiUrl.resolveApiBaseUrl;
                         result?: object;
                     },
                 ) => {
                     openedApi = args.data;
+                    probeBaseUrl = args.resolveApiBaseUrl(args.data, "probe");
                     args.result = {
                         success: true,
                         data: editorResult,
@@ -275,6 +279,7 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
             },
         },
         "./llmApiManager": loadModule(managerModule),
+        "./llmApiUrl": apiUrl,
         "./pdf2zhFailover": failover,
         "../utils/locale": {
             getString: (name: string, options?: { args: object }) =>
@@ -290,6 +295,9 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
     repository.loadLLMApisFromPrefs();
     return {
         repository,
+        get probeBaseUrl() {
+            return probeBaseUrl;
+        },
         get llmApiWrites() {
             return llmApiWrites;
         },
@@ -400,6 +408,15 @@ test("retired DeepSeek aliases migrate once and preserve explicit thinking optio
     ui.repository.loadLLMApisFromPrefs();
     assert.equal(ui.llmApiWrites, 1);
     assert.equal(ui.prefs.llmApis, saved);
+});
+
+test("the dialog receives a working URL resolver and keeps a bare gateway in preferences", async () => {
+    const api = { ...gatewayApi, apiUrl: "https://gateway.test" };
+    const ui = preferences("pdf2zh_next", [{ ...api, key: "CHAT" }]);
+    const opened = await ui.edit("CHAT", api);
+    assert.equal(ui.probeBaseUrl, "https://gateway.test/v1");
+    assert.equal(opened.apiUrl, api.apiUrl);
+    assert.equal(JSON.parse(String(ui.prefs.llmApis))[0].apiUrl, api.apiUrl);
 });
 
 test("preferences save, reopen and clear an individual RPM while keeping other entries intact", async () => {

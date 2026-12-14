@@ -1,3 +1,5 @@
+> Historical acknowledgements from [the upstream project](https://github.com/guaguastandup/zotero-pdf2zh). The contacts and sponsorship links below belong to the upstream author. For YK support, use [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues).
+
 # Sponsors
 
 Thank you for your support! Your support is the motivation for me to continue developing.

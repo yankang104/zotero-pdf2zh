@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-YK 当前正式发布为 **v4.2.1**，使用 `pdf2zh_next 2.10.2+yk.1`、`BabelDOC 0.8.2+yk.1` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+本指南对应 YK **v4.2.4**，使用 `pdf2zh_next 2.10.2+yk.4`、`BabelDOC 0.8.2+yk.2` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 
@@ -20,7 +20,7 @@ Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python �
 
 1. 沿用已有 uv/conda，没有则创建正式环境（新用户优先 uv）；
 2. 检测 PyPI、USTC、TUNA、阿里云等下载源；
-3. 在当前环境中安装 `pdf2zh_next==2.10.2+yk.1`、`BabelDOC==0.8.2+yk.1`、`PyMuPDF==1.28.2` 及其依赖；
+3. 在当前环境中安装 `pdf2zh_next==2.10.2+yk.4`、`BabelDOC==0.8.2+yk.2`、`PyMuPDF==1.28.2` 及其依赖；
 4. 检查依赖完整性和 CLI 入口；
 5. 对 `pdf2zh_next` 额外确认 DeepSeek V4 thinking 参数可用。
 
@@ -182,7 +182,7 @@ DeepSeek V4 显式 Thinking 控制要求实际执行的 `pdf2zh_next` 支持：
 --deepseek-reasoning-effort
 ```
 
-新安装使用 `pdf2zh_next==2.10.2+yk.1`，DeepSeek 思考控制的最低版本判断仍为 2.9.0。安装后还会通过已安装 distribution 的静态 metadata/source 检查 runtime capability；不会为了检查能力启动 `pdf2zh_next --help`。
+新安装使用 `pdf2zh_next==2.10.2+yk.4`，DeepSeek 思考控制的最低版本判断仍为 2.9.0。安装后还会通过已安装 distribution 的静态 metadata/source 检查 runtime capability；不会为了检查能力启动 `pdf2zh_next --help`。
 
 如果已有用户拒绝更新，仍然可以继续使用旧环境支持的其他功能。DeepSeek V4 新配置默认关闭思考，已保存的开关会被保留。开启与关闭都需要支持思考控制的运行时（`pdf2zh_next >= 2.9.0`）；不支持时会在 API 调用前提示更新，因为省略控制参数会采用服务端默认的开启行为。
 

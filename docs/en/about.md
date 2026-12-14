@@ -1,10 +1,12 @@
-# About
+# Zotero PDF2zh (YK)
+
+Maintained by [yankang104](https://github.com/yankang104/zotero-pdf2zh) with a dedicated YK plugin ID, releases and update channel.
 
 Zotero PDF2zh is a plugin for translating PDFs using PDF2zh and PDF2zh_next in Zotero.
 
 ## Project Introduction
 
-This plugin perfectly preserves original formatting, supports multiple translation engines and services, allowing you to easily translate PDF literature in Zotero.
+This plugin aims to preserve original formatting, supports multiple translation engines and services, allowing you to easily translate PDF literature in Zotero.
 
 ## Core Features
 
@@ -37,7 +39,7 @@ This plugin perfectly preserves original formatting, supports multiple translati
 This project is based on the following excellent open-source projects:
 
 - [@Byaidu](https://github.com/Byaidu) - [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- [@awwaawwa](https://github.com/awwaawwa) - [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
+- [@awwaawwa](https://github.com/awwaawwa) - [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
 - [@windingwind](https://github.com/windingwind) - [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
 - [沉浸式翻译](https://immersivetranslate.com) - Sponsoring monthly Pro membership redemption codes for active contributors
 
@@ -51,15 +53,6 @@ Thanks to all contributors for their dedication!!
 
 ## License
 
-[![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
+[![License](https://img.shields.io/github/license/yankang104/zotero-pdf2zh)](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)
 
-Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGPLv3). Individuals and businesses may use, modify, and redistribute it under that license, including for commercial purposes. The project does not offer a separate commercial license. Official packages are available free of charge from [GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases). See the [project license](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE) for the full terms.
-
-## Contact
-
-- [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
-- GitHub Issues: [Submit Issue](https://github.com/yankang104/zotero-pdf2zh/issues)
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=guaguastandup/zotero-pdf2zh&type=Date)](https://star-history.com/#guaguastandup/zotero-pdf2zh&Date)
+Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGPLv3). Individuals and businesses may use, modify, and redistribute it under that license, including for commercial purposes. The project does not offer a separate commercial license. Official packages are available free of charge from [GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases). See the [project license](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE) for the full terms.

@@ -31,6 +31,7 @@ function moduleSource(filename: string) {
 }
 const source = moduleSource("pdf2zhHelper.ts");
 const providerModules = [
+    "llmApiUrl",
     "llmApiManager",
     "llmApiPreferences",
     "pdf2zhRequest",
@@ -1985,6 +1986,55 @@ function failoverHarness(overrides = {}, enabled = true) {
         );
     return { ...fixture, requests, send };
 }
+
+test("custom Chat gets /v1 on the primary and backup request without changing other providers", async () => {
+    const { apis, requests, send } = failoverHarness();
+    for (const service of ["Chat", "Lab", "Claude", "openai"]) {
+        apis.get(service).apiUrl = "https://gateway.test/";
+    }
+    await send("translate", "paper.pdf", { next_service: "Chat" });
+    await send();
+    assert.equal(requests[0].llm_api.apiUrl, "https://gateway.test/v1");
+    const { llm_api, llm_fallbacks } = requests[1];
+    assert.equal(llm_api.apiUrl, "https://gateway.test/");
+    const backups = new Map(
+        llm_fallbacks.map((api: any) => [api.service, api.apiUrl]),
+    );
+    assert.equal(backups.get("Chat"), "https://gateway.test/v1");
+    assert.equal(backups.get("Lab"), "https://gateway.test/");
+    assert.equal(backups.get("Claude"), "https://gateway.test/");
+});
+
+test("legacy Chat also defaults to /v1 while PDF-only tools keep the original URL", async () => {
+    const { apis, requests, send } = failoverHarness({}, false);
+    apis.get("Chat").apiUrl = "https://gateway.test";
+    const config = { engine: "pdf2zh", service: "Chat" };
+    await send("translate", "paper.pdf", config);
+    await send("crop", "paper.pdf", config);
+    assert.equal(requests[0].llm_api.apiUrl, "https://gateway.test/v1");
+    assert.equal(requests[1].llm_api.apiUrl, "https://gateway.test");
+});
+
+test("single-provider Chat defaults only a bare host, preserving queries and explicit paths", async () => {
+    const { apis, requests, send } = failoverHarness({}, false);
+    for (const [input, expected] of [
+        ["https://gateway.test", "https://gateway.test/v1"],
+        [
+            "http://[::1]:8080/?tenant=a%2Fb",
+            "http://[::1]:8080/v1?tenant=a%2Fb",
+        ],
+        ["https://gateway.test/v1/", "https://gateway.test/v1/"],
+        ["https://gateway.test/custom", "https://gateway.test/custom"],
+        [
+            "https://gateway.test/chat/completions",
+            "https://gateway.test/chat/completions",
+        ],
+    ]) {
+        apis.get("Chat").apiUrl = input;
+        await send("translate", "paper.pdf", { next_service: "Chat" });
+        assert.equal(requests.at(-1).llm_api.apiUrl, expected);
+    }
+});
 
 test("Next sends each provider's RPM independently, including aliases and custom protocols", async () => {
     const { apis, send, requests } = failoverHarness({ llmRpm: true });

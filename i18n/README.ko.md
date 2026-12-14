@@ -11,7 +11,7 @@
 
 Zotero에서[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)와[PDF2zh_next](https://github.com/yankang104/PDFMathTranslate-next)를 사용하여 PDF 번역 수행
 
-[YK v4.2.1](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
+[YK v4.2.4](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
 
 Windows x64용 CPython 3.12 wheel이 포함되어 있습니다. 다른 플랫폼에서 BabelDOC을 컴파일하려면 Rust와 Cargo가 필요합니다. 처음에는 외부 사이트에서 종속 패키지, 모델, 글꼴을 다운로드합니다. 온라인 번역 시 선택한 서비스로 원문을 전송합니다. Docker 이미지는 동봉된 안내에 따라 로컬에서 빌드하세요.
 

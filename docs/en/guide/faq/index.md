@@ -19,13 +19,12 @@ English documentation is under construction. Please switch to Chinese for comple
 
 When encountering problems, please troubleshoot in the following order:
 
-1. **Check Version** - Ensure plugin version is 4.1.x, not old versions such as 3.0.x or 2.4.3
+1. **Check Version** - Use the plugin and Server from the same YK release
 2. **Check Service** - Ensure server.py script is running
-3. **Check Port** - Confirm port 8890 is not occupied
+3. **Check Port** - Confirm port 8891 is not occupied
 4. **View Logs** - Read error messages in terminal
 5. **Search Documentation** - Search error messages in this documentation
 
 ## Get More Help
 
 - 💬 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
-- [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)

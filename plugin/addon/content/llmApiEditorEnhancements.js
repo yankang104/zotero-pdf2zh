@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-globals */
-/* global Zotero, CHAT_API_TYPE, DEFAULT_SERVICES, URL, bindInputSelectValue, currentData, document, window, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, selectedApiType, updateDeepSeekReasoningEffortState, updateModelOptions */
+/* global Zotero, DEFAULT_SERVICES, URL, bindInputSelectValue, currentData, document, window, findExtraFieldRow, getSupportedExtraFields, mergedServices, navigator, removeExtraFieldRow, selectedApiType, updateDeepSeekReasoningEffortState, updateModelOptions */
 
 // Gateways can return an event stream even for a non-streaming model probe.
 const readModelProbeResponse = (() => {
@@ -175,7 +175,10 @@ const readModelProbeResponse = (() => {
             usage: "连接正常，已读取 DeepL 账户用量。",
             noReply: "没有收到有效的模型回复，请检查模型名称和协议。",
             noList: "无法验证模型列表接口，可单独测试模型。",
-            network: "请求失败，请检查接口地址、网络和超时设置。",
+            network: "请求失败，请检查接口地址和网络连接。",
+            timeout: (seconds) => `请求超时，已等待 ${seconds} 秒。`,
+            modelTimeout: (seconds) =>
+                `模型测试超时，已等待 ${seconds} 秒。服务端可能仍在处理，请先查看调用记录，避免重复计费。`,
             unavailable: "该服务不支持此类接口测试。",
             badRequest: "请求未被接受，请检查模型名称、协议和接口地址。",
             confirmDestination: (host) =>
@@ -227,7 +230,11 @@ const readModelProbeResponse = (() => {
             usage: "Connected. DeepL account usage is available.",
             noReply: "No valid reply. Check the model name and protocol.",
             noList: "Could not verify the model list endpoint. You can test the model separately.",
-            network: "Request failed. Check the endpoint, network and timeout.",
+            network:
+                "Request failed. Check the endpoint and network connection.",
+            timeout: (seconds) => `Request timed out after ${seconds} seconds.`,
+            modelTimeout: (seconds) =>
+                `Model test timed out after ${seconds} seconds. The provider may still be processing it. Check usage before retrying to avoid duplicate charges.`,
             unavailable: "This service does not support these API tests.",
             badRequest:
                 "Request rejected. Check the model name, protocol and endpoint.",
@@ -261,7 +268,7 @@ const readModelProbeResponse = (() => {
 
     class ProbeError extends Error {}
 
-    function endpoint(service, value, key) {
+    function endpoint(service, value, key, apiType) {
         const base =
             value ||
             DEFAULT_SERVICES[service]?.urls?.[0] ||
@@ -273,9 +280,13 @@ const readModelProbeResponse = (() => {
                     : "https://api.deepl.com",
             }[service];
         if (!base) throw new ProbeError(text("baseUrlRequired"));
+        const resolved = window.arguments[0].resolveApiBaseUrl(
+            { service, apiType, apiUrl: base },
+            "probe",
+        );
         let url;
         try {
-            url = new URL(base);
+            url = new URL(resolved);
         } catch {
             throw new ProbeError(text("invalidUrl"));
         }
@@ -298,7 +309,10 @@ const readModelProbeResponse = (() => {
             (service === "deepl" && model)
         )
             throw new ProbeError(text("unavailable"));
-        const url = endpoint(service, base, key);
+        const protocol = Object.hasOwn(DEFAULT_SERVICES, service)
+            ? undefined
+            : selectedApiType(service);
+        const url = endpoint(service, base, key, protocol);
         if (service === "deepl") {
             if (!key) throw new ProbeError(text("apiKeyRequired"));
             url.pathname =
@@ -311,15 +325,10 @@ const readModelProbeResponse = (() => {
             ["openai", "deepseek", "gemini", "azure-openai"].includes(service)
         )
             throw new ProbeError(text("apiKeyRequired"));
-        const protocol = selectedApiType(service);
         const headers = {};
-        const path = url.pathname.replace(/\/+$/, "");
-        let prefix = path.replace(
-            /\/(?:chat\/completions|responses|messages|models)$/,
-            "",
-        );
-        if (!path && (protocol !== CHAT_API_TYPE || service === "xinference"))
-            prefix = "/v1";
+        const prefix = url.pathname
+            .replace(/\/+$/, "")
+            .replace(/\/(?:chat\/completions|responses|messages|models)$/, "");
         const messages = [{ role: "user", content: "Reply with OK." }];
         let body;
         if (service === "gemini") {
@@ -442,8 +451,26 @@ const readModelProbeResponse = (() => {
         );
     }
 
-    function failure(error, model, service) {
+    function modelTimeoutMs(service) {
+        const field = getSupportedExtraFields(service).find(({ key }) =>
+            key.endsWith("_timeout"),
+        );
+        const row = field && findExtraFieldRow(field.key);
+        const ms = Math.ceil(
+            Number(row?.querySelector(".extra-value")?.value) * 1000,
+        );
+        return ms > 0 && ms <= 2_147_483_647 ? ms : 120_000;
+    }
+
+    function failure(error, model, service, timeout) {
         if (error instanceof ProbeError) return error.message;
+        if (
+            (typeof Zotero.HTTP.TimeoutException === "function" &&
+                error instanceof Zotero.HTTP.TimeoutException) ||
+            error?.name === "TimeoutError" ||
+            error?.name === "TimeoutException"
+        )
+            return text(model ? "modelTimeout" : "timeout", timeout / 1000);
         const code = Number(
             error?.status || error?.xmlhttp?.status || error?.xhr?.status || 0,
         );
@@ -460,7 +487,7 @@ const readModelProbeResponse = (() => {
         return "HTTP " + code + " · " + text(reason);
     }
 
-    async function requestJson(spec) {
+    async function requestJson(spec, timeout) {
         const method = spec.body ? "POST" : "GET";
         const body = spec.body ? JSON.stringify(spec.body) : undefined;
         const xhr = await Zotero.HTTP.request(method, spec.url.toString(), {
@@ -468,7 +495,7 @@ const readModelProbeResponse = (() => {
             body,
             responseType: spec.body ? "text" : "json",
             successCodes: false,
-            timeout: 20000,
+            timeout,
             followRedirects: false,
             logBodyLength: 0,
             dontCache: true,
@@ -610,6 +637,7 @@ const readModelProbeResponse = (() => {
             const service = value("service");
             const base = value("apiUrl");
             const key = value("apiKey");
+            const timeout = testing ? modelTimeoutMs(service) : 20_000;
             const target = listing ? catalog : result;
             const ticket = ++revision;
             busy = true;
@@ -641,7 +669,7 @@ const readModelProbeResponse = (() => {
                 target.textContent = text(
                     listing ? "fetching" : testing ? "testing" : "checking",
                 );
-                const data = await requestJson(spec);
+                const data = await requestJson(spec, timeout);
                 if (ticket !== revision) return;
                 if (service === "deepl") {
                     if (typeof data?.character_count !== "number")
@@ -709,7 +737,7 @@ const readModelProbeResponse = (() => {
                 target.setAttribute?.("data-state", "good");
             } catch (error) {
                 if (ticket !== revision) return;
-                target.textContent = failure(error, testing, service);
+                target.textContent = failure(error, testing, service, timeout);
                 target.classList.add("error");
                 target.setAttribute?.("data-state", "error");
             } finally {

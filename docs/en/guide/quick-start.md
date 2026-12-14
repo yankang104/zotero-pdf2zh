@@ -1,74 +1,8 @@
-# Quick Start
+# Quick start with Zotero PDF2zh (YK)
 
-This guide will help you quickly install and configure Zotero PDF2zh plugin.
+1. Download `zotero-pdf-2-zh.xpi` and `server.zip` from the same [YK release](https://github.com/yankang104/zotero-pdf2zh/releases).
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run `uv python install 3.12` in a new terminal. Extract the ZIP. On Windows x64, double-click `server/Start-Server-Windows.cmd`. Keep the window open. For macOS, Linux or Docker, see the [installation guide](./installation.md).
+3. In Zotero, use **Tools → Plugins → Install Plugin From File** to open the XPI. Set **Settings → PDF2zh → Server address** to `http://127.0.0.1:8891` or the address shown in the terminal. Click **Check Connection**.
+4. Right-click a one-page original PDF and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. Online providers receive the text, so use a non-sensitive sample. The first job may download dependencies, fonts and models. Open the new attachment under the same item.
 
-## Prerequisites
-
-Before you begin, make sure you have:
-
-- [Python 3.12](https://www.python.org/downloads/)
-- [Zotero 7–11](https://www.zotero.org/download/)
-
-This YK v4.2.1 release includes CPython 3.12 wheels for Windows x64. Other platforms need Rust (including Cargo) and native build tools to compile BabelDOC. Setup needs internet access for third-party dependencies, models and fonts; online translation sends text to the selected provider.
-
-::: tip Note
-On Windows use a folder your account can write to. Open CMD or PowerShell there.
-:::
-
----
-
-## Quick Installation (Recommended)
-
-### Step 1: Install uv
-
-```shell
-# macOS/Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Windows CMD or PowerShell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-### Step 2: Download and Setup
-
-On Windows x64, [download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip), extract it, and open CMD or PowerShell in the folder containing `server.py` and `requirements.txt`. Other platforms need Rust and native build tools to compile BabelDOC. On macOS or Linux use the following commands.
-
-```shell
-# Create project folder
-mkdir zotero-pdf2zh && cd zotero-pdf2zh
-
-# Download and extract server from the latest Release
-curl -fLO https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
-unzip server.zip
-
-# Enter server folder
-cd server
-
-```
-
-Start the Server from that folder on any of the three systems and keep the terminal open.
-
-```text
-uv run --python 3.12 --with-requirements requirements.txt server.py
-```
-
-### Step 3: Install Plugin
-
-1. Download the latest plugin: [XPI release](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
-2. In Zotero, open "Tools → Add-ons"
-3. Drag the xpi file into the add-ons window
-4. Restart Zotero if needed
-
-### Step 4: Configure
-
-1. Open Zotero Settings → Zotero PDF2zh
-2. Select pdf2zh_next and SiliconFlowFree for a first translation without an API key
-3. Set the Server address to `http://127.0.0.1:8890` for a local installation and click **Check Connection**. Right-click an original PDF, choose **PDF2zh → Translate PDF**, and open the resulting attachment
-
----
-
-## Next Steps
-
-- [Full Installation Guide](/en/guide/installation) - Detailed installation instructions
-- [Configuration](/en/guide/configuration) - Plugin and service configuration
-- [FAQ](/en/guide/faq/) - Having problems?
+[Full instructions](./installation.md) · [Configuration](./configuration.md) · [Troubleshooting](./faq/index.md)

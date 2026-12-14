@@ -19,14 +19,15 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
     <body>
         <div class="form-container">
             <header>
-                <img class="wordmark" src="icons/pop-wordmark.svg" alt="PDF2zh" width="134" height="40" />
-                <h1 id="dialog-title">LLM API 配置</h1>
                 <img
-                    src="icons/pop-wave.svg"
-                    width="192"
-                    height="61"
-                    alt=""
+                    class="wordmark"
+                    src="icons/pop-wordmark.svg"
+                    alt="PDF2zh"
+                    width="134"
+                    height="40"
                 />
+                <h1 id="dialog-title">LLM API 配置</h1>
+                <img src="icons/pop-wave.svg" width="192" height="61" alt="" />
             </header>
             <main>
                 <section class="editor-card" aria-labelledby="model-heading">
@@ -34,219 +35,231 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         <span class="step" aria-hidden="true">01</span>
                         <span id="model-heading">服务与模型</span>
                     </h2>
-                <div class="pair">
-                    <div class="form-group">
-                        <label for="service"
-                            ><span id="label-service-name">服务名称</span
-                            ><span class="required">*</span></label
-                        >
-                        <div class="input-group">
-                            <input
-                                id="service"
-                                class="input-group-left"
-                                type="text"
-                                required="required"
-                                spellcheck="false"
-                            />
-                            <select
-                                id="serviceselect"
-                                class="input-group-select"
-                                aria-labelledby="label-service-name"
-                            ></select>
-                            <button
-                                type="button"
-                                id="btn-del-service"
-                                class="input-group-delete"
+                    <div class="pair">
+                        <div class="form-group">
+                            <label for="service"
+                                ><span id="label-service-name">服务名称</span
+                                ><span class="required">*</span></label
                             >
-                                ×
-                            </button>
+                            <div class="input-group">
+                                <input
+                                    id="service"
+                                    class="input-group-left"
+                                    type="text"
+                                    required="required"
+                                    spellcheck="false"
+                                />
+                                <select
+                                    id="serviceselect"
+                                    class="input-group-select"
+                                    aria-labelledby="label-service-name"
+                                ></select>
+                                <button
+                                    type="button"
+                                    id="btn-del-service"
+                                    class="input-group-delete"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label id="label-model" for="model">模型名称</label>
+                            <div class="input-group">
+                                <input
+                                    id="model"
+                                    type="text"
+                                    class="input-group-left"
+                                    spellcheck="false"
+                                />
+                                <select
+                                    id="modelselect"
+                                    class="input-group-select"
+                                    aria-labelledby="label-model"
+                                ></select>
+                                <button
+                                    type="button"
+                                    id="btn-del-model"
+                                    class="input-group-delete"
+                                >
+                                    ×
+                                </button>
+                            </div>
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label id="label-model" for="model">模型名称</label>
-                        <div class="input-group">
-                            <input
-                                id="model"
-                                type="text"
-                                class="input-group-left"
-                                spellcheck="false"
-                            />
-                            <select
-                                id="modelselect"
-                                class="input-group-select"
-                                aria-labelledby="label-model"
-                            ></select>
-                            <button
-                                type="button"
-                                id="btn-del-model"
-                                class="input-group-delete"
+                    <div class="pair protocol-grid">
+                        <div class="form-group" id="custom-api-type-group">
+                            <label
+                                id="custom-api-type-label"
+                                for="custom-api-type"
+                                >API 协议</label
                             >
-                                ×
-                            </button>
+                            <select id="custom-api-type">
+                                <option value="openai-compatible">
+                                    OpenAI Chat Completions
+                                </option>
+                                <option value="openai-responses">
+                                    OpenAI Responses
+                                </option>
+                                <option value="anthropic-messages">
+                                    Anthropic Messages
+                                </option>
+                            </select>
+                            <div id="fixed-protocol" hidden="hidden">
+                                <span id="protocol-name"></span>
+                                <button
+                                    type="button"
+                                    id="choose-custom"
+                                ></button>
+                            </div>
                         </div>
-                    </div>
-                </div>
-                <div class="pair protocol-grid">
-                    <div class="form-group" id="custom-api-type-group">
-                        <label id="custom-api-type-label" for="custom-api-type"
-                            >API 协议</label
+                        <div
+                            class="form-group"
+                            id="custom-reasoning"
+                            hidden="hidden"
                         >
-                        <select id="custom-api-type">
-                            <option value="openai-compatible">
-                                OpenAI Chat Completions
-                            </option>
-                            <option value="openai-responses">
-                                OpenAI Responses
-                            </option>
-                            <option value="anthropic-messages">
-                                Anthropic Messages
-                            </option>
-                        </select>
-                        <div id="fixed-protocol" hidden="hidden">
-                            <span id="protocol-name"></span>
-                            <button type="button" id="choose-custom"></button>
+                            <label
+                                id="custom-reasoning-label"
+                                for="custom-reasoning-effort"
+                                >思考强度</label
+                            >
+                            <select id="custom-reasoning-effort"></select>
                         </div>
+                        <div id="thinking-controls"></div>
                     </div>
-                    <div
-                        class="form-group"
-                        id="custom-reasoning"
-                        hidden="hidden"
-                    >
-                        <label
-                            id="custom-reasoning-label"
-                            for="custom-reasoning-effort"
-                            >思考强度</label
-                        >
-                        <select id="custom-reasoning-effort"></select>
-                    </div>
-                    <div id="thinking-controls"></div>
-                </div>
-                <p
-                    id="custom-service-name-hint"
-                    class="extra-fields-hint"
-                    style="display: none"
-                ></p>
+                    <p
+                        id="custom-service-name-hint"
+                        class="extra-fields-hint"
+                        style="display: none"
+                    ></p>
                 </section>
-                <section class="editor-card" aria-labelledby="connection-heading">
+                <section
+                    class="editor-card"
+                    aria-labelledby="connection-heading"
+                >
                     <h2>
                         <span class="step" aria-hidden="true">02</span>
                         <span id="connection-heading">接口与测试</span>
                     </h2>
-                <div class="form-group endpoint">
-                    <label id="label-base-url" for="apiUrl">API 地址</label>
-                    <div class="input-group">
-                        <input
-                            id="apiUrl"
-                            type="text"
-                            class="input-group-left"
-                            placeholder="https://…"
-                            autocomplete="off"
-                            spellcheck="false"
-                        />
-                        <select
-                            id="apiUrlSelect"
-                            class="input-group-select"
-                            aria-labelledby="label-base-url"
-                        ></select>
-                        <button
-                            type="button"
-                            id="btn-del-url"
-                            class="input-group-delete"
-                        >
-                            ×
-                        </button>
-                    </div>
-                </div>
-                <div class="form-group endpoint">
-                    <label id="label-api-key" for="apiKey">API 密钥</label>
-                    <div class="input-group">
-                        <input
-                            id="apiKey"
-                            type="password"
-                            class="input-group-left"
-                            placeholder="sk-…"
-                            autocomplete="off"
-                            spellcheck="false"
-                        />
-                        <button
-                            type="button"
-                            id="reveal-key"
-                            aria-controls="apiKey"
-                            aria-pressed="false"
-                        >
-                            显示
-                        </button>
-                        <select
-                            id="apiKeySelect"
-                            class="input-group-select"
-                            aria-labelledby="label-api-key"
-                        ></select>
-                        <button
-                            type="button"
-                            id="btn-del-apiKey"
-                            class="input-group-delete"
-                        >
-                            ×
-                        </button>
-                    </div>
-                </div>
-                <div class="form-group" id="rpm-group" hidden="hidden">
-                    <label id="label-rpm" for="rpm"
-                        >每分钟请求上限（RPM，可选）</label
-                    >
-                    <div class="input-group">
-                        <input
-                            id="rpm"
-                            type="text"
-                            inputmode="numeric"
-                            class="input-group-left"
-                            aria-describedby="rpm-hint rpm-error"
-                            autocomplete="off"
-                        />
-                    </div>
-                    <p id="rpm-hint" class="extra-fields-hint"></p>
-                    <p id="rpm-error" role="alert"></p>
-                </div>
-                <section class="probes">
-                    <div class="probe-actions">
-                        <button
-                            type="button"
-                            class="btn btn-secondary"
-                            id="probe-api"
-                        >
-                            检查连接
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-secondary"
-                            id="probe-model"
-                        >
-                            测试模型
-                        </button>
-                        <div id="catalog-tools">
-                            <a
-                                id="service-doc-link"
-                                class="model-list-link hidden"
-                                target="_blank"
-                                ><span id="service-doc-link-text"
-                                    >模型文档</span
-                                ></a
+                    <div class="form-group endpoint">
+                        <label id="label-base-url" for="apiUrl">API 地址</label>
+                        <div class="input-group">
+                            <input
+                                id="apiUrl"
+                                type="text"
+                                class="input-group-left"
+                                placeholder="https://…"
+                                autocomplete="off"
+                                spellcheck="false"
+                            />
+                            <select
+                                id="apiUrlSelect"
+                                class="input-group-select"
+                                aria-labelledby="label-base-url"
+                            ></select>
+                            <button
+                                type="button"
+                                id="btn-del-url"
+                                class="input-group-delete"
                             >
+                                ×
+                            </button>
                         </div>
                     </div>
-                    <p id="probe-note" class="extra-fields-hint"></p>
-                    <p id="probe-result" role="status" aria-live="polite"></p>
+                    <div class="form-group endpoint">
+                        <label id="label-api-key" for="apiKey">API 密钥</label>
+                        <div class="input-group">
+                            <input
+                                id="apiKey"
+                                type="password"
+                                class="input-group-left"
+                                placeholder="sk-…"
+                                autocomplete="off"
+                                spellcheck="false"
+                            />
+                            <button
+                                type="button"
+                                id="reveal-key"
+                                aria-controls="apiKey"
+                                aria-pressed="false"
+                            >
+                                显示
+                            </button>
+                            <select
+                                id="apiKeySelect"
+                                class="input-group-select"
+                                aria-labelledby="label-api-key"
+                            ></select>
+                            <button
+                                type="button"
+                                id="btn-del-apiKey"
+                                class="input-group-delete"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group" id="rpm-group" hidden="hidden">
+                        <label id="label-rpm" for="rpm"
+                            >每分钟请求上限（RPM，可选）</label
+                        >
+                        <div class="input-group">
+                            <input
+                                id="rpm"
+                                type="text"
+                                inputmode="numeric"
+                                class="input-group-left"
+                                aria-describedby="rpm-hint rpm-error"
+                                autocomplete="off"
+                            />
+                        </div>
+                        <p id="rpm-hint" class="extra-fields-hint"></p>
+                        <p id="rpm-error" role="alert"></p>
+                    </div>
+                    <section class="probes">
+                        <div class="probe-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="probe-api"
+                            >
+                                检查连接
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="probe-model"
+                            >
+                                测试模型
+                            </button>
+                            <div id="catalog-tools">
+                                <a
+                                    id="service-doc-link"
+                                    class="model-list-link hidden"
+                                    target="_blank"
+                                    ><span id="service-doc-link-text"
+                                        >模型文档</span
+                                    ></a
+                                >
+                            </div>
+                        </div>
+                        <p id="probe-note" class="extra-fields-hint"></p>
+                        <p
+                            id="probe-result"
+                            role="status"
+                            aria-live="polite"
+                        ></p>
+                        <p
+                            id="fetch-models-status"
+                            role="status"
+                            aria-live="polite"
+                        ></p>
+                    </section>
                     <p
-                        id="fetch-models-status"
-                        role="status"
-                        aria-live="polite"
+                        id="zhipu-free-hint"
+                        class="extra-fields-hint"
+                        style="display: none"
                     ></p>
-                </section>
-                <p
-                    id="zhipu-free-hint"
-                    class="extra-fields-hint"
-                    style="display: none"
-                ></p>
                 </section>
                 <details id="parameters" class="editor-card">
                     <summary>

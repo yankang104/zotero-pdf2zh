@@ -1,14 +1,14 @@
 # Python 依赖测试基线
 
-YK v4.2.3 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
+YK v4.2.4 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
 
 | 环境 | 关键依赖 |
 | --- | --- |
 | Server / crop-compare | PyMuPDF 1.28.2（`server/requirements.txt`） |
-| YK Next 翻译环境 | pdf2zh_next 2.10.2+yk.3、BabelDOC 0.8.2+yk.1、PyMuPDF 1.28.2 |
+| YK Next 翻译环境 | pdf2zh_next 2.10.2+yk.4、BabelDOC 0.8.2+yk.2、PyMuPDF 1.28.2 |
 | pdf2zh 旧翻译环境 | 保留 pdf2zh 1.9.11，遵循其 PyMuPDF <1.25.3 约束 |
 
-YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.1`。该版本的 BabelDOC 要求 `PyMuPDF>=1.26.7,<2`，与旧 pdf2zh 的约束不兼容，请分开安装。其他传递依赖仍由包管理器解析。
+YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.2`。该版本的 BabelDOC 要求 `PyMuPDF>=1.26.7,<2`，与旧 pdf2zh 的约束不兼容，请分开安装。其他传递依赖仍由包管理器解析。
 
 ## 安装来源与平台要求
 
@@ -16,9 +16,8 @@ YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.1`。该版本的 BabelD
 
 `server/utils/engine_sources.py` 根据目标 Python 环境选择安装来源。缺少本地 wheel 时仍使用上表的 YK 版本。
 
-- 所有平台优先使用 `server/wheels` 中的 Next 通用 wheel。缺失时安装器会尝试从 `yankang104/PDFMathTranslate-next` 的 `v2.10.2-yk.2` 发布页下载。本地构建在发布前需要保留配套 wheel。
-- Windows x64 的 CPython 3.12 优先使用包内 BabelDOC 原生 wheel。缺失时从 `yankang104/BabelDOC` 的 `v0.8.2-yk.1` 发布页下载。安装器为本地和远程 wheel 都附上清单中的 SHA-256 校验值。
-- 其他平台或 Python 环境从 `yankang104/BabelDOC` 的 `v0.8.2-yk.1` 标签下载源码并在本机编译。请先安装 Rust、Cargo 和系统编译工具。
+- Server 4.2.4 的 Windows x64 包含配套 Next 通用 wheel 和 BabelDOC CPython 3.12 原生 wheel，均按清单中的 SHA-256 校验。不要从其他版本拼装这组本地引擎。
+- 其他平台的源码构建依赖与此版本配套的 BabelDOC 源码和 Rust、Cargo 及系统编译工具；该本地 Windows 交付不提供其他平台安装包。
 
 升级保留插件的 YK ID、已有偏好、模型服务配置与文件操作。原有配置可随各自的安装目录继续保留。要在新目录复用手动保存的服务设置，请在启动前备份并复制原有 `config/config.json` 和 `config/config.toml`。不要将含密钥的配置打入分发包。旧 pdf2zh 与文译仍使用独立环境。
 
@@ -86,7 +85,7 @@ PYTHONPATH=server python -m unittest discover -s server/tests -p 'test_crop_rend
 
 ### 历史验证记录（2026-11-19）
 
-以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.1 的配套引擎及发布包需要单独验证。
+以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.4 的配套引擎及发布包需要单独验证。
 
 - macOS / Python 3.12 临时隔离环境实际安装 135 个包，`uv pip check` 通过。
 - 新增依赖迁移与更新提示测试 8 项、PDF 裁剪渲染测试 1 项，均通过。

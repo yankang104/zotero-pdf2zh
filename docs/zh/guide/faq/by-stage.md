@@ -40,13 +40,13 @@
 | 问题 | 解决方案 |
 |------|----------|
 | 服务启动失败 | [环境配置问题 →](./environment.md) |
-| 端口被占用 (8890) | [网络问题 →](./network.md#networkerror-when-attempting-to-fetch-resource-🔥) |
+| 端口被占用 (8891) | [网络问题 →](./network.md#networkerror-when-attempting-to-fetch-resource-🔥) |
 | DLL 初始化失败 | [环境配置问题 →](./environment.md#动态链接库-dll-初始化例程失败-🔥) |
 
 **检查清单**：
 - [ ] server.py 正在运行
-- [ ] 终端显示 "Running on http://127.0.0.1:8890"
-- [ ] 浏览器可以访问 http://127.0.0.1:8890
+- [ ] 终端显示 "Running on http://127.0.0.1:8891"
+- [ ] 浏览器可以访问 http://127.0.0.1:8891
 
 ---
 
@@ -62,7 +62,7 @@
 
 **常见问题**：
 - 插件安装后无反应 → 重启 Zotero
-- 插件版本不兼容 → 确保使用最新插件 v4.1.x，以及受支持的 Zotero 版本（7 / 8 / 9 / 10）
+- 插件版本不兼容 → 核对 YK 插件和 Server 的版本及 Zotero 的兼容性
 
 ---
 
@@ -79,7 +79,7 @@
 | API Key 配置后仍报错 | [翻译服务问题 →](./translation-service.md#api-key-配置后仍然报错) |
 
 **检查清单**：
-- [ ] Python Server IP 设置为 `http://127.0.0.1:8890`
+- [ ] Python Server IP 设置为 `http://127.0.0.1:8891`
 - [ ] 已选择翻译引擎 (pdf2zh 或 pdf2zh_next)
 - [ ] 使用自有 API 时已配置并激活；SiliconFlowFree 可以免 Key 试译
 
@@ -155,7 +155,6 @@ python server.py
 
 - 阅读 [有效提问指南](./asking-questions.md)
 - 在 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提问
-- 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 
 ---
 
@@ -193,5 +192,4 @@ python server.py
 ## 获取帮助
 
 - 💬 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
-- 👥 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 - 📋 [问题索引](./index.md) - 按类型查找问题

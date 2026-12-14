@@ -23,7 +23,7 @@ export default defineConfig({
           { text: '常见问题', link: '/zh/guide/faq/' },
           { text: '关于', link: '/zh/about' },
           { text: '贡献指南', link: '/zh/contributing' },
-          { text: '赞助', link: '/zh/sponsors' }
+          { text: '上游赞助记录', link: '/zh/sponsors' }
         ],
 
         sidebar: {
@@ -78,7 +78,7 @@ export default defineConfig({
               items: [
                 { text: '关于', link: '/zh/about' },
                 { text: '贡献指南', link: '/zh/contributing' },
-                { text: '赞助', link: '/zh/sponsors' }
+                { text: '上游赞助记录', link: '/zh/sponsors' }
               ]
             }
           ]
@@ -86,7 +86,7 @@ export default defineConfig({
 
         footer: {
           message: '基于 GNU AGPLv3 许可发布',
-          copyright: 'Copyright © 2024-present Zotero PDF2zh'
+          copyright: 'Zotero PDF2zh (YK) · yankang104 · Based on Zotero PDF2zh by guaguastandup'
         },
 
         editLink: {
@@ -117,7 +117,7 @@ export default defineConfig({
     en: {
       label: 'English',
       lang: 'en-US',
-      title: "Zotero PDF2zh",
+      title: "Zotero PDF2zh (YK)",
       description: "Translate PDFs using PDF2zh and PDF2zh_next in Zotero",
       themeConfig: {
         nav: [
@@ -127,7 +127,7 @@ export default defineConfig({
           { text: 'FAQ', link: '/en/guide/faq/' },
           { text: 'About', link: '/en/about' },
           { text: 'Contributing', link: '/en/contributing' },
-          { text: 'Sponsor', link: '/en/sponsors' }
+          { text: 'Upstream sponsors', link: '/en/sponsors' }
         ],
 
         sidebar: {
@@ -179,7 +179,7 @@ export default defineConfig({
               items: [
                 { text: 'About', link: '/en/about' },
                 { text: 'Contributing', link: '/en/contributing' },
-                { text: 'Sponsor', link: '/en/sponsors' }
+                { text: 'Upstream sponsors', link: '/en/sponsors' }
               ]
             }
           ]
@@ -187,7 +187,7 @@ export default defineConfig({
 
         footer: {
           message: 'Released under the GNU AGPLv3',
-          copyright: 'Copyright © 2024-present Zotero PDF2zh'
+          copyright: 'Zotero PDF2zh (YK) · yankang104 · Based on Zotero PDF2zh by guaguastandup'
         },
 
         editLink: {

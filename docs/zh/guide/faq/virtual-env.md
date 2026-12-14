@@ -112,14 +112,14 @@ cd server
 # 4. Windows x64 的 CPython 3.12 可用包内 wheel。其他平台请先用 Rust、Cargo
 #    和系统编译工具构建 BabelDOC，并把匹配平台的 YK wheel 放入 server/wheels。
 #    在运行 Server 的同一 Python 环境安装 pdf2zh_next。
-python -m pip install -r requirements.txt --find-links wheels pdf2zh_next==2.10.2+yk.1 BabelDOC==0.8.2+yk.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
+python -m pip install -r requirements.txt --find-links wheels pdf2zh_next==2.10.2+yk.4 BabelDOC==0.8.2+yk.2 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 5. 执行脚本（关闭虚拟环境管理）
 python server.py --enable_venv=False
 ```
 
 ::: tip 建议
-以上版本适用于 YK v4.2.1 的 next 引擎。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
+以上版本适用于 YK v4.2.4 的 next 引擎。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
 :::
 
 ---

@@ -10,19 +10,9 @@ rem Keep global Python/Conda import paths out of the uv-managed runtime.
 set "PYTHONHOME="
 set "PYTHONPATH="
 set "PYTHONNOUSERSITE=1"
-set "PATH=%PATH%;%USERPROFILE%\.local\bin;%CD%\.launcher-tools"
+set "PATH=%PATH%;%USERPROFILE%\.local\bin"
 where uv.exe >nul 2>nul
-if not errorlevel 1 goto :start
-echo 首次启动：正在从 astral.sh 下载 uv 到本目录的 .launcher-tools。
-set "UV_UNMANAGED_INSTALL=%CD%\.launcher-tools"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Invoke-Expression (Invoke-RestMethod 'https://astral.sh/uv/install.ps1')"
-if not errorlevel 1 goto :uv_ready
-echo 从 astral.sh 安装 uv 失败，改用国内备用镜像 uv.agentsmirror.com。
-set "UV_INSTALLER_GHE_BASE_URL=https://uv.agentsmirror.com/github"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Invoke-Expression (Invoke-RestMethod 'https://uv.agentsmirror.com/github/astral-sh/uv/releases/download/latest/uv-installer.ps1')"
-if errorlevel 1 goto :install_error
-:uv_ready
-where uv.exe >nul 2>nul || goto :install_error
+if errorlevel 1 goto :uv_missing
 
 :start
 echo 正在准备 Python 3.12 和 Server 依赖。翻译时请保持此终端打开。
@@ -47,11 +37,11 @@ set "result=1"
 goto :finish
 
 :prepare
-uv.exe run --no-project --python 3.12 --with-requirements requirements.txt python -E -s -X utf8 -c "import flask, toml, pypdf, pymupdf, packaging; import sys; print('Server Python: ' + sys.executable)"
+uv.exe run --no-python-downloads --no-project --python 3.12 --with-requirements requirements.txt python -E -s -X utf8 -c "import flask, toml, pypdf, pymupdf, packaging; import sys; print('Server Python: ' + sys.executable)"
 exit /b %errorlevel%
 
 :run_server
-uv.exe run --offline --no-project --python 3.12 --with-requirements requirements.txt python -E -s -X utf8 server.py --reuse-running --update-mode=notify %*
+uv.exe run --offline --no-python-downloads --no-project --python 3.12 --with-requirements requirements.txt python -E -s -X utf8 server.py --reuse-running --update-mode=notify %*
 set "result=%errorlevel%"
 :finish
 popd
@@ -63,8 +53,9 @@ echo 请先完整解压 server.zip，启动文件应与 server.py、requirements
 pause
 exit /b 1
 
-:install_error
-echo uv 安装失败。请查看上方错误，检查网络、目录写权限或组织的 PowerShell 策略；也可先按 README 安装 uv 再重试。
+:uv_missing
+echo 未找到 uv。请先手动安装 Python 3.12 和 uv，并重新打开终端后再启动。
+echo 安装说明：https://docs.astral.sh/uv/getting-started/installation/
 popd
 pause
 exit /b 1

@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-The current YK release is **v4.2.1** and uses `pdf2zh_next 2.10.2+yk.1`, `BabelDOC 0.8.2+yk.1` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+YK **v4.2.4** uses `pdf2zh_next 2.10.2+yk.4`, `BabelDOC 0.8.2+yk.2` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 
@@ -20,7 +20,7 @@ On first actual use of `pdf2zh_next`, the Server:
 
 1. keeps an existing uv/conda environment, or creates the canonical one (uv preferred for a fresh install);
 2. probes PyPI, USTC, TUNA, Aliyun, and an optional custom index;
-3. installs `pdf2zh_next==2.10.2+yk.1`, `BabelDOC==0.8.2+yk.1`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
+3. installs `pdf2zh_next==2.10.2+yk.4`, `BabelDOC==0.8.2+yk.2`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
 4. validates dependency completeness and the CLI entry point;
 5. verifies DeepSeek V4 capability from the installed distribution without launching `pdf2zh_next --help`.
 
@@ -186,7 +186,7 @@ Explicit DeepSeek V4 controls require the actual `pdf2zh_next` runtime to suppor
 --deepseek-reasoning-effort
 ```
 
-New environments use `pdf2zh_next==2.10.2+yk.1`; the minimum version check for DeepSeek thinking controls remains 2.9.0. Capability detection reads the installed distribution's settings/CLI source statically instead of starting the heavyweight `pdf2zh_next --help` path.
+New environments use `pdf2zh_next==2.10.2+yk.4`; the minimum version check for DeepSeek thinking controls remains 2.9.0. Capability detection reads the installed distribution's settings/CLI source statically instead of starting the heavyweight `pdf2zh_next --help` path.
 
 Existing users who decline the environment update can continue using other capabilities supported by their old environment. New DeepSeek V4 configurations default to thinking disabled; saved choices are preserved. Both enabling and disabling thinking require a capable runtime (`pdf2zh_next >= 2.9.0`). Unsupported runtimes stop before an API call and show an update message, because omitting the control parameters uses the provider's default of enabled thinking.
 

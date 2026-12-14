@@ -121,10 +121,22 @@ jobs:
 
       - name: Publish verified release assets
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes \
+          notes=(--generate-notes)
+          if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then
+            notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft "${notes[@]}" \
             zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip SHA256SUMS.txt
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
 
       - name: Update Zotero manifests after the download is public
         run: |
-          gh release upload release plugin/build/update.json plugin/build/update-beta.json --clobber
+          manifests=(plugin/build/update.json plugin/build/update-beta.json)
+          if gh release view release > /dev/null 2>&1; then
+            gh release upload release "${manifests[@]}" --clobber
+          else
+            gh release create release --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title 'Zotero PDF2zh (YK) update manifests' \
+              --notes 'Zotero 自动更新清单。手动安装请下载最新正式版的 XPI 和 server.zip。' \
+              "${manifests[@]}"
+          fi

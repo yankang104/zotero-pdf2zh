@@ -2,7 +2,7 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文适用于 YK v4.2.1。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+本文适用于 YK v4.2.4。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 附件标题模板
 
@@ -27,7 +27,7 @@
 
 ### Python Server IP
 
-- 默认：`http://127.0.0.1:8890`
+- 默认：`http://127.0.0.1:8891`
 - 如果修改了 `server.py --port`，同步修改端口。
 - Server v4.1.0 默认只监听 `127.0.0.1`。远程部署时需要显式启动：
 
@@ -203,7 +203,7 @@ Server 会：
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `--host` | `127.0.0.1` | 监听地址 |
-| `--port` | `8890` | Server 端口 |
+| `--port` | `8891` | Server 端口 |
 | `--enable_venv` | `True` | 托管翻译环境 |
 | `--env_tool` | `auto` | 沿用已有 uv/conda；新环境优先 uv |
 | `--check_update` | `True` | 启动时检查 Server 更新 |

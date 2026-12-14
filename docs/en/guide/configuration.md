@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers YK v4.2.1. See [Installation](./installation.md) for matching plugin and Server packages.
+This page covers YK v4.2.4. See [Installation](./installation.md) for matching plugin and Server packages.
 
 ## Attachment title templates
 
@@ -25,7 +25,7 @@ Open **Tools → PDF2zh Preferences** in Zotero.
 
 ### Python Server IP
 
-- Default: `http://127.0.0.1:8890`
+- Default: `http://127.0.0.1:8891`
 - If you change `server.py --port`, update the plugin URL accordingly.
 - v4.1.0 binds the Server to `127.0.0.1` by default. For intentional remote deployment, start it explicitly with:
 
@@ -308,7 +308,7 @@ The Server:
 | Parameter | Default | Description |
 |---|---|---|
 | `--host` | `127.0.0.1` | Bind address |
-| `--port` | `8890` | Server port |
+| `--port` | `8891` | Server port |
 | `--enable_venv` | `True` | Managed translation environments |
 | `--env_tool` | `auto` | Keep existing uv/conda; prefer uv for a fresh environment |
 | `--check_update` | `True` | Check Server updates on startup |

@@ -1,4 +1,5 @@
 import { getString } from "../utils/locale";
+import { resolveApiBaseUrl } from "./llmApiUrl";
 import { supportsFailover, type ProviderSnapshot } from "./pdf2zhFailover";
 import {
     needsDeepSeekFlashPatch,
@@ -78,12 +79,18 @@ export function buildPdfRequest(
         ...requestConfig,
         asyncJob: true,
     };
-    const [provider] = providers;
+    const resolved = translatesPdf
+        ? providers.map((api) => ({
+              ...api,
+              apiUrl: resolveApiBaseUrl(api, "translation"),
+          }))
+        : providers;
+    const [provider] = resolved;
     const plan =
         config.engine === "pdf2zh_next" &&
         translatesPdf &&
         config.failoverPlan !== null
-            ? providers
+            ? resolved
             : null;
     if (config.engine === "wenyi") {
         if (

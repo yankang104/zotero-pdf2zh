@@ -787,7 +787,7 @@ def _create_uv_environment(path: Path, python_version: str) -> Path:
         return existing
     shutil.rmtree(path, ignore_errors=True)
     subprocess.run(
-        [uv_path, "venv", str(path), "--python", python_version],
+        [uv_path, "venv", "--no-python-downloads", str(path), "--python", python_version],
         cwd=SERVER_ROOT,
         check=True,
         env=_package_manager_env(),

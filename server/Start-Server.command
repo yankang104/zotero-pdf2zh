@@ -7,30 +7,13 @@ start_server() {
         return 1
     fi
 
-    # GUI sessions may omit the paths used by the uv installer or Homebrew.
-    PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PWD/.launcher-tools"
+    # GUI sessions may omit the paths used by uv or Homebrew.
+    PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
     export PATH
     if ! command -v uv >/dev/null 2>&1; then
-        printf '%s\n' '首次启动：正在从 astral.sh 下载 uv 到本目录的 .launcher-tools。'
-        installer=$(mktemp) || return 1
-        if ! curl -fLsS --proto '=https' https://astral.sh/uv/install.sh -o "$installer" ||
-           ! UV_UNMANAGED_INSTALL="$PWD/.launcher-tools" sh "$installer"; then
-            rm -f -- "$installer"
-            printf '%s\n' '从 astral.sh 安装 uv 失败，改用国内备用镜像 uv.agentsmirror.com。'
-            installer=$(mktemp) || return 1
-            # 只借用镜像下载官方安装器和 uv 程序，不执行会改写 shell 配置的 install-cn.sh。
-            if ! curl -fLsS --proto '=https' \
-                https://uv.agentsmirror.com/github/astral-sh/uv/releases/download/latest/uv-installer.sh \
-                -o "$installer" ||
-               ! UV_UNMANAGED_INSTALL="$PWD/.launcher-tools" \
-                 UV_INSTALLER_GHE_BASE_URL="https://uv.agentsmirror.com/github" \
-                 sh "$installer"; then
-                rm -f -- "$installer"
-                printf '%s\n' 'uv 安装失败。请检查网络、curl 和目录写权限，或先按 README 安装 uv 再重试。' >&2
-                return 1
-            fi
-        fi
-        rm -f -- "$installer"
+        printf '%s\n' '未找到 uv。请先手动安装 Python 3.12 和 uv，并重新打开终端后再启动。' >&2
+        printf '%s\n' '安装说明：https://docs.astral.sh/uv/getting-started/installation/' >&2
+        return 1
     fi
 
     printf '%s\n' '正在准备 Python 3.12 和 Server 依赖。翻译时请保持此终端打开。'
@@ -39,7 +22,7 @@ start_server() {
     UV_HTTP_RETRIES=${UV_HTTP_RETRIES:-1}
     export UV_HTTP_TIMEOUT UV_HTTP_RETRIES
     prepare() {
-        uv run --no-project --python 3.12 --with-requirements requirements.txt python -c 'pass'
+        uv run --no-python-downloads --no-project --python 3.12 --with-requirements requirements.txt python -c 'pass'
     }
     if ! prepare; then
         ready=false
@@ -54,7 +37,7 @@ start_server() {
             return 1
         fi
     fi
-    uv run --offline --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify "$@"
+    uv run --offline --no-python-downloads --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify "$@"
 }
 
 start_server "$@"

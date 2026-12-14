@@ -1,3 +1,5 @@
+> 以下为[上游项目](https://github.com/guaguastandup/zotero-pdf2zh)的历史赞助记录。文中的联系方式及赞助链接属于原作者。YK 版问题请前往 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues)。
+
 # 赞助者名单
 
 - 感谢您的支持!

@@ -11,7 +11,7 @@
 
 Utilisez [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) et [PDF2zh_next](https://github.com/yankang104/PDFMathTranslate-next) dans Zotero pour la traduction de PDF
 
-[YK v4.2.1](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
+[YK v4.2.4](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [XPI](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) · [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)
 
 Les paquets wheel pour CPython 3.12 sous Windows x64 sont inclus. Sur les autres plateformes, Rust et Cargo sont nécessaires pour compiler BabelDOC. L’installation télécharge des dépendances, modèles et polices tiers. La traduction en ligne envoie le texte au prestataire choisi. Pour Docker, suivez les instructions fournies pour construire l’image localement.
 

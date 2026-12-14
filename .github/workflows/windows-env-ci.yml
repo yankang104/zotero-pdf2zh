@@ -34,7 +34,7 @@ jobs:
               run: |
                   $engineRequirements = @(python server/utils/engine_sources.py)
                   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-                  python -m pip install --disable-pip-version-check -r server/requirements.txt @engineRequirements
+                  python -m pip install --disable-pip-version-check pytest -r server/requirements.txt @engineRequirements
 
             - name: Test Windows uv and Conda layouts
               shell: pwsh
@@ -112,7 +112,7 @@ jobs:
               shell: pwsh
               env:
                   PYTHONPATH: server
-              run: python -m unittest discover -s server/tests -p 'test_*.py'
+              run: python -m pytest -q server/tests
 
             - name: Compile Server sources
               shell: pwsh

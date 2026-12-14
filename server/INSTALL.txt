@@ -1,0 +1,44 @@
+Zotero PDF2zh (YK) 4.2.4  |  Windows x64 安装与使用
+维护者 yankang104  ·  https://github.com/yankang104/zotero-pdf2zh
+
+首次安装
+
+1. 准备 Zotero 桌面版、zotero-pdf-2-zh.xpi 和 server.zip。两个文件请从同一份 YK 发布下载。
+   https://github.com/yankang104/zotero-pdf2zh/releases
+
+2. 按 https://docs.astral.sh/uv/getting-started/installation/ 安装 uv。
+   如果有 WinGet，可在 PowerShell 运行 winget install --id astral-sh.uv -e
+   重新打开 PowerShell，逐行运行以下命令。最后一行应显示 Python 路径。
+
+   uv --version
+   uv python install 3.12
+   uv python find 3.12
+
+3. 将 server.zip 完整解压到可写的新文件夹，保留 wheels 目录。
+   在 server.py 同一目录双击 Start-Server-Windows.cmd。翻译时请保持终端开启。
+   浏览器打开 http://127.0.0.1:8891/health，应看到 status 为 ok，version 为 4.2.4。
+   若终端显示其他端口，请在浏览器和 Zotero 中使用实际端口。
+
+4. 在 Zotero 的「工具 → 插件」中点击齿轮，选择「从文件安装插件」，打开未解压的 XPI。
+   按提示重启。进入「设置 → PDF2zh → 服务连接」，在服务器地址填写
+   http://127.0.0.1:8891 并点击「检查连接」。这里不要加 /health。
+
+5. 首次可用默认的 pdf2zh_next 和 siliconflowfree 试译。选择一页允许外发、能选中文字的英文 PDF。
+   展开文献条目，右键原文附件 → Zotero PDF2zh (YK) → 翻译为双语对照 PDF。
+   首次运行会联网下载其他依赖、字体和模型。完成后在原条目下打开新增附件。
+
+日常使用
+
+下次双击启动脚本即可。可以创建快捷方式，脚本本身留在原目录。只读译文可选「翻译为单语 PDF」。
+使用自己的模型时，在「进阶设置 → LLM API 配置管理」中双击编辑，填入地址、模型和密钥，
+保存并激活，再在翻译方向中选对应服务。在线服务会收到待译内容，测试和翻译都可能产生费用。
+
+排查与更新
+
+找不到 uv 或 Python 时，重复第 2 步。版本不对时，等任务结束，关闭旧服务，再从新目录启动。
+检查连接成功但没有译文时，请查看终端首条报错，确认资源已下载、模型可用且账号有额度。
+升级时保留旧目录和配置，解压新版到新目录，配套更新插件并试译一页。请勿分享密钥或配置文件。
+
+安装指南和其他系统说明见 https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.4/docs/zh/guide/installation.md
+反馈问题请附版本和脱敏后的错误信息。https://github.com/yankang104/zotero-pdf2zh/issues
+基于 guaguastandup/zotero-pdf2zh，沿用 GNU AGPLv3。源码见 https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.4

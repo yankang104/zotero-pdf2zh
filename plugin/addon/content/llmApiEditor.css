@@ -34,7 +34,11 @@ body {
     padding: 0;
     background: var(--paper);
     color: var(--ink);
-    font: 14px/1.4 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    font:
+        14px/1.4 "Segoe UI",
+        "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
 }
 [hidden],
 .hidden,
@@ -75,7 +79,11 @@ header h1 {
     padding-left: 16px;
     border-left: 2px solid var(--line);
     color: inherit;
-    font: 750 20px/1.4 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    font:
+        750 20px/1.4 "Segoe UI",
+        "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
 }
 header img {
     width: min(30%, 192px);
@@ -109,7 +117,11 @@ summary {
     margin: 0;
     gap: 11px;
     color: inherit;
-    font: 750 17px/1.35 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    font:
+        750 17px/1.35 "Segoe UI",
+        "Microsoft YaHei UI",
+        system-ui,
+        sans-serif;
 }
 .step {
     display: inline-grid;
@@ -122,7 +134,10 @@ summary {
     background: var(--yellow);
     color: var(--button-ink);
     box-shadow: 2px 2px 0 var(--line);
-    font: italic 700 16px/1 "Segoe UI", system-ui, sans-serif;
+    font:
+        italic 700 16px/1 "Segoe UI",
+        system-ui,
+        sans-serif;
 }
 .pair {
     display: grid;
@@ -199,7 +214,10 @@ input::placeholder {
 .input-group-select option {
     background-color: var(--field);
     color: var(--ink);
-    font: 14px/1.5 Consolas, Menlo, monospace;
+    font:
+        14px/1.5 Consolas,
+        Menlo,
+        monospace;
 }
 .input-group .input-group-delete {
     font-size: 19px;
@@ -342,7 +360,10 @@ button:disabled {
 }
 .btn-danger {
     color: var(--negative);
-    font: 700 18px/1 "Segoe UI", system-ui, sans-serif;
+    font:
+        700 18px/1 "Segoe UI",
+        system-ui,
+        sans-serif;
     border: 1px solid currentColor;
     box-shadow: none;
 }

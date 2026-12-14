@@ -1,7 +1,7 @@
 {
     "name": "zotero-pdf2zh",
-    "version": "4.2.3",
-    "description": "PDF translation for Zotero with PDF2zh/PDF2zh_next, bilingual layouts, batch processing, and DeepSeek V4 support.",
+    "version": "4.2.4",
+    "description": "Translate papers in Zotero and save bilingual or translated PDFs alongside the originals. YK edition based on Zotero PDF2zh by guaguastandup.",
     "config": {
         "addonName": "Zotero PDF2zh (YK)",
         "addonID": "pdf2zh@users.noreply.github.com.yankang104",
@@ -13,7 +13,10 @@
         "type": "git",
         "url": "git+https://github.com/yankang104/zotero-pdf2zh.git"
     },
-    "author": "guaguastandup",
+    "author": "yankang104",
+    "contributors": [
+        "guaguastandup"
+    ],
     "bugs": {
         "url": "https://github.com/yankang104/zotero-pdf2zh/issues"
     },

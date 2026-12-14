@@ -1,278 +1,89 @@
-# 安装指南
+# 安装 Zotero PDF2zh (YK) 4.2.4
 
-**Zotero PDF2zh (YK) v4.2.1** 使用独立插件 ID 和更新通道。首次切换请从[同一份 YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)下载 [Zotero 插件](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)和 [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip)。Docker 用户请改用 [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)，按包内说明在本地构建。
+如果你只在自己的电脑上用 Zotero，按下面四步操作。团队已有可信的 YK Server 时，向管理员确认版本和地址，直接从第 3 步开始。
 
-Windows x64 的 CPython 3.12 配套 wheel 已放在 `server/wheels` 中。其他平台需先安装 Rust（含 Cargo）和系统编译工具，以便从源码构建 BabelDOC。首次安装仍需联网下载第三方依赖、模型和字体。使用在线翻译服务时，待译内容会发送给所选服务商。
+## 1. 下载两个文件
 
-已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
+先安装 [Zotero 桌面版](https://www.zotero.org/download/)。打开 [YK 发布页](https://github.com/yankang104/zotero-pdf2zh/releases)，找到 `v4.2.4`，展开 **Assets**。若页面还没有该版本，请使用已发布版本对应的说明，避免混装。
 
-::: tip 开始之前
-建议准备：
-- **Python 3.12**（推荐）
-- **Zotero 7–11**
-- **uv**（推荐的新用户环境管理器）或已有的 conda
-:::
+| 文件 | 怎么用 |
+| --- | --- |
+| `zotero-pdf-2-zh.xpi` | 保留扩展名，稍后在 Zotero 中打开。 |
+| `server.zip` | 完整解压到当前账号可写、能长期保留的位置。进入同时含有 `server.py`、`requirements.txt` 和启动脚本的 `server` 文件夹。 |
 
-::: warning Windows Conda 用户
-请使用 **v4.1.1** 及以后的 Server。v4.1.0 会把 Conda 的 Python 错找成 `<env>\\Scripts\\python.exe`，从而把健康环境当成损坏。正确路径是环境根目录的 `<env>\\python.exe`。
-:::
+Windows x64 安装包已带两份 Python 引擎安装文件。保留 `wheels` 目录，首次联网仍需下载其他依赖和资源。使用容器时改下 `docker.zip`，按 [Docker 部署说明](./docker.md) 构建，并使用映射到宿主机的端口。
 
-## 1. 下载 Server
+如需校验文件，在下载目录打开 PowerShell，运行 `Get-FileHash .\server.zip, .\zotero-pdf-2-zh.xpi -Algorithm SHA256`，与同一发布的 `SHA256SUMS.txt` 逐项比较。若有差异，请重新下载。
 
-下载 YK 发布附件 `server.zip`，不要下载 GitHub 自动生成的源码归档：
+## 2. 启动本机服务
 
-```text
-https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
-```
+### Windows x64
 
-下载后解压，目录结构应为：
+安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。已安装 WinGet 的电脑也可以在 PowerShell 运行 `winget install --id astral-sh.uv -e`。安装后关闭并重新打开 PowerShell，依次运行以下命令。
 
-```text
-zotero-pdf2zh/
-└── server/
-    ├── server.py
-    ├── requirements.txt
-    ├── update_packages.py
-    ├── config/
-    └── utils/
-```
-
-进入包含 `server.py` 和 `requirements.txt` 的目录。Windows 用户可以在这个文件夹的资源管理器地址栏输入 `cmd` 或 `powershell` 后回车。如果当前终端在解压目录的上一级，运行：
-
-```shell
-cd server
-```
-
-## 2. 安装 Server 自身依赖
-
-第 4 步使用 `uv run --with-requirements` 的用户可以跳过这一步。使用 Conda 时，请先激活准备运行 Server 的环境。
-
-这一步只安装 Flask、TOML、PDF 基础库等 **Server 运行依赖**，不会要求您手工安装 `pdf2zh_next` / BabelDOC：
-
-```shell
-python -m pip install -r requirements.txt
-```
-
-## 3. 推荐：安装 uv
-
-如果电脑里还没有本项目的翻译环境，推荐安装 uv：
-
-```shell
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Windows CMD 或 PowerShell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-验证：
-
-```shell
+```powershell
 uv --version
+uv python install 3.12
+uv python find 3.12
 ```
 
-已有 conda 用户不需要迁移到 uv。默认 `env_tool=auto` 会优先沿用已经存在的 uv / conda 项目环境；只有没有旧环境时才优先新建 uv 环境。
+最后一行应显示 Python 路径。双击 `server/Start-Server-Windows.cmd`，等终端显示监听地址。启动器会准备 Server 依赖，需要事先装好 uv 和 Python 3.12。若想从桌面启动，请为脚本创建快捷方式，保留脚本原位置。
 
-## 4. 启动 Server
+### macOS 和 Linux
 
-完整解压后，在包含 `server.py` 的文件夹双击对应的启动文件：
+这两个平台需要从 YK 源码编译 BabelDOC。请先准备 Rust、Cargo 和系统编译工具，安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。在解压后的 `server` 目录打开终端并运行以下命令。
 
-| 系统 | 启动文件 |
-|---|---|
-| Windows | `Start-Server-Windows.cmd`（资源管理器） |
-| macOS | `Start-Server-macOS.command`（Finder） |
-| Linux 桌面 | `Start-Server-Linux.desktop`（文件管理器，如有提示请选择“允许启动”） |
-
-启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
-
-想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可按下方说明在终端手动启动。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`）。以后双击就会使用该端口。
-
-也可按下列命令手动启动，或沿用已有的 Conda 环境。
-
-**uv 用户**在 `server` 目录运行：
-
-```text
-uv run --python 3.12 --with-requirements requirements.txt server.py
+```sh
+uv python install 3.12
+uv python find 3.12
+sh ./Start-Server.command
 ```
 
-如需使用清华 PyPI 镜像，先在同一终端执行与系统对应的一行，再运行上面的启动命令。
+### 已有 Conda 环境
 
-| 终端 | 设置当前终端的镜像 |
-|---|---|
-| Windows CMD | `set "UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple"` |
-| Windows PowerShell | `$env:UV_DEFAULT_INDEX = "https://pypi.tuna.tsinghua.edu.cn/simple"` |
-| macOS / Linux | `export UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple` |
+如果已有独立的 Python 3.12 Conda 环境，也可以激活该环境，在 `server` 目录运行以下两行。选择这种方式可跳过 uv 启动脚本。
 
-如果已经按照第 2 步安装 Server 依赖，在同一个 Python 环境中也可以直接运行：
-
-```shell
-python server.py
-```
-
-默认地址：
-
-```text
-http://127.0.0.1:8890
-```
-
-Server 默认只监听 `127.0.0.1`。只有确定需要让其他设备访问时，才显式使用：
-
-```shell
-python server.py --host 0.0.0.0
-```
-
-::: warning 远程访问
-使用 `--host 0.0.0.0` 会把服务暴露给当前网络中的其他设备。只有在您理解网络/防火墙设置时才这样做。
-:::
-
-## 5. 新用户第一次翻译时会发生什么？
-
-新用户不需要预先执行 `pip install pdf2zh_next`。
-
-第一次真正使用 `pdf2zh_next` 时，Server 会自动：
-
-1. 选择环境管理器（无旧环境时优先 uv）；
-2. 测试 PyPI / USTC / TUNA / 阿里云等下载源；
-3. 找到或创建正式环境；
-4. 安装 `pdf2zh_next 2.10.2+yk.1`、`BabelDOC 0.8.2+yk.1` 和 `PyMuPDF 1.28.2`；
-5. 验证依赖和 DeepSeek V4 capability。
-
-如果安装失败，可稍后运行 `python update_packages.py` 重试。
-
-## 6. 更新已有翻译环境
-
-交互式启动新版 Server 时，如果已有翻译环境与随附基线不匹配，会询问是否更新。旧版本的提示示例如下：
-
-```text
-🔄 检测到已有 Python 翻译环境
-当前 pdf2zh_next: ...
-
-[Y] 检查并更新（推荐）
-[N] 暂不更新
-
-选择 [Y/n]:
-```
-
-建议直接回车选择 `Y`。
-
-更新采用：
-
-```text
-在当前 conda/uv 环境中直接安装
-→ 验证
-```
-
-不要再创建 staging / backup 环境。选择 `N` 后，旧环境仍可继续使用它支持的其他功能。DeepSeek V4 的开启和关闭思考都需要运行时支持；Server 会在 API 请求前检查，不支持时提示更新。
-
-如果以后想主动重试更新：
-
-```shell
-python update_packages.py
-```
-
-该命令会自动识别已有 uv / conda；没有已有环境时优先 uv。
-
-## 7. conda 用户
-
-如果您以前已经使用 conda，正常运行：
-
-```shell
-python server.py
-```
-
-即可让 `auto` 模式发现并沿用已有 conda 环境。
-
-如果希望强制只使用 conda：
-
-```shell
+```sh
+python -m pip install -r requirements.txt
 python server.py --env_tool=conda
-python update_packages.py --env-tool conda
 ```
 
-显式选择 conda 后，失败不会自动切换成 uv；显式选择 uv 同理。
+### 确认服务已就绪
 
-Windows 上 Conda 的 Python 可执行文件在环境根目录：`<conda>\\envs\\zotero-pdf2zh-next-venv\\python.exe`。uv / venv 才使用 `Scripts\\python.exe`。v4.1.1 已按此区分。
+翻译期间保持终端开启。在浏览器打开 [http://127.0.0.1:8891/health](http://127.0.0.1:8891/health)，应看到 `status` 为 `ok`、`version` 为 `4.2.4`。如果终端显示其他端口，浏览器和插件都要使用该端口。直接访问不带 `/health` 的地址可以查看任务进度。
 
-## 8. 不使用托管虚拟环境（高级）
+## 3. 在 Zotero 中安装插件
 
-只有明确知道自己在维护哪个 Python 环境时才建议：
+1. 进入 **工具 → 插件**，点击齿轮，选择 **从文件安装插件**。选中 `zotero-pdf-2-zh.xpi`，确认安装，按提示重启。
+2. 核对插件列表中已启用 **Zotero PDF2zh (YK)**。从上游版切换时，可先停用旧插件，避免点错菜单。YK 使用独立的插件 ID 和更新通道。
+3. 进入 **设置 → PDF2zh → 服务连接**，在「服务器地址」填 `http://127.0.0.1:8891`，点击 **检查连接**。这里只填服务根地址。连接成功说明 Zotero 能访问 Server，模型权限和资源下载还需要一次试译来验证。
 
-```shell
-python server.py --enable_venv=False
-```
+## 4. 试译一页
 
-此模式下 Server 不负责升级您的系统 Python 环境。DeepSeek V4 等功能仍会检查实际 runtime capability。
+初次使用可保留 `pdf2zh_next` 和 `siliconflowfree`，从英语译到简体中文。该服务无需自行填写密钥，服务可用性和限额由提供方决定。
 
-## 9. 安装 Zotero 插件
+使用自己的服务时，在 **进阶设置 → LLM API 配置管理** 中新建或双击编辑配置。按提供方说明选择协议，填写 API 地址、模型和密钥，保存并激活。回到「翻译方向」选择对应服务。「测试模型」会发出实际请求，可能计费。
 
-最新 XPI：
+选一份只有一页、能选中文字且允许外发的英文 PDF。展开 Zotero 条目，右键已下载的原文附件，选择 **Zotero PDF2zh (YK) → 翻译为双语对照 PDF**。只想读译文时选择 **翻译为单语 PDF**。首次任务可能先安装引擎依赖并下载模型和字体。等任务完成，打开原条目下新增的附件，检查译文语言、公式和分页。
 
-```text
-https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi
-```
+在线服务会收到待译内容。若打开「翻译失败时自动切换服务」，备用服务也可能收到内容并产生费用。请只连接可信的 Server。
 
-安装步骤：
+## 日常使用和升级
 
-1. Zotero →「工具」→「插件」；
-2. 将下载的 `.xpi` 拖入插件窗口；
-3. 安装后重启 Zotero；
-4. 打开 Zotero 设置，选择「Zotero PDF2zh」；
-5. Python Server IP 保持 `http://127.0.0.1:8890`（除非您自己修改过地址），点击“检查连接”。
-6. 保持默认引擎 `pdf2zh_next` 和免 Key 服务 `siliconflowfree`，右键一份论文的原文 PDF，选择“PDF2zh → 翻译PDF”。完成后在论文条目下查看结果附件。
+- **日常使用**　启动 Server 后即可在 Zotero 中翻译。任务完成后可在终端按 `Ctrl+C` 停止服务。
+- **更新 YK**　等待任务结束，退出旧服务，将新 ZIP 解压到新目录，安装同版本 XPI。需要保留手动配置时先备份 `config/config.json` 和 `config/config.toml`，再按需复制到新目录。保留旧环境和输出，不要搬动虚拟环境。更新桌面快捷方式后，重新核对 `/health` 并试译一页。
+- **回退**　停止新服务，启动保留的旧目录并重新安装对应版本 XPI。配置可能含密钥，请勿随包分发。
 
-## 10. 默认启动参数
+## 出错时先看哪里
 
-| 参数 | 默认值 | 说明 |
-|---|---|---|
-| `--host` | `127.0.0.1` | 默认只允许本机访问 |
-| `--port` | `8890` | Server 端口 |
-| `--enable_venv` | `True` | 启用托管翻译环境 |
-| `--env_tool` | `auto` | 沿用已有 uv/conda；新环境优先 uv |
-| `--check_update` | `True` | 启动时检查 Server 更新 |
-| `--update_source` | `github` | 从 YK GitHub Releases 检查 Server 更新 |
-| `--enable_mirror` | `True` | 启用 Python 包下载源优化 |
-| `--skip_install` | `False` | 是否禁止自动创建/修复翻译环境 |
+| 现象 | 处理方法 |
+| --- | --- |
+| 提示找不到 uv 或 Python | 重新打开终端，重复第 2 步的版本和路径检查。若 `server.py` 缺失，请完整解压。 |
+| 能打开状态页，但版本偏旧 | 启动器可能复用了旧服务。确认任务结束，退出旧窗口，从新目录启动。 |
+| 首次翻译停在准备阶段 | 看终端是否仍在下载资源。若下载已失败，检查网络、代理和目录权限，见[网络问题](./faq/network.md)。 |
+| 收到 401、403 或 429 | 核对激活的密钥、模型权限与剩余额度。遇到频率限制时先降低请求频率。 |
+| 看不到翻译入口 | 检查插件是否启用，右键已下载的原始 PDF 附件，避开父条目和已有译文。 |
 
-常见示例：
+仍有问题时，请在 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提供系统、Zotero、插件和 Server 版本，以及复现步骤和脱敏后的首条报错。请勿附密钥、完整配置或私人文献。
 
-```shell
-# 更换端口
-python server.py --port 9999
-
-# 强制使用 uv
-python server.py --env_tool=uv
-
-# 强制使用 conda
-python server.py --env_tool=conda
-
-# 从 YK GitHub Releases 检查 Server 更新
-python server.py --update_source=github
-
-# 允许局域网访问（高级）
-python server.py --host 0.0.0.0
-```
-
-## 11. Windows standalone exe（高级）
-
-如果已有与 YK 兼容的独立可执行文件，可手动指定路径：
-
-```shell
-python server.py --enable_winexe=True --winexe_path="<pdf2zh.exe 路径>"
-```
-
-standalone exe 的版本需要自行维护。DeepSeek V4 的开启和关闭思考都需要 exe 支持相应参数；不支持时会在 API 调用前停止并提示更新。
-
-## 注意事项
-
-- 翻译期间需要保持 `server.py` 运行。
-- 不要手工使用 `--no-deps` 强装 BabelDOC / PyMuPDF / pdf2zh_next。
-- 新版翻译环境更新请优先使用 Server 启动提示或 `python update_packages.py`。
-- 个别结构异常 PDF 仍可能触发上游 BabelDOC / PyMuPDF 解析问题；本项目不会默认重写或栅格化所有用户 PDF。
-
-## 下一步
-
-- [配置说明](/zh/guide/configuration)
-- [翻译选项](/zh/guide/translation-options)
-- [额外参数](/zh/guide/extra-params)
-- [翻译环境更新](/zh/guide/package-update)
-- [常见问题](/zh/guide/faq/)
+[配置说明](./configuration.md) · [引擎环境维护](./package-update.md) · [让 Agent 协助安装](./agent-install.md)
