@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -8,7 +9,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from package_server import REQUIRED, build
-from verify_release_artifacts import verify_server_zip, verify_xpi
+from verify_release_artifacts import verify_server_zip, verify_update_manifests, verify_xpi
 
 
 class ReleaseArtifactTests(unittest.TestCase):
@@ -52,7 +53,10 @@ class ReleaseArtifactTests(unittest.TestCase):
         self.write('plugin/package.json', json.dumps(pkg))
         fixture = {
             'manifest.json': json.dumps({
-                'version': '4.1.8', 'applications': {'zotero': {'id': 'fork@example.invalid'}},
+                'version': '4.1.8', 'applications': {'zotero': {
+                    'id': 'fork@example.invalid',
+                    'update_url': 'https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/update.json',
+                }},
             }),
             'content/llmApiEditor.xhtml': '<panel id="pdf2zh-yk">Current editor</panel>\n',
             'content/llmApiEditorEnhancements.js': '// Current editor logic\n',
@@ -78,6 +82,28 @@ class ReleaseArtifactTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, 'XPI ID'):
             verify_xpi(self.root, xpi, '4.1.8')
+        build_xpi({
+            **fixture, 'manifest.json': fixture['manifest.json'].replace('latest/download/', 'download/release/'),
+        })
+        with self.assertRaisesRegex(ValueError, 'update URL'):
+            verify_xpi(self.root, xpi, '4.1.8')
         build_xpi({**fixture, 'content/llmApiEditor.xhtml': '<panel id="pdf2zh-yk">Old editor</panel>\n'})
         with self.assertRaisesRegex(ValueError, r'content/llmApiEditor\.xhtml'):
             verify_xpi(self.root, xpi, '4.1.8')
+
+    def test_both_manifests_must_link_to_the_same_versioned_xpi(self):
+        xpi = self.root / 'zotero-pdf-2-zh.xpi'
+        xpi.write_bytes(b'test build')
+        update = {
+            'version': '4.2.5',
+            'update_hash': 'sha512:' + hashlib.sha512(xpi.read_bytes()).hexdigest(),
+            'update_link': 'https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/' + xpi.name,
+        }
+        manifest = {'addons': {'test-id': {'updates': [update]}}}
+        for name in ('update.json', 'update-beta.json'):
+            self.write(name, json.dumps(manifest))
+        verify_update_manifests(xpi, 'test-id', '4.2.5')
+        update['update_link'] = update['update_link'].replace('v4.2.5', 'v4.2.4')
+        self.write('update-beta.json', json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, 'update-beta.json'):
+            verify_update_manifests(xpi, 'test-id', '4.2.5')

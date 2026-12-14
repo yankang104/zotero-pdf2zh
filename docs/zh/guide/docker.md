@@ -1,6 +1,6 @@
 # Docker 本地构建
 
-YK v4.2.4 只发布 Docker 构建材料，不提供预构建镜像。若要直接在本机运行 Server，请改用[安装指南](./installation.md)。
+YK v4.2.5 只发布 Docker 构建材料，不提供预构建镜像。若要直接在本机运行 Server，请改用[安装指南](./installation.md)。
 
 1. 确认 `docker version` 和 `docker compose version` 可以正常运行。
 2. 从[同一份 YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)下载 [docker.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip) 和 [Zotero 插件](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)。把构建包完整解压到新目录，按包内说明构建并启动。

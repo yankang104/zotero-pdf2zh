@@ -1,5 +1,8 @@
-Zotero PDF2zh (YK) 4.2.4  |  Windows x64 安装与使用
+Zotero PDF2zh (YK) 4.2.5  |  Windows x64 安装与使用
 维护者 yankang104  ·  https://github.com/yankang104/zotero-pdf2zh
+
+从 YK 4.2.4 升级时，请手动安装一次新版 XPI。旧版更新地址已失效。
+请把同版本 Server 解压到新目录，保留旧环境用于回退。
 
 首次安装
 
@@ -16,7 +19,7 @@ Zotero PDF2zh (YK) 4.2.4  |  Windows x64 安装与使用
 
 3. 将 server.zip 完整解压到可写的新文件夹，保留 wheels 目录。
    在 server.py 同一目录双击 Start-Server-Windows.cmd。翻译时请保持终端开启。
-   浏览器打开 http://127.0.0.1:8891/health，应看到 status 为 ok，version 为 4.2.4。
+   浏览器打开 http://127.0.0.1:8891/health，应看到 status 为 ok，version 为 4.2.5。
    若终端显示其他端口，请在浏览器和 Zotero 中使用实际端口。
 
 4. 在 Zotero 的「工具 → 插件」中点击齿轮，选择「从文件安装插件」，打开未解压的 XPI。
@@ -39,6 +42,6 @@ Zotero PDF2zh (YK) 4.2.4  |  Windows x64 安装与使用
 检查连接成功但没有译文时，请查看终端首条报错，确认资源已下载、模型可用且账号有额度。
 升级时保留旧目录和配置，解压新版到新目录，配套更新插件并试译一页。请勿分享密钥或配置文件。
 
-安装指南和其他系统说明见 https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.4/docs/zh/guide/installation.md
+安装指南和其他系统说明见 https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.5/docs/zh/guide/installation.md
 反馈问题请附版本和脱敏后的错误信息。https://github.com/yankang104/zotero-pdf2zh/issues
-基于 guaguastandup/zotero-pdf2zh，沿用 GNU AGPLv3。源码见 https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.4
+基于 guaguastandup/zotero-pdf2zh，沿用 GNU AGPLv3。源码见 https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.5

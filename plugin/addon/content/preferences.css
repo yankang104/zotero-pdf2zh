@@ -262,7 +262,7 @@
     --code-width: min(32%, 4.9em);
 }
 .pdf2zh-journal .journal-field:is(.pdf1x-config, .pdf2x-config) .journal-pair {
-    --code-width: min(41%, 6.2em);
+    --code-width: min(43%, 7.5em);
 }
 .pdf2zh-journal .journal-pair input {
     flex: 0 0 var(--code-width);

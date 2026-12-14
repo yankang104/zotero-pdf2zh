@@ -1,6 +1,16 @@
 # Configuration
 
-This page covers YK v4.2.4. See [Installation](./installation.md) for matching plugin and Server packages.
+This page covers YK v4.2.5. See [Installation](./installation.md) for matching plugin and Server packages.
+
+## Models and task monitoring
+
+Create a profile under Advanced settings. Replace the sample endpoint and model with the values from your provider. Testing a model sends a request and may incur a charge. Save and activate the profile, then select the service in the translation settings.
+
+![YK editor with example data](../../public/yk/model.png)
+
+Open the web monitor to see running and queued jobs. This preview uses sample data. Check logs for private details before sharing them.
+
+![Example translation queue](../../public/yk/monitor.png)
 
 ## Attachment title templates
 

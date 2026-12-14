@@ -1,58 +1,15 @@
 # Zotero PDF2zh (YK)
 
-Maintained by [yankang104](https://github.com/yankang104/zotero-pdf2zh) with a dedicated YK plugin ID, releases and update channel.
+[yankang104](https://github.com/yankang104) maintains the YK edition. The plugin sends the selected PDF to the Server, which runs the translation engine and returns a new attachment to the same Zotero item. Online providers receive the text sent for translation.
 
-Zotero PDF2zh is a plugin for translating PDFs using PDF2zh and PDF2zh_next in Zotero.
+[Installation](./guide/installation.md) · [Download YK](https://github.com/yankang104/zotero-pdf2zh/releases/latest) · [Report a problem](https://github.com/yankang104/zotero-pdf2zh/issues)
 
-## Project Introduction
+The bundled engines generated this bilingual PDF using a local test endpoint. Check formulas, tables and columns on a sample page before translating a full paper.
 
-This plugin aims to preserve original formatting, supports multiple translation engines and services, allowing you to easily translate PDF literature in Zotero.
+![Bilingual sample](../public/yk/bilingual.png)
 
-## Core Features
+## Credits and license
 
-- 🚀 Dual engine support (PDF2zh and PDF2zh_next)
-- 📄 Perfectly preserve original formatting, formulas, and layout
-- 🔄 Multiple translation modes (translate, crop, compare, etc.)
-- 🌐 Support multiple translation services (OpenAI, DeepSeek, Zhipu, etc.)
-- ⚙️ Flexible configuration options
-- 🆓 Built-in free translation service
-- 📦 Automatic update functionality
-- 🐳 Docker deployment support
+YK has its own plugin ID and release cycle. We thank the upstream authors and contributors.
 
-## Supported Zotero Versions
-
-[![Zotero 7](https://img.shields.io/badge/Zotero-7-red?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org)
-[![Zotero 8](https://img.shields.io/badge/Zotero-8-orange?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
-[![Zotero 9](https://img.shields.io/badge/Zotero-9-yellow?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
-[![Zotero 10](https://img.shields.io/badge/Zotero-10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
-[![Zotero 11](https://img.shields.io/badge/Zotero-11-blue?style=flat-square&logo=zotero)](https://www.zotero.org)
-
-## Project Links
-
-- [YK GitHub Repository](https://github.com/yankang104/zotero-pdf2zh)
-- [YK Plugin, Server and Docker Build Files](https://github.com/yankang104/zotero-pdf2zh/releases/latest)
-- [Original project by guaguastandup](https://github.com/guaguastandup/zotero-pdf2zh)
-- [Issue Tracker](https://github.com/yankang104/zotero-pdf2zh/issues)
-
-## Acknowledgments
-
-This project is based on the following excellent open-source projects:
-
-- [@Byaidu](https://github.com/Byaidu) - [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- [@awwaawwa](https://github.com/awwaawwa) - [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
-- [@windingwind](https://github.com/windingwind) - [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
-- [沉浸式翻译](https://immersivetranslate.com) - Sponsoring monthly Pro membership redemption codes for active contributors
-
-## Contributors
-
-Thanks to all contributors for their dedication!!
-
-<a href="https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=guaguastandup/zotero-pdf2zh" alt="Contributors"/>
-</a>
-
-## License
-
-[![License](https://img.shields.io/github/license/yankang104/zotero-pdf2zh)](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)
-
-Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGPLv3). Individuals and businesses may use, modify, and redistribute it under that license, including for commercial purposes. The project does not offer a separate commercial license. Official packages are available free of charge from [GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases). See the [project license](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE) for the full terms.
+[guaguastandup/zotero-pdf2zh](https://github.com/guaguastandup/zotero-pdf2zh) · [PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) · [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) · [BabelDOC](https://github.com/funstory-ai/BabelDOC) · [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) · [AGPLv3](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)

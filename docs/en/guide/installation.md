@@ -1,6 +1,8 @@
-# Install Zotero PDF2zh (YK) 4.2.4
+# Install Zotero PDF2zh (YK) 4.2.5
 
-Install [Zotero Desktop](https://www.zotero.org/download/). In the [YK release list](https://github.com/yankang104/zotero-pdf2zh/releases), open **Assets** for `v4.2.4`. Download `zotero-pdf-2-zh.xpi` and `server.zip` from the same release. Leave the XPI intact. Extract the entire ZIP to a new writable folder and keep `server/wheels` in place. The source archives are for developers.
+> **Updating from YK 4.2.4 requires a one-time manual XPI install.** Its update address is unavailable. Starting with 4.2.5, Zotero reads the plugin manifest from the latest YK release. Update the Server separately in a fresh directory and keep your old environment for rollback.
+
+Install [Zotero Desktop](https://www.zotero.org/download/). In the [YK release list](https://github.com/yankang104/zotero-pdf2zh/releases), open **Assets** for `v4.2.5`. Download `zotero-pdf-2-zh.xpi` and `server.zip` from the same release. Leave the XPI intact. Extract the entire ZIP to a new writable folder and keep `server/wheels` in place. The source archives are for developers.
 
 If you already have access to a trusted YK Server, check its version and address with the administrator and skip to step 2.
 
@@ -19,13 +21,17 @@ uv python find 3.12
 - **Existing Conda setup** — Alternatively, activate a dedicated Python 3.12 environment and run `python -m pip install -r requirements.txt` followed by `python server.py --env_tool=conda` in `server`.
 - **Docker** — Use `docker.zip` and build locally following the included README. Check the host port, which defaults to `8890` in the Compose files.
 
-Keep the terminal open. Visit [the local health endpoint](http://127.0.0.1:8891/health) and look for `status` equal to `ok` and `version` equal to `4.2.4`. If the terminal shows another port, use that port in the browser and in Zotero.
+Keep the terminal open. Visit [the local health endpoint](http://127.0.0.1:8891/health) and look for `status` equal to `ok` and `version` equal to `4.2.5`. If the terminal shows another port, use that port in the browser and in Zotero.
 
 ## 2. Connect Zotero
 
 Open **Tools → Plugins**, click the gear, choose **Install Plugin From File**, and select the XPI. Restart if prompted. Verify that **Zotero PDF2zh (YK)** is enabled. YK has a separate plugin ID and update channel, so switching from the upstream plugin requires a manual install.
 
 Open **Settings → PDF2zh**. Set **Server address** to `http://127.0.0.1:8891` without `/health`, then click **Check Connection**. This checks the Server. A sample translation checks your model access and engine installation.
+
+![YK language and Server settings](../../public/yk/settings.png)
+
+These previews use the 4.2.5 interface files with sample data. Native Zotero controls may look different on your system.
 
 ## 3. Translate one page
 

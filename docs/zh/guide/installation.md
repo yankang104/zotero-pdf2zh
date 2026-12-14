@@ -1,17 +1,19 @@
-# 安装 Zotero PDF2zh (YK) 4.2.4
+# 安装 Zotero PDF2zh (YK) 4.2.5
+
+> **从 YK 4.2.4 升级时请手动安装一次新版 XPI。** 旧版更新地址已失效。4.2.5 开始，Zotero 会从 YK 最新正式版读取插件更新清单。Server 仍需单独更新。请保留旧目录，避免复用旧版 Next 的虚拟环境。
 
 如果你只在自己的电脑上用 Zotero，按下面四步操作。团队已有可信的 YK Server 时，向管理员确认版本和地址，直接从第 3 步开始。
 
 ## 1. 下载两个文件
 
-先安装 [Zotero 桌面版](https://www.zotero.org/download/)。打开 [YK 发布页](https://github.com/yankang104/zotero-pdf2zh/releases)，找到 `v4.2.4`，展开 **Assets**。若页面还没有该版本，请使用已发布版本对应的说明，避免混装。
+先安装 [Zotero 桌面版](https://www.zotero.org/download/)。打开 [YK 发布页](https://github.com/yankang104/zotero-pdf2zh/releases)，找到 `v4.2.5`，展开 **Assets**。请从同一版本下载两个文件。
 
 | 文件 | 怎么用 |
 | --- | --- |
 | `zotero-pdf-2-zh.xpi` | 保留扩展名，稍后在 Zotero 中打开。 |
 | `server.zip` | 完整解压到当前账号可写、能长期保留的位置。进入同时含有 `server.py`、`requirements.txt` 和启动脚本的 `server` 文件夹。 |
 
-Windows x64 安装包已带两份 Python 引擎安装文件。保留 `wheels` 目录，首次联网仍需下载其他依赖和资源。使用容器时改下 `docker.zip`，按 [Docker 部署说明](./docker.md) 构建，并使用映射到宿主机的端口。
+Windows x64 安装包已带两份 Python 引擎安装文件。保留 `wheels` 目录，首次联网仍需下载其他依赖和资源。使用容器时请下载 `docker.zip`，按 [Docker 部署说明](./docker.md) 构建，并使用映射到宿主机的端口。
 
 如需校验文件，在下载目录打开 PowerShell，运行 `Get-FileHash .\server.zip, .\zotero-pdf-2-zh.xpi -Algorithm SHA256`，与同一发布的 `SHA256SUMS.txt` 逐项比较。若有差异，请重新下载。
 
@@ -50,13 +52,17 @@ python server.py --env_tool=conda
 
 ### 确认服务已就绪
 
-翻译期间保持终端开启。在浏览器打开 [http://127.0.0.1:8891/health](http://127.0.0.1:8891/health)，应看到 `status` 为 `ok`、`version` 为 `4.2.4`。如果终端显示其他端口，浏览器和插件都要使用该端口。直接访问不带 `/health` 的地址可以查看任务进度。
+翻译期间保持终端开启。在浏览器打开 [http://127.0.0.1:8891/health](http://127.0.0.1:8891/health)，应看到 `status` 为 `ok`、`version` 为 `4.2.5`。如果终端显示其他端口，浏览器和插件都要使用该端口。直接访问不带 `/health` 的地址可以查看任务进度。
 
 ## 3. 在 Zotero 中安装插件
 
 1. 进入 **工具 → 插件**，点击齿轮，选择 **从文件安装插件**。选中 `zotero-pdf-2-zh.xpi`，确认安装，按提示重启。
 2. 核对插件列表中已启用 **Zotero PDF2zh (YK)**。从上游版切换时，可先停用旧插件，避免点错菜单。YK 使用独立的插件 ID 和更新通道。
 3. 进入 **设置 → PDF2zh → 服务连接**，在「服务器地址」填 `http://127.0.0.1:8891`，点击 **检查连接**。这里只填服务根地址。连接成功说明 Zotero 能访问 Server，模型权限和资源下载还需要一次试译来验证。
+
+![YK 文献翻译设置与本机服务地址](../../public/yk/settings.png)
+
+界面图由 4.2.5 的页面文件配合示例数据渲染。不同系统的原生控件可能略有差异。
 
 ## 4. 试译一页
 

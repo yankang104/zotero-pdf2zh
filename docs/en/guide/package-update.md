@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-YK **v4.2.4** uses `pdf2zh_next 2.10.2+yk.4`, `BabelDOC 0.8.2+yk.2` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+YK **v4.2.5** uses `pdf2zh_next 2.10.2+yk.4`, `BabelDOC 0.8.2+yk.2` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 

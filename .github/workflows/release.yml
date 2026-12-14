@@ -116,7 +116,8 @@ jobs:
             --xpi plugin/build/zotero-pdf-2-zh.xpi \
             --server-zip server.zip --wheel-dir dist/wheels
           cp plugin/build/zotero-pdf-2-zh.xpi .
-          sha256sum zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip > SHA256SUMS.txt
+          cp plugin/build/update{,-beta}.json .
+          sha256sum zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip update.json update-beta.json > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
 
       - name: Publish verified release assets
@@ -125,18 +126,19 @@ jobs:
           if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then
             notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft "${notes[@]}" \
-            zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Zotero PDF2zh (YK) $GITHUB_REF_NAME" "${notes[@]}" \
+            zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip update.json update-beta.json SHA256SUMS.txt
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
 
-      - name: Update Zotero manifests after the download is public
+      - name: Check public Zotero update downloads
         run: |
-          manifests=(plugin/build/update.json plugin/build/update-beta.json)
-          if gh release view release > /dev/null 2>&1; then
-            gh release upload release "${manifests[@]}" --clobber
-          else
-            gh release create release --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title 'Zotero PDF2zh (YK) update manifests' \
-              --notes 'Zotero 自动更新清单。手动安装请下载最新正式版的 XPI 和 server.zip。' \
-              "${manifests[@]}"
-          fi
+          for manifest in update.json update-beta.json; do
+            url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$manifest"
+            for attempt in {1..12}; do
+              if curl --fail --silent --show-error --location --max-time 30 "$url" -o "$RUNNER_TEMP/$manifest" && cmp "$manifest" "$RUNNER_TEMP/$manifest"; then
+                break
+              fi
+              sleep 5
+            done
+            cmp "$manifest" "$RUNNER_TEMP/$manifest"
+          done

@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-本指南对应 YK **v4.2.4**，使用 `pdf2zh_next 2.10.2+yk.4`、`BabelDOC 0.8.2+yk.2` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+本指南对应 YK **v4.2.5**，使用 `pdf2zh_next 2.10.2+yk.4`、`BabelDOC 0.8.2+yk.2` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 

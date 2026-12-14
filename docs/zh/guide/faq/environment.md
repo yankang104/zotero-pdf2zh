@@ -4,83 +4,11 @@
 
 ---
 
-## 动态链接库(DLL)初始化例程失败 🔥
+## Windows 提示 DLL 初始化失败
 
-### 问题描述
+先查看终端中第一条加载失败的模块名。确认使用 Windows x64、Python 3.12 和同一版本 Server 自带的 `wheels`，再用新目录启动，排除旧环境干扰。若错误指向 Visual C++ 运行库，可从 Microsoft 获取 [x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
 
-出现错误："动态链接库(DLL)初始化例程失败"，或英文错误 "DLL initialization routine failed"。
-
-### 原因
-
-缺少必要的 Visual C++ 运行库，或 onnx 版本与系统不兼容。
-
-### 解决方案
-
-### 方案 1：降级 onnx 版本
-
-仅当旧环境的报错明确指向 onnx 时，再参考下列历史方案。先确认报错来自哪个引擎，并记录当前包版本。
-
-**pdf2zh 对应的虚拟环境名为 `zotero-pdf2zh-venv`**
-
-**pdf2zh_next 对应的虚拟环境名为 `zotero-pdf2zh-next-venv`**
-
-#### 使用 conda
-
-```shell
-# 进入虚拟环境
-conda activate zotero-pdf2zh-next-venv
-
-# 降级 onnx
-pip install onnx==1.16.1
-```
-
-#### 使用 uv
-
-**macOS/Linux:**
-```shell
-# 进入虚拟环境
-source ./zotero-pdf2zh-next-venv/bin/activate
-
-# 降级 onnx
-pip install onnx==1.16.1
-```
-
-**Windows:**
-```shell
-# 进入虚拟环境
-.\zotero-pdf2zh-next-venv\Scripts\activate
-
-# 降级 onnx
-pip install onnx==1.16.1
-```
-
-::: tip 不会操作？
-如果您依然不会操作，可以把这段内容发送给 AI，并告诉它您正在使用 uv 还是 conda 进行虚拟环境管理。
-:::
-
-### 方案 2：安装 Visual C++ 运行库
-
-下载并安装 Microsoft Visual C++ Redistributable：
-
-1. **x64 版本**：[vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-2. **x86 版本**：[vc_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)
-
-::: tip 缺少哪个版本？
-- 如果您已经安装了 x64 版本但依然报错，可能缺少的是 x86 版本
-- 可以加入 QQ 群下载群文件中的 3 个 exe 包
-:::
-
-### 方案 3：macOS 旧版本系统
-
-Windows DLL 的处理方法只适用于 Windows。macOS 用户请先确认具体报错和正在使用的解释器；当前项目使用 Python 3.12。
-
-### 方案 4：其他方法
-
-群友贡献的解决方案：
-
-![onnx 解决方案](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/images/onnx-solution.png)
-
----
+若仍有问题，请记录 Python 路径、引擎版本和脱敏后的报错，在 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 反馈。macOS 和 Linux 的准备步骤见[安装指南](../installation.md)。
 
 ## Python 版本不兼容
 
