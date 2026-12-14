@@ -14,7 +14,7 @@ If you only use one engine (pdf2zh_next or pdf2zh) and have Python 3.12 globally
 
 ```shell
 # Run in the extracted server folder, using the same Python environment as the Server.
-# YK v4.2.5 bundles CPython 3.12 wheels for Windows x64. On other platforms, first
+# YK v4.2.6 bundles CPython 3.12 wheels for Windows x64. On other platforms, first
 # build BabelDOC with Rust, Cargo and native build tools. Place matching YK wheels in server/wheels.
 python -m pip install -r requirements.txt --find-links wheels pdf2zh_next==2.10.2+yk.4 BabelDOC==0.8.2+yk.2 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 python server.py --enable_venv=False

@@ -80,14 +80,9 @@ pdf2zh_next 在首次启动时，需要远程下载字体和模型文件，这�
    - 首次下载可能需要 10-30 分钟，取决于网络速度
    - 请保持耐心等待，不要关闭终端
 
-2. **Windows 手动下载资源文件**
-   - 访问 [pdf2zh_next 最新 release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases)
-   - 下载其中的 exe 包，选择与当前引擎及 BabelDOC 版本匹配的 Windows `with-assets` 包
-   - 如果由于网络问题无法下载，请加入 QQ 群下载群文件
-   - 解压后打开其中的 pdf2zh.exe
-   - 浏览器会自动打开 GUI 页面（`http://127.0.0.1:7860/`）
-   - 在 GUI 中翻译一篇文章后退出
-   - 回到 Zotero 插件重新翻译
+2. **检查配套安装包**
+   - 从 [YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest) 获取 `server.zip`，完整解压并保留 `wheels` 目录。不要混用其他发行版的引擎。
+   - 字体和版面模型仍需联网下载。记录终端中首个失败的资源名称，恢复网络后再试。仍然失败时，请向 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提交版本和脱敏后的错误信息。
 
 3. **检查网络连接**
    - 确保网络连接正常

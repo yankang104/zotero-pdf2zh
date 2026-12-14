@@ -396,35 +396,17 @@ def _print_notices(notices):
 def _print_community(community):
     if not isinstance(community, dict) or not community:
         return False
-    groups = community.get("qq_groups") or []
-    open_groups = []
-    for group in groups:
-        if not isinstance(group, dict):
-            continue
-        status = str(group.get("status") or "open").strip().lower()
-        if status in {"full", "满", "已满"}:
-            continue
-        label = " ".join(
-            part for part in (str(group.get("name") or "").strip(), str(group.get("id") or "").strip()) if part
-        )
-        if label:
-            open_groups.append(label)
-    print("👥 交流")
-    if open_groups:
-        print("   QQ群: " + "  |  ".join(open_groups))
-    else:
-        print("   QQ群请看 GitHub 主页最新群号")
-    print("   入群口令请到 GitHub / Gitee 仓库主页查看")
+    print("YK 支持与反馈")
     ask = str(community.get("ask") or "").strip()
     if ask:
         print(f"   {ask}")
     github = str(community.get("github") or "").strip()
-    gitee = str(community.get("gitee") or "").strip()
+    issues = str(community.get("issues") or "").strip()
     docs = str(community.get("docs") or "").strip()
     if github:
         print(f"   GitHub: {github}")
-    if gitee:
-        print(f"   Gitee:  {gitee}")
+    if issues:
+        print(f"   Issues: {issues}")
     if docs:
         print(f"   文档:   {docs}")
     print()

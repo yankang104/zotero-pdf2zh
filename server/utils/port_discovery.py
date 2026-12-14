@@ -2,7 +2,7 @@
 
 目标：当默认端口 8891 被其他本机软件占用时，Server 自动顺延到 8890..8899 内的
 空闲端口（全部满时由系统分配临时空闲端口），并将实际端口原子写入
-`~/.zotero-pdf2zh/server-port.json`，让 Zotero 插件零配置自动同步，无需用户手动改端口。
+`~/.zotero-pdf2zh/server-port.json`，供 Zotero 插件在原地址不可用时查找服务。
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ def resolve_server_port(
     *,
     explicit_port: bool = False,
     reuse_running: bool = False,
+    reuse_version: Optional[str] = None,
     host: str = "127.0.0.1",
     probe_fn: Optional[Callable[[int], Optional[str]]] = None,
     available_fn: Optional[Callable[[str, int], bool]] = None,
@@ -76,7 +77,7 @@ def resolve_server_port(
     """决定 Server 最终监听端口。
 
     返回值: `(action, port, existing_version)`
-    - `("reuse", port, version)`: 已有 PDF2zh Server 在该端口运行且允许复用
+    - `("reuse", port, version)`: 该端口服务满足启动器指定的版本要求
     - `("bind", port, None)`: 首选端口可用，直接绑定
     - `("fallback", port, None)`: 默认端口被其他程序占用，自动顺延到端口池内空闲端口
     - `("ephemeral", port, None)`: 端口池全被占用，由系统分配临时空闲端口
@@ -96,7 +97,7 @@ def resolve_server_port(
         for candidate in candidates:
             if not check_available(host, candidate):
                 version = probe_fn(candidate)
-                if version:
+                if version and (reuse_version is None or version == reuse_version):
                     return ("reuse", candidate, version)
 
     if check_available(host, preferred_port):

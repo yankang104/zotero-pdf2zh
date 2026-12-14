@@ -13,6 +13,22 @@ from utils.server_prefs import (
 
 
 class ServerSettingsTests(unittest.TestCase):
+    def test_launcher_only_reuses_its_own_version(self):
+        running = {8891: "4.2.4"}
+        options = dict(
+            reuse_running=True, reuse_version="4.2.6",
+            available_fn=lambda _host, port: port not in running,
+            probe_fn=running.get, port_pool=(8890, 8891, 8892),
+        )
+        self.assertEqual(resolve_server_port(8891, **options), ("fallback", 8890, None))
+        self.assertEqual(resolve_server_port(8891, explicit_port=True, **options),
+                         ("conflict", 8891, None))
+        running[8892] = "4.2.6"
+        self.assertEqual(resolve_server_port(8891, **options), ("reuse", 8892, "4.2.6"))
+        running[8891] = "4.2.6"
+        self.assertEqual(resolve_server_port(8891, explicit_port=True, **options),
+                         ("reuse", 8891, "4.2.6"))
+
     def test_port_resolution_preserves_explicit_port_and_reuses_running_server(self):
         def available(_host, port):
             return port == 8892

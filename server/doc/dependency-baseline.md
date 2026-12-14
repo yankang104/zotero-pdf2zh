@@ -1,6 +1,6 @@
 # Python 依赖测试基线
 
-YK v4.2.5 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
+YK v4.2.6 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
 
 | 环境 | 关键依赖 |
 | --- | --- |
@@ -16,7 +16,7 @@ YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.2`。该版本的 BabelD
 
 `server/utils/engine_sources.py` 根据目标 Python 环境选择安装来源。缺少本地 wheel 时仍使用上表的 YK 版本。
 
-- Server 4.2.5 的 Windows x64 包含配套 Next 通用 wheel 和 BabelDOC CPython 3.12 原生 wheel，均按清单中的 SHA-256 校验。不要从其他版本拼装这组本地引擎。
+- Server 4.2.6 的 Windows x64 包含配套 Next 通用 wheel 和 BabelDOC CPython 3.12 原生 wheel，均按清单中的 SHA-256 校验。不要从其他版本拼装这组本地引擎。
 - 其他平台的源码构建依赖与此版本配套的 BabelDOC 源码和 Rust、Cargo 及系统编译工具；该本地 Windows 交付不提供其他平台安装包。
 
 升级保留插件的 YK ID、已有偏好、模型服务配置与文件操作。原有配置可随各自的安装目录继续保留。要在新目录复用手动保存的服务设置，请在启动前备份并复制原有 `config/config.json` 和 `config/config.toml`。不要将含密钥的配置打入分发包。旧 pdf2zh 与文译仍使用独立环境。
@@ -85,7 +85,7 @@ PYTHONPATH=server python -m unittest discover -s server/tests -p 'test_crop_rend
 
 ### 历史验证记录（2026-11-19）
 
-以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.5 的配套引擎及发布包需要单独验证。
+以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.6 的配套引擎及发布包需要单独验证。
 
 - macOS / Python 3.12 临时隔离环境实际安装 135 个包，`uv pip check` 通过。
 - 新增依赖迁移与更新提示测试 8 项、PDF 裁剪渲染测试 1 项，均通过。

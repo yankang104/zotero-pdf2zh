@@ -124,7 +124,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.5"
+__version__ = "4.2.6"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -1537,7 +1537,7 @@ def str2bool(v):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--host', type=str, default='127.0.0.1', help='Server bind host; use 0.0.0.0 only when remote access is intentionally required')
-    parser.add_argument('--reuse-running', action='store_true', help='本机启动器：相同端口已有 PDF2zh 时直接复用')
+    parser.add_argument('--reuse-running', action='store_true', help='本机启动器仅复用同版本的 PDF2zh 服务')
     parser.add_argument('--port', type=int, help='Port to run the server on')
 
     parser.add_argument('--enable_venv', type=str2bool, default=enable_venv, help='脚本自动开启虚拟环境')
@@ -1587,16 +1587,11 @@ if __name__ == '__main__':
             except (OSError, ValueError):
                 parser.error('请检查 launcher-port.txt 是否可读，并在其中填写一个 1 到 65535 的端口号。')
     # 2. 打印提示信息
-    print("\n===== 💡提示💡 =====")
-    print("如果您遇到问题......")
-    print("1️⃣ 请阅读本项目的【github主页】, 这里有最准确的信息")
-    print("    · GitHub: https://github.com/yankang104/zotero-pdf2zh\n")
-
-    print("2️⃣ 加入zotero-pdf2zh插件QQ群: 请在 GitHub / Gitee 仓库主页查看最新群号和入群口令")
-    print("    · 【提问前】您需要先确保已经阅读过本项目主页的教程以及常见问题汇总")
-    print("    · 【提问时】您必须将本终端输出的所有信息复制到txt文件中, 并截图您的zotero插件设置, 一并发送到群里, 否则您将不会得到回复, 感谢配合!\n")
-
-    print("\n==== 🌍翻译期间请勿关闭此窗口🌍 =====\n")
+    print(f"\nZotero PDF2zh (YK) Server {__version__}")
+    print("安装与使用  https://github.com/yankang104/zotero-pdf2zh#readme")
+    print("问题反馈    https://github.com/yankang104/zotero-pdf2zh/issues")
+    print("请提供版本、复现步骤和脱敏后的首条错误。请勿公开密钥、完整日志、配置或私人文献。")
+    print("翻译期间请保持此窗口开启。\n")
 
     # 3. 打印启动参数
     print("🚀 启动参数:", args, "\n")
@@ -1614,21 +1609,22 @@ if __name__ == '__main__':
         port,
         explicit_port=explicit_port,
         reuse_running=bool(args.reuse_running),
+        reuse_version=__version__,
         host=args.host,
         probe_fn=local_server_version,
     )
     if port_action == 'reuse':
-        print(f"✅ PDF2zh Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行，可以打开 Zotero。")
+        print(f"同版本 YK Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行。请在 Zotero 中使用这个地址。")
         sys.exit(0)
     elif port_action == 'bind':
         print(f"✅ 端口 {resolved_port} 可用")
     elif port_action in ('fallback', 'ephemeral'):
         args.port = resolved_port
         print(f"⚠️ 默认端口 {port} 已被其他程序占用，已自动切换至空闲端口 {args.port}。")
-        print("💡 Zotero 插件在连接本机 Server 时会自动探测并同步新端口，无需手动修改设置。")
+        print(f"请在 Zotero 的 PDF2zh 设置中填写 http://127.0.0.1:{args.port} 并检查连接。")
     else:
         if args.reuse_running:
-            print(f"❌ 端口 {port} 已被占用，未能确认是 PDF2zh。可在 server.py 旁的 launcher-port.txt 写入空闲端口，或在 Zotero 设置中同步新端口。")
+            print(f"端口 {port} 已被占用，没有可复用的 {__version__} 服务。请改用空闲端口并在 Zotero 中同步地址。")
             sys.exit(1)
         print(f"❌ 端口 {port} 已被占用！")
         print("\n💡 解决方案:")

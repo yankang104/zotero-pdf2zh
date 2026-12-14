@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.5
+# Zotero PDF2zh (YK) 4.2.6
 
 Zotero에서 원본 PDF를 마우스 오른쪽 버튼으로 클릭하면 대역본이나 번역본을 같은 문헌에 첨부할 수 있습니다.
 
@@ -6,7 +6,7 @@ Zotero에서 원본 PDF를 마우스 오른쪽 버튼으로 클릭하면 대역�
 
 ## Windows x64 설치
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/server.zip) · [v4.2.5](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.5)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/server.zip) · [v4.2.6](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.6)
 
 1. [Zotero](https://www.zotero.org/download/)와 [uv](https://docs.astral.sh/uv/getting-started/installation/)를 설치한 후 새 PowerShell 창에서 `uv python install 3.12`를 실행합니다.
 2. 쓰기 가능한 새 폴더에 ZIP 전체를 풀고 `server/Start-Server-Windows.cmd`를 실행합니다. 번역 중에는 창을 열어 두세요. 처음에는 인터넷 연결이 필요합니다.

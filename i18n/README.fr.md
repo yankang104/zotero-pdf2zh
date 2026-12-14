@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.5
+# Zotero PDF2zh (YK) 4.2.6
 
 Dans Zotero, faites un clic droit sur le PDF original pour ajouter une version bilingue ou traduite à la même référence.
 
@@ -6,7 +6,7 @@ Dans Zotero, faites un clic droit sur le PDF original pour ajouter une version b
 
 ## Installation sur Windows x64
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/server.zip) · [v4.2.5](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.5)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/server.zip) · [v4.2.6](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.6)
 
 1. Installez [Zotero](https://www.zotero.org/download/) et [uv](https://docs.astral.sh/uv/getting-started/installation/). Dans une nouvelle fenêtre PowerShell, lancez `uv python install 3.12`.
 2. Décompressez le ZIP dans un nouveau dossier accessible en écriture. Lancez `server/Start-Server-Windows.cmd` et laissez la fenêtre ouverte. Le premier démarrage exige une connexion Internet.

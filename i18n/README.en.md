@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.5
+# Zotero PDF2zh (YK) 4.2.6
 
 Translate an original PDF in Zotero and keep the bilingual or translated copy under the same item.
 
@@ -6,7 +6,7 @@ Translate an original PDF in Zotero and keep the bilingual or translated copy un
 
 ## Install on Windows x64
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/server.zip) · [v4.2.5](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.5)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/server.zip) · [v4.2.6](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.6)
 
 1. Install [Zotero](https://www.zotero.org/download/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Open a new PowerShell window and run `uv python install 3.12`.
 2. Extract the entire ZIP into a fresh, writable folder. Run `server/Start-Server-Windows.cmd` and keep it open. The first run needs internet access.

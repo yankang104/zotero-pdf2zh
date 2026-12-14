@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.5
+# Zotero PDF2zh (YK) 4.2.6
 
 Zotero で原文 PDF を右クリックすると、対訳版または翻訳版が同じ文献の添付ファイルに追加されます。
 
@@ -6,7 +6,7 @@ Zotero で原文 PDF を右クリックすると、対訳版または翻訳版�
 
 ## Windows x64 へのインストール
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.5/server.zip) · [v4.2.5](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.5)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.6/server.zip) · [v4.2.6](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.6)
 
 1. [Zotero](https://www.zotero.org/download/) と [uv](https://docs.astral.sh/uv/getting-started/installation/) をインストールし、新しい PowerShell で `uv python install 3.12` を実行します。
 2. ZIP を書き込み可能な新しいフォルダーに展開し、`server/Start-Server-Windows.cmd` を起動します。翻訳中はウィンドウを閉じないでください。初回はネット接続が必要です。

@@ -2,10 +2,9 @@
   "_comment": "YK 发布公告和反馈入口",
   "community": {
     "github": "https://github.com/yankang104/zotero-pdf2zh",
-    "gitee": "",
-    "docs": "https://github.com/yankang104/zotero-pdf2zh#readme",
-    "qq_groups": [],
-    "ask": "YK 版本反馈请前往 GitHub Issues，附版本信息和脱敏后的诊断报告。"
+    "issues": "https://github.com/yankang104/zotero-pdf2zh/issues",
+    "docs": "https://github.com/yankang104/zotero-pdf2zh/blob/main/docs/zh/guide/installation.md",
+    "ask": "反馈时请附版本、复现步骤和脱敏后的首条报错。不要发送密钥、完整日志、配置截图或私人文献。"
   },
   "notices": []
 }

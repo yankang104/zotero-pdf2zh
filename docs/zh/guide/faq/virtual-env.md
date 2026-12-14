@@ -119,7 +119,7 @@ python server.py --enable_venv=False
 ```
 
 ::: tip 建议
-以上版本适用于 YK v4.2.5 的 next 引擎。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
+以上版本适用于 YK v4.2.6 的 next 引擎。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
 :::
 
 ---

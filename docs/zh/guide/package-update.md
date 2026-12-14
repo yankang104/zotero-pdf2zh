@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-本指南对应 YK **v4.2.5**，使用 `pdf2zh_next 2.10.2+yk.4`、`BabelDOC 0.8.2+yk.2` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+本指南对应 YK **v4.2.6**，使用 `pdf2zh_next 2.10.2+yk.4`、`BabelDOC 0.8.2+yk.2` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 
@@ -227,9 +227,9 @@ Server 更新与 Python 翻译环境更新是两个独立动作。Docker 发布�
 
 ## 项目通知
 
-Server 启动时会从仓库 `main` 上的 `server/notice.json` 拉取内容。`community`（QQ 群、文档链接）每次启动都会显示；`notices` 按本机版本过滤。获取失败会跳过，不影响启动。
+Server 启动时会读取仓库 `main` 上的 `server/notice.json`。`community` 提供 YK 仓库、Issues 和安装指南链接，`notices` 按本机版本过滤。在线获取失败时会尝试读取本地公告，不影响启动。
 
-改 QQ 群号、下线旧公告、或提醒某个版本无法自动更新时，只要改这份文件并推到 `main`，不必再发一个 Server 版本。
+维护者可以在 `main` 更新反馈入口、下线旧公告，或提醒受影响的版本手动升级。修改在线公告无需重新发布 Server。
 
 ```json
 {

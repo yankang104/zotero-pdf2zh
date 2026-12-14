@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-YK **v4.2.5** uses `pdf2zh_next 2.10.2+yk.4`, `BabelDOC 0.8.2+yk.2` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+YK **v4.2.6** uses `pdf2zh_next 2.10.2+yk.4`, `BabelDOC 0.8.2+yk.2` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 
@@ -231,8 +231,8 @@ Server updates and Python translation-environment updates remain independent ope
 
 ## Project notices
 
-On startup the Server fetches `server/notice.json` from `main`. `community` (QQ groups, join answer, docs) is always shown; `notices` are filtered by the local version. Fetch failures are ignored and never block startup.
+On startup the Server fetches `server/notice.json` from `main`. The `community` section links to the YK repository, Issues and installation guide. The Server filters `notices` by the local version and falls back to the bundled file when the network is unavailable.
 
-To change the QQ group number, retire an announcement, or warn that a version cannot auto-update, edit that file on `main`. No new Server release is required.
+To change the support links, retire an announcement or flag a version that needs a manual update, edit that file on `main`. No new Server release is required.
 
 Empty `affects` or `*` shows the notice to every version. Set `enabled` to `false` to retire a notice. Groups with `status: full` are not printed.
