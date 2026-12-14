@@ -22,7 +22,7 @@ from utils.environment_lifecycle import (
     pdf2zh_next_meets_minimum,
     read_versions,
 )
-from utils.config import Config, clear_saved_credential
+from utils.config import CUSTOM_API_PROTOCOLS, Config, clear_saved_credential
 from utils.glossary_upload import validate_glossary_csv
 from utils.next_engine import TranslationQualityError, TranslationReportError, run_next
 from utils.translation_outputs import OutputPlan, build_next_products, plan_outputs
@@ -565,17 +565,35 @@ class PDFTranslator:
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return jsonify({'status': 'error', 'message': 'Invalid JSON request'}), 400
-        service = str(data.get('service') or '').strip()
-        if not service:
+        service = data.get('service')
+        if not isinstance(service, str) or not service.strip():
             return jsonify({'status': 'error', 'message': 'service is required'}), 400
-        cleared = []
-        for engine in (pdf2zh, pdf2zh_next):
-            try:
-                if clear_saved_credential(config_path.get(engine), engine, service):
-                    cleared.append(engine)
-            except Exception as exc:
-                print(f"⚠️ 清除 {engine} 中 {service} 保存的密钥失败: {exc}")
-        print(f"🧹 /api/llm-api/clear service={service} cleared={cleared}")
+        service = service.strip()
+        api_type = data.get('apiType')
+        if api_type in CUSTOM_API_PROTOCOLS:
+            # Custom gateways only write to a per-job copy. Neither their display
+            # name nor the underlying adapter identifies a shared credential.
+            return jsonify({'status': 'success', 'service': service, 'cleared': []}), 200
+        if api_type not in (None, ''):
+            return jsonify({'status': 'error', 'message': 'Unsupported API type'}), 400
+        cleared, failed = [], []
+        # Serialize each read-modify-replace cycle across concurrent Flask requests.
+        with self._preference_lock:
+            for engine in (pdf2zh, pdf2zh_next):
+                try:
+                    if clear_saved_credential(config_path[engine], engine, service):
+                        cleared.append(engine)
+                except Exception as exc:
+                    # Parser diagnostics can contain the original configuration text.
+                    logger.error("清除 %s 保存的密钥失败 (%s)", engine, type(exc).__name__)
+                    failed.append(engine)
+        if failed:
+            return jsonify({
+                'status': 'error',
+                'cleared': cleared,
+                'failed': failed,
+                'message': f"Failed to clear saved credentials for {', '.join(failed)}",
+            }), 500
         return jsonify({'status': 'success', 'service': service, 'cleared': cleared}), 200
 
     ##################################################################

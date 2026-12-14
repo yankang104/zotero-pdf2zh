@@ -39,15 +39,18 @@ export function saveLLMApi(api: LLMApiData) {
 }
 
 export function removeLLMApis(keys: string[]) {
-    const services = new Set<string>();
+    const sharedServices = new Set<string>();
     for (const key of keys) {
         const api = llmApiManager.getLLMApi(key);
-        if (api?.service) services.add(api.service);
+        // Custom protocols use a per-job configuration. Their display names can
+        // coincide with built-ins on servers that only accept a service name.
+        if (api?.service && (api.apiType ?? "") === "")
+            sharedServices.add(api.service);
         llmApiManager.deleteLLMApi(key);
         addon.data.llmApis.map.delete(key);
     }
     saveLLMApisToPrefs();
-    return services;
+    return sharedServices;
 }
 
 export function toggleLLMApi(key: string) {

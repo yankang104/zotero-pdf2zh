@@ -351,6 +351,7 @@ function openCustomEditor(
         requests,
         alerts,
         http: context.Zotero.HTTP,
+        readProbeResponse: vm.runInContext("readModelProbeResponse", context),
         save() {
             control("save-btn")!.emit("click");
             return context.window.arguments[0].result?.data;
@@ -620,6 +621,310 @@ test("a model test rejects a successful HTTP response with no reply", async () =
         "error",
     );
     assert.match(control("probe-result")!.textContent, /no valid reply/i);
+});
+
+test("model probes recognize completed Responses and Chat streams returned by gateways", async () => {
+    for (const [protocol, stream] of [
+        [
+            "openai-responses",
+            ': ping\r\n\r\nevent: response.completed\r\ndata: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}}\r\n\r\n',
+        ],
+        [
+            "openai-responses",
+            'data: {"type":"response.output_text.delta","delta":"OK"}\n\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+        ],
+        [
+            "openai-compatible",
+            'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":null}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        ],
+    ]) {
+        const { control, http } = openCustomEditor(
+            protocol,
+            "https://test.invalid/v1",
+        );
+        control("model")!.value = "demo-v1";
+        http.request = async (method, url, { responseType }) => ({
+            status: 200,
+            response: responseType === "json" ? null : stream,
+            getResponseHeader: () => "text/event-stream; charset=utf-8",
+        });
+        await control("probe-model")!.emit("click");
+        const result = control("probe-result")!;
+        assert.equal(
+            result.attributes.get("data-state"),
+            "good",
+            result.textContent,
+        );
+    }
+});
+
+test("model probes parse SSE protocol fields before event data", async () => {
+    for (const stream of [
+        'id: 42\ndata: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}}\n\n',
+        'retry: 1000\ndata: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}}\n\n',
+        ': ping\rid: 42\rretry: 1000\revent: response.completed\rdata: {"response":\rdata: {"output_text":"OK"}}\r\r',
+    ]) {
+        const { control, http } = openCustomEditor(
+            "openai-responses",
+            "https://test.invalid/v1",
+        );
+        control("model")!.value = "demo-v1";
+        http.request = async (method, url, { responseType }) => ({
+            status: 200,
+            response: responseType === "json" ? null : stream,
+            getResponseHeader: () => "text/event-stream",
+        });
+        await control("probe-model")!.emit("click");
+        const result = control("probe-result")!;
+        assert.equal(
+            result.attributes.get("data-state"),
+            "good",
+            result.textContent,
+        );
+    }
+});
+
+test("Messages probes require a completed text reply, even with an SSE id or retry prefix", async () => {
+    const { control, http, readProbeResponse } = openCustomEditor(
+        "anthropic-messages",
+        "https://test.invalid/v1",
+    );
+    control("model")!.value = "demo-v1";
+    const frame = (type: string, fields = {}) =>
+        `event: ${type}\ndata: ${JSON.stringify({ type, ...fields })}\n\n`;
+    const start =
+        "id: 17\nretry: 1000\n" +
+        frame("message_start", { message: { role: "assistant", content: [] } });
+    const text =
+        frame("content_block_start", {
+            index: 0,
+            content_block: { type: "text", text: "" },
+        }) +
+        ["Hello", " ", "world"]
+            .map((text) =>
+                frame("content_block_delta", {
+                    index: 0,
+                    delta: { type: "text_delta", text },
+                }),
+            )
+            .join("") +
+        frame("content_block_stop", { index: 0 });
+    const finish = (reason: string) =>
+        frame("message_delta", { delta: { stop_reason: reason } }) +
+        frame("message_stop");
+    const complete = start + text + finish("end_turn");
+    const malformed = frame("content_block_delta", {
+        index: 0,
+        delta: { type: "text_delta", text: { value: "not text" } },
+    });
+    for (const [response, expected] of [
+        [complete, "good"],
+        [start + text + finish("stop_sequence"), "good"],
+        [start + text, "error"],
+        [start + text + frame("message_stop"), "error"],
+        [start + text + malformed + finish("end_turn"), "error"],
+        [start + text + finish("max_tokens"), "error"],
+        [start + text + finish("refusal"), "error"],
+        [start + frame("ping") + finish("end_turn"), "error"],
+        [start + text + frame("error") + finish("end_turn"), "error"],
+    ] as const) {
+        http.request = async () => ({ status: 200, response });
+        await control("probe-model")!.emit("click");
+        const result = control("probe-result")!;
+        assert.equal(
+            result.attributes.get("data-state"),
+            expected,
+            result.textContent,
+        );
+    }
+    assert.equal(readProbeResponse(complete)?.output_text, "Hello world");
+});
+
+test("Responses and Chat SSE deltas preserve all text, including whitespace", () => {
+    const { readProbeResponse } = openCustomEditor(
+        "openai-responses",
+        "https://test.invalid/v1",
+    );
+    const chunks = ["Hello", " ", "world"];
+    const responses = chunks
+        .map(
+            (delta) =>
+                `data: ${JSON.stringify({ type: "response.output_text.delta", delta })}\n\n`,
+        )
+        .join("");
+    const chat = chunks
+        .map(
+            (content) =>
+                `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+        )
+        .join("");
+    const completed = 'data: {"type":"response.completed","response":{}}\n\n';
+    const done =
+        'data: {"type":"response.output_text.done","text":"Hello world"}\n\n';
+    const stop =
+        'data: {"choices":[{"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+    for (const stream of [
+        responses + completed,
+        "\uFEFF" + responses + "event: ping\ndata:\n\n" + completed,
+        responses + done + completed,
+        chat + stop,
+    ])
+        assert.equal(readProbeResponse(stream)?.output_text, "Hello world");
+    assert.equal(
+        readProbeResponse(done + completed)?.output_text,
+        "Hello world",
+    );
+    const secondPart =
+        'data: {"type":"response.output_text.done","content_index":1,"text":"!"}\n\n';
+    assert.equal(
+        readProbeResponse(responses + done + secondPart + completed)
+            ?.output_text,
+        "Hello world!",
+    );
+});
+
+test("only named SSE heartbeats may carry plain text between model deltas", () => {
+    const { readProbeResponse } = openCustomEditor(
+        "openai-responses",
+        "https://test.invalid/v1",
+    );
+    const read = (frame: string) =>
+        readProbeResponse(
+            'data: {"type":"response.output_text.delta","delta":"Hello "}\n\n' +
+                frame +
+                '\n\ndata: {"type":"response.output_text.delta","delta":"world"}\n\n' +
+                'data: {"type":"response.completed"}\n\n',
+        );
+    for (const frame of [
+        "data: pong",
+        "event: response.output_text.delta\ndata: pong",
+        "event: error\ndata: pong",
+    ])
+        assert.equal(read(frame), null, frame);
+    for (const name of ["ping", "heartbeat"])
+        assert.equal(
+            read(`event: ${name}\ndata: pong`)?.output_text,
+            "Hello world",
+            name,
+        );
+});
+
+test("a named SSE failure overrides partial text even with empty data and a later DONE", async () => {
+    const { control, http } = openCustomEditor(
+        "openai-responses",
+        "https://test.invalid/v1",
+    );
+    control("model")!.value = "demo-v1";
+    const partial =
+        'data: {"type":"response.output_text.delta","delta":"OK"}\n\n';
+    for (const frame of [
+        "event: error\ndata:",
+        "event: response.failed\ndata:  ",
+        "event: response.incomplete\ndata",
+        "event: response.cancelled\ndata:",
+        "event: error\ndata: [DONE]",
+        "event: error\ndata: private-provider-message",
+    ]) {
+        http.request = async () => ({
+            status: 200,
+            response: partial + frame + "\n\ndata: [DONE]\n\n",
+        });
+        await control("probe-model")!.emit("click");
+        const result = control("probe-result")!;
+        assert.equal(result.attributes.get("data-state"), "error", frame);
+        assert.doesNotMatch(result.textContent, /private-provider-message/);
+    }
+});
+
+test("partial, empty and failed streams never pass and provider errors stay private", async () => {
+    const { control, http } = openCustomEditor(
+        "openai-responses",
+        "https://test.invalid/v1",
+    );
+    control("model")!.value = "demo-v1";
+    const partial =
+        'data: {"type":"response.output_text.delta","delta":"OK"}\n\n';
+    for (const [stream, expected] of [
+        [partial, /no valid reply/i],
+        [partial + 'data: {"type":"response.completed"}\n', /no valid reply/i],
+        [
+            partial +
+                'data: {"type":"response.completed","response":{"status":"incomplete"}}\n\n',
+            /no valid reply/i,
+        ],
+        [
+            partial +
+                'data: {"type":"response.output_text.done","text":"OK"}\n\n',
+            /no valid reply/i,
+        ],
+        [
+            'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n',
+            /no valid reply/i,
+        ],
+        [
+            partial + "event: response.failed\ndata: {}\n\ndata: [DONE]\n\n",
+            /no valid reply/i,
+        ],
+        [
+            ': ping\n\ndata: {"type":"response.completed","response":{"output":[]}}\n\n',
+            /no valid reply/i,
+        ],
+        [
+            partial +
+                'data: {"type":"response.incomplete"}\n\ndata: [DONE]\n\n',
+            /no valid reply/i,
+        ],
+        [
+            partial +
+                'data: {"type":"response.failed","response":{"error":{"code":"insufficient_quota","message":"private-provider-message"}}}\n\n',
+            /quota/i,
+        ],
+        [
+            partial +
+                'event: error\ndata: {"type":"error","code":"rate_limit_exceeded","message":"private-provider-message"}\n\n',
+            /rate limit/i,
+        ],
+        [
+            partial +
+                'event: error\ndata: {"type":"rate_limit_exceeded"}\n\ndata: [DONE]\n\n',
+            /rate limit/i,
+        ],
+    ] as const) {
+        http.request = async (method, url, { responseType }) => ({
+            status: 200,
+            response: responseType === "json" ? null : stream,
+            getResponseHeader: () => "text/event-stream",
+        });
+        await control("probe-model")!.emit("click");
+        const result = control("probe-result")!;
+        assert.equal(result.attributes.get("data-state"), "error");
+        assert.match(result.textContent, expected);
+        assert.doesNotMatch(
+            result.textContent,
+            /private-provider-message|test-only/,
+        );
+    }
+});
+
+test("model probes retain JSON provider errors when reading raw response bodies", async () => {
+    const { control, http } = openCustomEditor(
+        "openai-compatible",
+        "https://test.invalid/v1",
+    );
+    control("model")!.value = "demo-v1";
+    http.request = async () => ({
+        status: 429,
+        response:
+            '{"error":{"code":"insufficient_quota","message":"private-provider-message"}}',
+        getResponseHeader: () => "application/json",
+    });
+    await control("probe-model")!.emit("click");
+    const result = control("probe-result")!;
+    assert.match(result.textContent, /quota/i);
+    assert.doesNotMatch(
+        result.textContent,
+        /private-provider-message|test-only/,
+    );
 });
 
 test("credential visibility is opt-in and can be turned off again", () => {

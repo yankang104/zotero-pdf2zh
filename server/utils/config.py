@@ -114,7 +114,7 @@ def clear_saved_credential(config_file, engine, service):
     改回占位值，避免用户以为已删除却仍在扣费。
     返回 True 表示确实清掉了一个非空 Key。
     """
-    if not config_file or not os.path.exists(config_file):
+    if not config_file:
         return False
     if engine == pdf2zh:
         config_map = pdf2zh_config_map.get(service) or {}
@@ -127,9 +127,13 @@ def clear_saved_credential(config_file, engine, service):
     if not mapped_key:
         return False
 
-    if engine == pdf2zh:
+    try:
         with open(config_file, 'r', encoding='utf-8') as f:
-            config = json.load(f)
+            config = json.load(f) if engine == pdf2zh else toml.load(f)
+    except FileNotFoundError:
+        return False
+
+    if engine == pdf2zh:
         container = None
         for translator in config.get('translators') or []:
             if isinstance(translator, dict) and translator.get('name') == service:
@@ -140,8 +144,6 @@ def clear_saved_credential(config_file, engine, service):
                 break
         placeholder = ''
     else:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            config = toml.load(f)
         container = config.get(f'{service}_detail')
         placeholder = 'null'
 

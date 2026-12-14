@@ -1,6 +1,141 @@
 /* eslint-disable no-restricted-globals */
 /* global Zotero, CHAT_API_TYPE, DEFAULT_SERVICES, URL, bindInputSelectValue, currentData, document, window, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, selectedApiType, updateDeepSeekReasoningEffortState, updateModelOptions */
 
+// Gateways can return an event stream even for a non-streaming model probe.
+const readModelProbeResponse = (() => {
+    function* streamEvents(raw) {
+        let name = "";
+        let data = [];
+        const lines = raw.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
+        // Only a blank line dispatches an SSE event. EOF can cut a frame short.
+        lines.pop();
+        for (const line of lines) {
+            if (!line) {
+                if (data.length) yield { name, data: data.join("\n") };
+                name = "";
+                data = [];
+                continue;
+            }
+            const separator = line.indexOf(":");
+            const field = separator < 0 ? line : line.slice(0, separator);
+            if (field !== "data" && field !== "event") continue;
+            const value =
+                separator < 0
+                    ? ""
+                    : line.slice(separator + 1).replace(/^ /, "");
+            if (field === "event") name = value;
+            else data.push(value);
+        }
+    }
+
+    function* modelEvents(raw) {
+        for (const { name, data } of streamEvents(raw)) {
+            if (name === "ping" || name === "heartbeat") continue;
+            const payload = data.trim();
+            const done = payload === "[DONE]";
+            const event = payload && !done ? JSON.parse(payload) : null;
+            const type = event?.type || name;
+            // A named failure is terminal even when it has no JSON details.
+            const error = event?.error || event?.response?.error;
+            if (error || name === "error" || type === "error") {
+                yield { type: "error", error: error || event };
+                return;
+            }
+            yield { name, type, event, done };
+        }
+    }
+
+    // Messages separates the stop reason from the final message_stop event.
+    function readMessages(events) {
+        const text = [];
+        let stopReason;
+        for (const { type, event, error } of events) {
+            if (type === "error") return error ? { error } : null;
+            if (!event) return null;
+            const block = type === "content_block_start" && event.content_block;
+            const delta = type === "content_block_delta" && event.delta;
+            if (block?.type === "text" || delta?.type === "text_delta") {
+                const part = (block || delta).text;
+                if (typeof part !== "string") return null;
+                text.push(part);
+            }
+            if (type === "message_delta" && event.delta?.stop_reason)
+                stopReason = event.delta.stop_reason;
+            if (type === "message_stop")
+                return stopReason === "end_turn" ||
+                    stopReason === "stop_sequence"
+                    ? { output_text: text.join("") }
+                    : null;
+        }
+        return null;
+    }
+
+    function readModelStream(raw) {
+        const parts = new Map();
+        let completed = false;
+        let response;
+        const events = modelEvents(raw);
+        for (const { name, type, event, error, done } of events) {
+            if (type === "error") return error ? { error } : null;
+            if (
+                [
+                    "response.failed",
+                    "response.incomplete",
+                    "response.cancelled",
+                ].some((failure) => failure === name || failure === type)
+            )
+                return null;
+            if (done) {
+                completed = true;
+                break;
+            }
+            if (!event) continue;
+            if (type === "message_start") return readMessages(events);
+            if (type === "response.completed") {
+                response = event.response;
+                if (response?.status && response.status !== "completed")
+                    return null;
+                completed = true;
+                continue;
+            }
+            const choice = event?.choices?.[0];
+            if (choice?.finish_reason != null) {
+                if (choice.finish_reason !== "stop") return null;
+                completed = true;
+            }
+            // Responses sends a final snapshot for each content part. Replace only
+            // that part, keeping deltas from other parts and whitespace intact.
+            const key = `${event?.output_index ?? 0}:${event?.content_index ?? 0}`;
+            if (type === "response.output_text.done") {
+                if (typeof event.text === "string") parts.set(key, event.text);
+            } else {
+                const delta =
+                    type === "response.output_text.delta"
+                        ? event.delta
+                        : choice?.delta?.content;
+                if (typeof delta === "string")
+                    parts.set(key, (parts.get(key) ?? "") + delta);
+            }
+        }
+        if (!completed) return null;
+        return { output_text: [...parts.values()].join(""), ...response };
+    }
+
+    return function (raw) {
+        if (typeof raw !== "string") return raw;
+        try {
+            return JSON.parse(raw.trim());
+        } catch {
+            try {
+                return readModelStream(raw);
+            } catch {
+                // Match XHR's null JSON response for malformed or empty payloads.
+                return null;
+            }
+        }
+    };
+})();
+
 (() => {
     "use strict";
 
@@ -331,14 +466,17 @@
         const xhr = await Zotero.HTTP.request(method, spec.url.toString(), {
             headers: spec.headers,
             body,
-            responseType: "json",
+            responseType: spec.body ? "text" : "json",
             successCodes: false,
             timeout: 20000,
             followRedirects: false,
             logBodyLength: 0,
             dontCache: true,
         });
-        const providerError = xhr.response?.error;
+        const data = spec.body
+            ? readModelProbeResponse(xhr.response)
+            : xhr.response;
+        const providerError = data?.error;
         const code = String(
             providerError?.code || providerError?.type || "",
         ).toLowerCase();
@@ -365,9 +503,9 @@
                 .includes("text/html")
         )
             throw new ProbeError(text("htmlEndpoint"));
-        if (xhr.status < 200 || xhr.status >= 300 || providerError)
-            throw { status: xhr.status };
-        return xhr.response;
+        if (xhr.status < 200 || xhr.status >= 300) throw { status: xhr.status };
+        if (providerError) throw new ProbeError(text("badRequest"));
+        return data;
     }
 
     function extractModelIds(payload) {

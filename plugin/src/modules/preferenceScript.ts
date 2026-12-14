@@ -18,6 +18,7 @@ import {
     toggleLLMApi,
 } from "./llmApiPreferences";
 import axios from "axios";
+import { clearSavedServerCredentials } from "./credentialClear";
 import {
     wenyiBilingualOrder,
     wenyiPipelineOptions,
@@ -52,6 +53,9 @@ const PREF_UI_TEXT = {
         pending: "正在检查…",
         connected: "连接正常",
         failed: "连接失败",
+        credentialClearTitle: "服务器密钥清理失败",
+        credentialClearFailed: (failed: string[], total: number) =>
+            `已删除本地配置。${total} 个服务中，有 ${failed.length} 个未能确认服务器密钥已清除（${failed.join("、")}）。服务器仍可能使用这些密钥，请检查服务器地址、日志和配置文件。`,
         checking: "正在检查 Server 连接...",
         successLine: (version: string) => `✓ 连接成功！Server 版本: ${version}`,
         successAlert: (url: string, version: string) =>
@@ -75,6 +79,9 @@ const PREF_UI_TEXT = {
         pending: "Checking…",
         connected: "Connected",
         failed: "Connection failed",
+        credentialClearTitle: "Server Key Cleanup Failed",
+        credentialClearFailed: (failed: string[], total: number) =>
+            `Local settings were removed. The server did not confirm key removal for ${failed.length} of ${total} services (${failed.join(", ")}). It may still use those keys. Check the server address, logs and configuration file.`,
         checking: "Checking Server connection...",
         successLine: (version: string) =>
             `✓ Connected. Server version: ${version}`,
@@ -632,7 +639,7 @@ export async function initTableUI() {
                 event.key === "Delete" ||
                 (Zotero.isMac && event.key === "Backspace")
             ) {
-                removeSelectedApis();
+                void removeSelectedApis();
                 return false;
             }
             return true;
@@ -649,13 +656,33 @@ function editSelectedApi() {
     if (keys.length === 1) void openLLMApiEditDialog(keys[0]);
 }
 
-function removeSelectedApis() {
+async function removeSelectedApis() {
     const selected = getLLMApiSelection();
     if (!selected.length) return;
     const services = removeLLMApis(selected);
-    for (const service of services) void clearSavedServerCredential(service);
     addon.data.prefs?.tableHelper?.treeInstance?.selection.clearSelection();
     updateLLMApiTableUI();
+    if (!services.size) return;
+    let serverUrl: string | undefined;
+    try {
+        serverUrl = normalizeServerAddress(
+            String(getPref("new_serverip") || ""),
+        );
+    } catch {
+        // Missing or invalid addresses leave every selected key unconfirmed.
+    }
+    await clearSavedServerCredentials(
+        serverUrl,
+        services,
+        (url, body) => axios.post(url, body, { timeout: 5000 }),
+        (failed, total) =>
+            showActionableErrorDialog({
+                title: prefText("credentialClearTitle"),
+                message: prefText("credentialClearFailed", failed, total),
+                serverUrl,
+                fallbackAlert: ztoolkit.getGlobal("alert"),
+            }),
+    );
 }
 
 function toggleApi(key: string) {
@@ -1352,23 +1379,6 @@ const lang_map = {
 };
 
 // ********************* Server连接检查 *********************
-async function clearSavedServerCredential(service?: string) {
-    const normalizedService = (service || "").trim();
-    const serverUrl = (getPref("new_serverip")?.toString() || "")
-        .trim()
-        .replace(/\/+$/, "");
-    if (!serverUrl || !normalizedService) return;
-    try {
-        await axios.post(
-            `${serverUrl}/api/llm-api/clear`,
-            { service: normalizedService },
-            { timeout: 5000, headers: { "Content-Type": "application/json" } },
-        );
-    } catch {
-        ztoolkit.log("[llm-api-clear] failed");
-    }
-}
-
 // 新增：测试Server连接功能的实现
 // 使用axios请求/health端点来验证服务器是否正常运行
 // 包含详细的错误处理和故障排除提示
