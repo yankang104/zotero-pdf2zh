@@ -298,7 +298,9 @@ jobs:
                   assert isinstance(notice.get('community'), dict)
                   assert 'qq_answer' not in notice['community']
                   assert notice['community']['github'] == 'https://github.com/yankang104/zotero-pdf2zh'
-                  assert isinstance(notice['community']['qq_groups'], list)
+                  assert notice['community']['issues'] == 'https://github.com/yankang104/zotero-pdf2zh/issues'
+                  assert notice['community']['docs'] == 'https://github.com/yankang104/zotero-pdf2zh/blob/main/docs/zh/guide/installation.md'
+                  assert notice['community'].get('qq_groups', []) == []
                   gitee_notice, github_notice = _notice_urls('gitee')
                   assert gitee_notice.endswith('/raw/main/server/notice.json')
                   assert github_notice == 'https://raw.githubusercontent.com/yankang104/zotero-pdf2zh/main/server/notice.json'
