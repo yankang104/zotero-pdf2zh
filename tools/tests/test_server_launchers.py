@@ -55,11 +55,20 @@ class ManualUvRequirementTests(unittest.TestCase):
     def test_missing_uv_fails_without_launching_server(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            shutil.copy2(SERVER / "Start-Server.command", folder)
+            # Keep dirname available while isolating uv from the runner's
+            # system, Homebrew and user installation directories.
+            tools = folder / 'bin'
+            tools.mkdir()
+            (tools / 'dirname').symlink_to(shutil.which('dirname'))
+            launcher = SERVER / 'Start-Server.command'
+            (folder / launcher.name).write_text(
+                launcher.read_text(encoding='utf-8').replace(':/opt/homebrew/bin:/usr/local/bin', ''),
+                encoding='utf-8',
+            )
             (folder / "server.py").touch()
             (folder / "requirements.txt").touch()
             result = subprocess.run(["/bin/sh", str(folder / "Start-Server.command"), "--port=8891"],
-                env=dict(os.environ, PATH="/nonexistent"),
+                env=dict(os.environ, PATH=str(tools), HOME=str(folder)),
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 1)
-            self.assertIn("未找到 uv", result.stdout.decode(errors="replace"))
+            self.assertIn("未找到 uv", result.stderr.decode(errors="replace"))
