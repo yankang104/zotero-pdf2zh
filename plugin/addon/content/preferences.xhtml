@@ -7,15 +7,16 @@
 >
     <html:div class="journal-page">
         <html:header class="journal-header">
-            <html:h2
-                ><html:span>PDF2zh</html:span
-                ><html:span data-l10n-id="pref-journal-title"
-            /></html:h2>
+            <html:h2>
+                <html:img class="journal-wordmark" alt="PDF2zh" width="220" height="66"
+                    src="chrome://__addonRef__/content/icons/pop-wordmark.svg" />
+                <html:span data-l10n-id="pref-journal-title" />
+            </html:h2>
             <html:img
                 alt=""
-                width="344"
-                height="84"
-                src="chrome://__addonRef__/content/icons/journal-wave.png"
+                width="240"
+                height="76"
+                src="chrome://__addonRef__/content/icons/pop-wave.svg"
             />
         </html:header>
         <html:section class="journal-section journal-translation">
@@ -28,11 +29,7 @@
             </html:div>
             <html:div class="journal-fields">
                 <html:div class="journal-field journal-source">
-                    <html:img
-                        class="journal-direction"
-                        alt=""
-                        src="chrome://zotero/skin/20/universal/arrow-right.svg"
-                    />
+                    <html:span class="journal-direction" aria-hidden="true" />
                     <html:label
                         id="zotero-prefpane-__addonRef__-sourceLang-label"
                         for="zotero-prefpane-__addonRef__-sourceLang"

@@ -200,7 +200,12 @@ function harness(
         },
     };
     const context = {
-        addon: { data: { llmApis: { map: new Map<string, any>() } } },
+        addon: {
+            data: {
+                config: { addonRef: "pdf2zh-yk" },
+                llmApis: { map: new Map<string, any>() },
+            },
+        },
         exports: {} as Record<string, any>,
         require: (name: string) => {
             assert.ok(name in dependencies, `Unmocked dependency: ${name}`);

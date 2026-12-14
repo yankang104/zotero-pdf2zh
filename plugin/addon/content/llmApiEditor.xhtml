@@ -19,16 +19,21 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
     <body>
         <div class="form-container">
             <header>
-                <strong>PDF2zh</strong>
-                <h2 id="dialog-title">LLM API 配置</h2>
+                <img class="wordmark" src="icons/pop-wordmark.svg" alt="PDF2zh" width="134" height="40" />
+                <h1 id="dialog-title">LLM API 配置</h1>
                 <img
-                    src="icons/journal-wave.png"
-                    width="175"
-                    height="43"
+                    src="icons/pop-wave.svg"
+                    width="192"
+                    height="61"
                     alt=""
                 />
             </header>
             <main>
+                <section class="editor-card" aria-labelledby="model-heading">
+                    <h2>
+                        <span class="step" aria-hidden="true">01</span>
+                        <span id="model-heading">服务与模型</span>
+                    </h2>
                 <div class="pair">
                     <div class="form-group">
                         <label for="service"
@@ -121,7 +126,13 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     class="extra-fields-hint"
                     style="display: none"
                 ></p>
-                <div class="form-group">
+                </section>
+                <section class="editor-card" aria-labelledby="connection-heading">
+                    <h2>
+                        <span class="step" aria-hidden="true">02</span>
+                        <span id="connection-heading">接口与测试</span>
+                    </h2>
+                <div class="form-group endpoint">
                     <label id="label-base-url" for="apiUrl">API 地址</label>
                     <div class="input-group">
                         <input
@@ -146,7 +157,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         </button>
                     </div>
                 </div>
-                <div class="form-group">
+                <div class="form-group endpoint">
                     <label id="label-api-key" for="apiKey">API 密钥</label>
                     <div class="input-group">
                         <input
@@ -236,8 +247,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     class="extra-fields-hint"
                     style="display: none"
                 ></p>
-                <details id="parameters">
+                </section>
+                <details id="parameters" class="editor-card">
                     <summary>
+                        <span class="step" aria-hidden="true">03</span>
                         <span id="label-extra-params">额外参数</span>
                     </summary>
                     <p id="extra-fields-hint" class="extra-fields-hint"></p>
@@ -719,6 +732,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             const UI_TEXT = {
                 zh: {
                     windowTitle: "LLM API 配置编辑器",
+                    modelHeading: "服务与模型",
+                    connectionHeading: "接口与测试",
                     serviceName: "服务名称",
                     servicePlaceholder: "选择或输入服务 (如: deepseek)",
                     deleteCustomService: "删除自定义服务",
@@ -804,6 +819,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 },
                 en: {
                     windowTitle: "LLM API Configuration Editor",
+                    modelHeading: "Service and model",
+                    connectionHeading: "Connection and tests",
                     serviceName: "LLM Service",
                     servicePlaceholder:
                         "Select or enter a service (e.g. deepseek)",
@@ -913,6 +930,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 document.documentElement.lang =
                     uiLanguage === "zh" ? "zh-CN" : "en-US";
                 document.title = t("windowTitle");
+                document.getElementById("model-heading").textContent =
+                    t("modelHeading");
+                document.getElementById("connection-heading").textContent =
+                    t("connectionHeading");
                 document.getElementById("label-service-name").textContent =
                     t("serviceName");
                 document.getElementById("service").placeholder =

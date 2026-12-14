@@ -1051,20 +1051,17 @@ export class PDF2zhHelperFactory {
 function panelElement<K extends keyof HTMLElementTagNameMap>(
     doc: Document,
     tag: K,
-    css: string,
+    className: string,
     text = "",
 ) {
     const node = doc.createElementNS(
         "http://www.w3.org/1999/xhtml",
         tag,
     ) as HTMLElementTagNameMap[K];
-    node.style.cssText = css;
+    node.className = className;
     node.textContent = text;
     return node;
 }
-
-const buttonStyle =
-    "font:inherit; flex:none; padding:3px 8px; border:1px solid color-mix(in srgb, currentColor 23%, transparent); border-radius:5px; background:transparent; color:inherit; cursor:pointer";
 
 class JobProgressPopup {
     private readonly skipped = new Set<number>();
@@ -1098,48 +1095,44 @@ class JobProgressPopup {
         const id = "pdf2zh-yk-progress";
         let host = doc.getElementById(id);
         if (!host) {
-            host = panelElement(
-                doc,
-                "div",
-                "position:fixed; bottom:16px; right:16px; z-index:10000; width:min(380px, 90vw); max-height:55vh; overflow:auto; display:flex; flex-direction:column; gap:8px; padding:5px; pointer-events:auto",
-            );
+            host = panelElement(doc, "div", "pdf2zh-progress-host");
             host.id = id;
+            // Keep the host out of the pane layout while the stylesheet loads.
+            host.style.position = "fixed";
             (
                 doc.getElementById("zotero-pane-stack") ?? doc.documentElement
             ).append(host);
         }
         this.host = host;
-        const panel = (this.panel = panelElement(
-            doc,
-            "section",
-            "flex:none; padding:12px; border:1px solid var(--fill-quinary, #8885); border-radius:10px; background:var(--material-background, Canvas); color:var(--fill-primary, CanvasText); font:menu; box-shadow:0 2px 6px #0002",
-        ));
-        const header = panelElement(
-            doc,
-            "div",
-            "display:flex; align-items:center; gap:8px",
-        );
+        const panel = (this.panel = panelElement(doc, "section", "job-panel"));
+        const styles = panelElement(doc, "link", "job-styles");
+        styles.rel = "stylesheet";
+        styles.href = `chrome://${addon.data.config.addonRef}/content/zoteroPane.css`;
+        const header = panelElement(doc, "div", "job-header");
+        const heading = panelElement(doc, "div", "job-heading");
         const title = panelElement(
             doc,
             "strong",
-            "font-weight:600",
+            "job-title",
             getString("operation-progress-title"),
         );
         this.summary = panelElement(
             doc,
             "span",
-            "flex:1; min-width:0",
+            "job-summary",
             getString("operation-progress-summary", {
                 args: { done: 0, total: this.total },
             }),
         );
+        this.summary.setAttribute("role", "status");
+        heading.append(title, this.summary);
         const toggle = panelElement(
             doc,
             "button",
-            buttonStyle,
+            "job-toggle",
             getString("operation-progress-collapse"),
         );
-        const list = panelElement(doc, "div", "max-height:34vh; overflow:auto");
+        const list = panelElement(doc, "div", "job-list");
         toggle.setAttribute("aria-expanded", "true");
         toggle.addEventListener("click", () => {
             list.hidden = !list.hidden;
@@ -1153,16 +1146,16 @@ class JobProgressPopup {
         const dismiss = (this.dismiss = panelElement(
             doc,
             "button",
-            buttonStyle,
+            "job-dismiss",
             getString("operation-progress-close"),
         ));
         dismiss.hidden = true;
         dismiss.addEventListener("click", () => this.close());
-        header.append(title, this.summary, toggle, dismiss);
+        header.append(heading, toggle, dismiss);
         this.rows = fileNames.map((fileName, index) =>
             this.createRow(doc, list, fileName, index),
         );
-        panel.append(header, list);
+        panel.append(styles, header, list);
         host.append(panel);
     }
 
@@ -1172,40 +1165,35 @@ class JobProgressPopup {
         fileName: string,
         index: number,
     ) {
-        const row = panelElement(
+        const row = panelElement(doc, "div", "job-row");
+        const number = panelElement(
             doc,
-            "div",
-            "display:flex; align-items:center; gap:10px; margin-top:10px; padding-top:9px; border-top:1px solid #8884",
+            "span",
+            "job-number",
+            String(index + 1).padStart(2, "0"),
         );
-        const body = panelElement(doc, "div", "flex:1; min-width:0");
-        const label = panelElement(
-            doc,
-            "div",
-            "overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500",
-            fileName,
-        );
+        number.setAttribute("aria-hidden", "true");
+        const label = panelElement(doc, "div", "job-file", fileName);
         label.title = fileName;
+        label.tabIndex = 0;
         const status = panelElement(
             doc,
             "div",
-            "font-size:0.92em; opacity:0.82; overflow-wrap:anywhere; white-space:pre-line; margin:4px 0",
+            "job-status",
             getString("operation-progress-queued"),
         );
-        const bar = panelElement(
-            doc,
-            "progress",
-            "display:block; width:100%; height:6px; accent-color:#3279cf",
-        );
+        const bar = panelElement(doc, "progress", "job-progress");
         bar.max = 100;
         bar.value = 0;
         bar.setAttribute("aria-label", fileName);
         const button = panelElement(
             doc,
             "button",
-            buttonStyle,
+            "job-action",
             getString("operation-progress-cancel"),
         );
         const state = {
+            element: row,
             status,
             bar,
             button,
@@ -1220,6 +1208,7 @@ class JobProgressPopup {
             if (state.details) return state.details();
             if (state.waiting) {
                 this.skipped.add(index);
+                row.setAttribute("data-phase", "file-cancelled");
                 status.textContent = getString("operation-progress-skipped");
                 button.hidden = true;
                 return;
@@ -1243,8 +1232,7 @@ class JobProgressPopup {
                 );
             }
         });
-        body.append(label, status, bar);
-        row.append(body, button);
+        row.append(number, label, button, status, bar);
         list.append(row);
         return state;
     }
@@ -1296,6 +1284,7 @@ class JobProgressPopup {
                 details();
         }
         if (!row || !this.summary) return;
+        row.element.setAttribute("data-phase", update.phase);
         row.bar.value = PDF2zhHelperFactory.jobProgressPercent({
             ...update,
             current: 1,
@@ -1315,7 +1304,6 @@ class JobProgressPopup {
             ? getString("operation-progress-cancelling")
             : row.lastStatus;
         if (update.phase === "file-failed") {
-            row.status.style.color = "var(--accent-red, #c34848)";
             row.status.title = message;
             row.button.hidden = row.button.disabled = false;
             row.button.textContent = getString("operation-progress-details");

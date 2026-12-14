@@ -1,3 +1,251 @@
-.makeItRed {
-    background-color: tomato;
+#pdf2zh-yk-progress {
+    color-scheme: only light;
+    --ink: #182434;
+    --paper: #fff;
+    --wash: #0dbbd0;
+    --text: var(--ink);
+    --muted: #48596b;
+    --line: var(--ink);
+    --pink: #e53671;
+    --cyan: #12c3d6;
+    --yellow: #ffda23;
+    --error: #aa1744;
+    --track: #e1edf2;
+    --focus: #006f81;
+    bottom: 12px;
+    right: 12px;
+    z-index: 10000;
+    width: min(420px, calc(100vw - 24px));
+    max-height: 58vh;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 5px 9px 9px 5px;
+    box-sizing: border-box;
+    pointer-events: auto;
+    font: menu;
+    font-size: max(13px, 1em);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+    color: var(--text);
+}
+
+#pdf2zh-yk-progress .job-panel {
+    flex: none;
+    overflow: hidden;
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    background: var(--wash);
+    box-shadow: 4px 4px var(--ink);
+}
+
+#pdf2zh-yk-progress .job-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--paper);
+}
+
+#pdf2zh-yk-progress .job-heading {
+    flex: 1 1 170px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#pdf2zh-yk-progress .job-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font:
+        800 1.45em/1.2 "Segoe UI",
+        system-ui,
+        sans-serif;
+}
+
+#pdf2zh-yk-progress .job-title::after {
+    content: "";
+    width: 92px;
+    height: 29px;
+    background: url("icons/pop-wave.svg") left center / contain no-repeat;
+}
+
+#pdf2zh-yk-progress .job-summary {
+    display: block;
+    margin-top: 2px;
+    font-weight: 600;
+}
+
+#pdf2zh-yk-progress button {
+    appearance: none;
+    font: inherit;
+    font-weight: 600;
+    margin: 0;
+    padding: 4px 9px;
+    min-width: 0;
+    min-height: 28px;
+    border: 1.5px solid var(--line);
+    border-radius: 7px;
+    background: var(--paper);
+    color: var(--text);
+    box-shadow: 2px 2px var(--line);
+    cursor: pointer;
+}
+
+#pdf2zh-yk-progress :is(.job-toggle, .job-dismiss, button:hover:enabled) {
+    background: var(--cyan);
+    color: var(--ink);
+    border-color: var(--ink);
+    box-shadow: 2px 2px var(--line);
+}
+
+#pdf2zh-yk-progress .job-toggle:hover:enabled,
+#pdf2zh-yk-progress .job-dismiss:not(:hover),
+#pdf2zh-yk-progress [data-phase="file-failed"] button:not(:hover) {
+    background: var(--yellow);
+    color: var(--ink);
+    border-color: var(--ink);
+    box-shadow: 2px 2px var(--line);
+}
+
+#pdf2zh-yk-progress button:enabled:active {
+    transform: translate(1px, 1px);
+    box-shadow: none;
+}
+
+#pdf2zh-yk-progress button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+#pdf2zh-yk-progress :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+}
+
+#pdf2zh-yk-progress .job-list {
+    max-height: 38vh;
+    overflow: auto;
+    padding: 12px 15px 15px 12px;
+    border-top: 2px solid var(--line);
+}
+
+#pdf2zh-yk-progress .job-row {
+    --fill: var(--cyan);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 10px;
+    padding: 10px 12px 11px;
+    border: 2px solid var(--line);
+    border-radius: 9px;
+    background: var(--paper);
+    box-shadow: 3px 3px var(--line);
+}
+
+#pdf2zh-yk-progress .job-row + .job-row {
+    margin-top: 12px;
+}
+
+#pdf2zh-yk-progress .job-number {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: start;
+    min-width: 22px;
+    padding: 3px;
+    border: 2px solid var(--ink);
+    border-radius: 7px;
+    background: var(--yellow);
+    color: var(--ink);
+    box-shadow: 2px 2px var(--line);
+    font:
+        italic 700 1.08em/1.5 "Segoe UI",
+        system-ui,
+        sans-serif;
+    text-align: center;
+}
+
+#pdf2zh-yk-progress .job-file {
+    grid-column: 2;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 700;
+}
+
+#pdf2zh-yk-progress .job-file:focus {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#pdf2zh-yk-progress .job-action {
+    grid-area: 1 / 3 / 3 / 4;
+}
+
+#pdf2zh-yk-progress .job-status {
+    grid-column: 2;
+    color: var(--muted);
+    font-size: max(12px, 0.94em);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+#pdf2zh-yk-progress .job-progress {
+    grid-column: 1 / -1;
+    appearance: none;
+    box-sizing: border-box;
+    width: 100%;
+    height: 10px;
+    margin-top: 7px;
+    overflow: hidden;
+    border: 1.5px solid var(--line);
+    border-radius: 5px;
+    background: var(--track);
+}
+
+#pdf2zh-yk-progress .job-progress::-moz-progress-bar {
+    background: var(--fill);
+}
+
+#pdf2zh-yk-progress .job-progress::-webkit-progress-bar {
+    background: var(--track);
+}
+
+#pdf2zh-yk-progress .job-progress::-webkit-progress-value {
+    background: var(--fill);
+}
+
+#pdf2zh-yk-progress [data-phase="file-failed"] {
+    --fill: var(--pink);
+}
+
+#pdf2zh-yk-progress [data-phase="file-failed"] .job-status {
+    color: var(--error);
+    font-weight: 600;
+}
+
+#pdf2zh-yk-progress [data-phase="file-partial"] {
+    --fill: var(--yellow);
+}
+
+#pdf2zh-yk-progress
+    :is([data-phase="file-cancelled"], [data-phase="file-not-submitted"]) {
+    --fill: #8998a8;
+}
+
+#pdf2zh-yk-progress [data-phase="file-done"] {
+    --fill: #30c69b;
+}
+
+@media (max-width: 360px) {
+    #pdf2zh-yk-progress .job-action {
+        grid-area: 3 / 2 / 4 / -1;
+        justify-self: end;
+        margin-top: 4px;
+    }
+
+    #pdf2zh-yk-progress :is(.job-file, .job-status) {
+        grid-column-end: -1;
+    }
 }

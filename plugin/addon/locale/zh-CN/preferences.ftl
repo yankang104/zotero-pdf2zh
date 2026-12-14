@@ -154,4 +154,4 @@ pref-wenyi-annotation-alignment-description = 尝试对齐注释和链接的位�
 
 pref-rename-template-fields = { $title } 完整标题 · { $prefix } 标题前缀 · { $short } 短标题 · { $author } 作者 · { $year } 年份 · { $service } 服务 · { $type } 输出类型。{ $count } 取前 5 词。
 
-pref-service-config-hint = 请在「进阶设置」的「LLM API 配置管理」中填写此服务的 API Key 并激活。已在服务器配置的可忽略。
+pref-service-config-hint = 请在「进阶设置」的「LLM API 配置管理」中填写并激活 API Key。服务器已配置时可忽略。
