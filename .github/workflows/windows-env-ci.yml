@@ -10,6 +10,8 @@ permissions:
 
 jobs:
     windows-conda-paths:
+        env:
+            PYTHONUTF8: '1'
         runs-on: windows-latest
         steps:
             - name: Checkout
@@ -88,11 +90,10 @@ jobs:
                           'pdf2zh_next': 'zotero-pdf2zh-next-venv',
                       }
                       manager = VirtualEnvManager('missing.json', names, 'conda', skip_install=True)
-                      manager.curr_envtool = 'conda'
-                      manager.curr_envname = names['pdf2zh_next']
-                      manager.ensure_env = lambda engine: True
-                      manager._existing = lambda engine, tool: ('conda', conda_dir, conda_python)
-                      final_cmd, env = manager._resolved_command(['pdf2zh_next', '--version'])
+                      with patch.object(lifecycle, 'find_conda_env_path', return_value=conda_dir):
+                          final_cmd, env = manager.get_command_and_env(['pdf2zh_next', '--version'])
+                      assert manager.curr_envtool == 'conda'
+                      assert manager.curr_envname == names['pdf2zh_next']
                       assert Path(final_cmd[0]) == conda_cli
                       effective_path = env['PATH'].split(os.pathsep)
                       assert str(conda_dir) in effective_path

@@ -30,6 +30,7 @@ def native_worker(queue):
 # engine double, not an installed policy: that is the worker adapter's job.
 engine = ModuleType("pdf2zh_next.high_level")
 engine._translate_wrapper = native_worker
+engine.create_babeldoc_config = lambda *args, **kwargs: None
 package = ModuleType("pdf2zh_next")
 package.high_level = engine
 sys.modules["pdf2zh_next"] = package

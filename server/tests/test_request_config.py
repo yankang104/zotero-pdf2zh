@@ -577,8 +577,7 @@ parser.parse_args()
             'PDF2ZH_OPENAI_COMPATIBLE_ENABLE_JSON_MODE': 'true',
             'PDF2ZH_DEEPSEEK_MODEL': 'unrelated-model',
         }
-        with patch.object(execute.sys, 'platform', 'win32'), \
-                patch.object(execute, '_execute_with_pipes') as launch, \
+        with patch.object(execute, '_execute_with_pipes' if sys.platform == 'win32' else '_execute_with_pty') as launch, \
                 patch.object(execute, 'probe_native_api_runtime') as probe, \
                 patch.dict(os.environ, inherited):
             probe.return_value = execute.NativeApiCapability.UNSUPPORTED
@@ -630,15 +629,14 @@ parser.parse_args()
         key = 'PDF2ZH_OPENAI_COMPATIBLE_API_KEY'
         with (
             patch.dict(os.environ, {'ZOTERO_PDF2ZH_DELEGATED_NEXT': '1', key: 'adapter-default'}),
-            patch.object(execute.sys, 'platform', 'win32'),
-            patch.object(execute, '_execute_with_pipes') as launch,
+            patch.object(execute, '_execute_with_pipes' if sys.platform == 'win32' else '_execute_with_pty') as launch,
             patch.object(os, 'execvp') as run_engine,
         ):
             execute.execute_with_progress(
                 ['pdf2zh_next', '--openaicompatible'], None,
                 SimpleNamespace(enable_venv=False), None, replace_api_config=True,
             )
-            docker_command, docker_env, _ = launch.call_args.args
+            docker_command, docker_env = launch.call_args.args[:2]
             self.assertEqual(docker_env[key], 'adapter-default')
 
             with patch.object(sys, 'argv', ['utils.execute', *docker_command[1:]]):
@@ -763,8 +761,7 @@ parser.parse_args()
         options = SimpleNamespace(enable_venv=False)
         with (
             patch.dict(os.environ, env),
-            patch.object(execute.sys, 'platform', 'win32'),
-            patch.object(execute, '_execute_with_pipes') as launch,
+            patch.object(execute, '_execute_with_pipes' if sys.platform == 'win32' else '_execute_with_pty') as launch,
         ):
             self.assertEqual(execute.llm_api_protocols_for_runtime(options), [
                 'openai-compatible', 'openai-responses', 'anthropic-messages',
