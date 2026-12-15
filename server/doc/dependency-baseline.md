@@ -1,6 +1,6 @@
 # Python 依赖测试基线
 
-YK v4.2.7 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
+YK v4.2.8 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
 
 | 环境 | 关键依赖 |
 | --- | --- |
@@ -86,7 +86,7 @@ PYTHONPATH=server python -m unittest discover -s server/tests -p 'test_crop_rend
 
 ### 历史验证记录（2026-11-19）
 
-以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.7 的配套引擎及发布包需要单独验证。
+以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.8 的配套引擎及发布包需要单独验证。
 
 - macOS / Python 3.12 临时隔离环境实际安装 135 个包，`uv pip check` 通过。
 - 新增依赖迁移与更新提示测试 8 项、PDF 裁剪渲染测试 1 项，均通过。

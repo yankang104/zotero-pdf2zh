@@ -93,14 +93,14 @@ const pairedGet =
             ...response,
             data: {
                 ...response.data,
-                version: port === 8891 ? "4.2.4" : "4.2.7",
+                version: port === 8891 ? "4.2.4" : "4.2.8",
                 edition,
             },
         };
     };
 test("a default address occupied by an older service prefers one matching YK release", async () => {
     const result = await discover("http://127.0.0.1:8891", pairedGet([8890]), {
-        preferredVersion: "4.2.7",
+        preferredVersion: "4.2.8",
     });
     assert.equal(result.serverUrl, "http://127.0.0.1:8890");
     assert.equal(result.autoSynced, true);
@@ -112,7 +112,7 @@ test("a stale primary is retained when no unique YK match exists", async () => {
         pairedGet([]),
     ]) {
         const result = await discover("http://localhost:8891", request, {
-            preferredVersion: "4.2.7",
+            preferredVersion: "4.2.8",
         });
         assert.equal(result.autoSynced, false);
     }
@@ -125,7 +125,7 @@ test("a working custom port, remote, TLS or reverse proxy is never redirected", 
         "http://localhost:8891/proxy",
     ]) {
         const result = await discover(url, get([8891, 9123]), {
-            preferredVersion: "4.2.7",
+            preferredVersion: "4.2.8",
             probeGet: () => {
                 throw new Error("Unexpected discovery");
             },
@@ -141,7 +141,7 @@ test("an offline default can resolve a paired service on a discovered port", asy
             throw new Error("offline");
         },
         {
-            preferredVersion: "4.2.7",
+            preferredVersion: "4.2.8",
             readDiscoveryPort: async () => 9123,
             probeGet: pairedGet([9123]),
         },

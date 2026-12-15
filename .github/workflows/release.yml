@@ -120,12 +120,12 @@ jobs:
 
       - name: Ensure the separate Zotero update channel exists
         run: |
-          if ! gh release view release --json tagName >/dev/null 2>&1; then
-            gh release create release --target "$GITHUB_SHA" --prerelease --latest=false \
+          if ! gh release view yk-updates --json tagName >/dev/null 2>&1; then
+            gh release create yk-updates --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Zotero 自动更新清单" \
               --notes "仅供 Zotero 检查更新。[下载插件和 Server](https://github.com/$GITHUB_REPOSITORY/releases/latest)"
           fi
-          test "$(gh release view release --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true
+          test "$(gh release view yk-updates --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true
 
       - name: Publish verified release assets
         run: |
@@ -137,12 +137,12 @@ jobs:
             zotero-pdf-2-zh.xpi server.zip
           test "$(gh release view "$GITHUB_REF_NAME" --json assets --jq '[.assets[].name] | sort | join(" ")')" = 'server.zip zotero-pdf-2-zh.xpi'
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
-          gh release upload release update.json update-beta.json --clobber
+          gh release upload yk-updates update.json update-beta.json --clobber
 
       - name: Check public Zotero update downloads
         run: |
           for manifest in update.json update-beta.json; do
-            url="https://github.com/$GITHUB_REPOSITORY/releases/download/release/$manifest"
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/yk-updates/$manifest"
             for attempt in {1..12}; do
               if curl --fail --silent --show-error --location --max-time 30 "$url" -o "$RUNNER_TEMP/$manifest" && cmp "$manifest" "$RUNNER_TEMP/$manifest"; then
                 break

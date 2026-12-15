@@ -12,7 +12,7 @@ Windows x64 用户先按[安装指南](../installation.md)双击启动。首次�
 
 ## 插件与 Zotero 版本不兼容
 
-检查 Zotero 桌面版的插件管理器，确认安装的是与 Server 同版本的 YK 插件，按提示重启。YK 4.2.5 和 4.2.6 升级时需要[手动安装一次 XPI](../installation.md)。感谢 [@Aphcity](https://github.com/Aphcity) 对 Zotero 8 适配的贡献。
+检查 Zotero 桌面版的插件管理器，确认安装的是与 Server 同版本的 YK 插件，按提示重启。YK 4.2.4 至 4.2.6 升级时需要[手动安装一次 XPI](../installation.md)。感谢 [@Aphcity](https://github.com/Aphcity) 对 Zotero 8 适配的贡献。
 
 ## 路径包含中文或特殊字符
 

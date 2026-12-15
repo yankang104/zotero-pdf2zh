@@ -1,12 +1,12 @@
-# Zotero PDF2zh (YK) 4.2.7 on Windows x64
+# Zotero PDF2zh (YK) 4.2.8 on Windows x64
 
-[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.7/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.7/server.zip)
+[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.8/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.8/server.zip)
 
 1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi` without extracting it.
 2. Extract all of `server.zip` into a new writable folder. Double-click **`server/Start-Server-Windows.cmd`** and keep the window open. Wait for **翻译环境已就绪** (ready).
 3. Right-click an original PDF attachment and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. Open the new attachment under the same item.
 
-At first launch, the launcher downloads Python, dependencies, the engines, fonts and layout models. Later launches reuse them. Online providers receive document text and may charge for requests. If you use YK 4.2.5 or 4.2.6, install this XPI manually once and keep your old Server folder.
+At first launch, the launcher downloads Python, dependencies, the engines, fonts and layout models. Later launches reuse them. Online providers receive document text and may charge for requests. If you use YK 4.2.4 through 4.2.6, install this XPI manually once and keep your old Server folder.
 
 ## First translation
 
@@ -38,7 +38,7 @@ For an upgrade, stop the old Server, install the new XPI and extract the matchin
 
 On macOS and Linux, install Rust, Cargo and native build tools to compile YK BabelDOC. Use `Start-Server-macOS.command` or `Start-Server-Linux.desktop`. You can also run `sh ./Start-Server.command` in the extracted `server` folder. The launcher prepares Python and the remaining dependencies.
 
-For a trusted shared YK Server, install just the XPI and enter the address provided by your administrator. For Docker, build from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.7/docker2) and use the mapped host port.
+For a trusted shared YK Server, install just the XPI and enter the address provided by your administrator. For Docker, build from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.8/docker2) and use the mapped host port.
 
 Report versions, steps and the first redacted error in [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues). Keep keys, complete configuration files and private PDFs out of reports.
 

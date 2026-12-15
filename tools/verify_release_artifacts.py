@@ -53,7 +53,7 @@ def verify_xpi(root, xpi, version):
     if manifest.get('applications', {}).get('zotero', {}).get('id') != addon_id:
         raise ValueError(f'XPI ID does not match {addon_id}')
     channel = 'update-beta.json' if '-' in version else 'update.json'
-    if manifest['applications']['zotero'].get('update_url') != f'{RELEASES_URL}/download/release/{channel}':
+    if manifest['applications']['zotero'].get('update_url') != f'{RELEASES_URL}/download/yk-updates/{channel}':
         raise ValueError('XPI update URL does not point to the YK update channel')
     if manifest.get('version') != version:
         raise ValueError(f'XPI version {manifest.get("version")} does not match tag v{version}')

@@ -335,8 +335,8 @@ jobs:
                   assert 'python tools/package_server.py --output server.zip' in release
                   assert '--wheel-dir' not in release
                   assert 'python tools/fetch_release_wheels.py dist/wheels' in release
-                  assert 'gh release upload release update.json update-beta.json --clobber' in release
-                  assert 'releases/download/release/$manifest' in release
+                  assert 'gh release upload yk-updates update.json update-beta.json --clobber' in release
+                  assert 'releases/download/yk-updates/$manifest' in release
                   assets = release.split('gh release create "$GITHUB_REF_NAME"', 1)[1].splitlines()[1].split()
                   assert sorted(assets) == ['server.zip', 'zotero-pdf-2-zh.xpi']
                   print('Server security/config/updater invariants OK')

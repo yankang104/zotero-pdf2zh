@@ -191,7 +191,7 @@ Expected dict-like object, got NoneType
 
 ## Server 更新
 
-桌面启动器使用 `--update-mode=off`，启动时跳过源码更新和在线公告。升级请先等翻译完成，再关闭旧服务，从[同一份正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)获取 XPI 和 ZIP。安装插件并将 ZIP 解压到新目录，保留旧配置和译文。YK 4.2.5 和 4.2.6 用户请手动安装一次新版 XPI。Docker 用户按[对应标签的源码](./docker.md)重新构建。
+桌面启动器使用 `--update-mode=off`，启动时跳过源码更新和在线公告。升级请先等翻译完成，再关闭旧服务，从[同一份正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)获取 XPI 和 ZIP。安装插件并将 ZIP 解压到新目录，保留旧配置和译文。YK 4.2.4 至 4.2.6 用户请手动安装一次新版 XPI。Docker 用户按[对应标签的源码](./docker.md)重新构建。
 
 ## 项目通知
 

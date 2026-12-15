@@ -1,6 +1,6 @@
-# 安装 Zotero PDF2zh (YK) 4.2.7
+# 安装 Zotero PDF2zh (YK) 4.2.8
 
-[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.7/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.7/server.zip)
+[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.8/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.8/server.zip)
 
 ## Windows x64 首次安装
 
@@ -23,7 +23,7 @@
 ## 日常使用和升级
 
 - **再次使用**　双击原目录的启动文件。启动器会复用已运行的同版本服务。等所有任务结束后，可在原窗口按 `Ctrl+C` 停止服务。
-- **升级**　先等任务结束，退出旧服务。把同一版本的 XPI 安装到 Zotero，将 ZIP 解压到新目录。YK 4.2.5 和 4.2.6 需要手动安装一次新版 XPI。插件会沿用原有 YK 偏好，服务端单独更新。
+- **升级**　先等任务结束，退出旧服务。把同一版本的 XPI 安装到 Zotero，将 ZIP 解压到新目录。YK 4.2.4 至 4.2.6 需要手动安装一次新版 XPI。插件会沿用原有 YK 偏好，服务端单独更新。
 - **保留数据**　保留旧目录、配置和译文。手动配置过服务端时，可先备份 `config/config.json` 和 `config/config.toml`，再按需复制到新目录。请勿移动旧虚拟环境或公开含密钥的配置。
 - **切换版本**　从上游版切换时，可先停用旧插件，避免选错菜单。需要回退时，停止新服务，启动旧目录并安装与之配套的 XPI。
 
