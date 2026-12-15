@@ -22,8 +22,7 @@ export default defineConfig({
           { text: '配置', link: '/zh/guide/configuration' },
           { text: '常见问题', link: '/zh/guide/faq/' },
           { text: '关于', link: '/zh/about' },
-          { text: '贡献指南', link: '/zh/contributing' },
-          { text: '上游赞助记录', link: '/zh/sponsors' }
+          { text: '贡献指南', link: '/zh/contributing' }
         ],
 
         sidebar: {
@@ -77,8 +76,7 @@ export default defineConfig({
               text: '项目',
               items: [
                 { text: '关于', link: '/zh/about' },
-                { text: '贡献指南', link: '/zh/contributing' },
-                { text: '上游赞助记录', link: '/zh/sponsors' }
+                { text: '贡献指南', link: '/zh/contributing' }
               ]
             }
           ]
@@ -126,8 +124,7 @@ export default defineConfig({
           { text: 'Configuration', link: '/en/guide/configuration' },
           { text: 'FAQ', link: '/en/guide/faq/' },
           { text: 'About', link: '/en/about' },
-          { text: 'Contributing', link: '/en/contributing' },
-          { text: 'Upstream sponsors', link: '/en/sponsors' }
+          { text: 'Contributing', link: '/en/contributing' }
         ],
 
         sidebar: {
@@ -178,8 +175,7 @@ export default defineConfig({
               text: 'Project',
               items: [
                 { text: 'About', link: '/en/about' },
-                { text: 'Contributing', link: '/en/contributing' },
-                { text: 'Upstream sponsors', link: '/en/sponsors' }
+                { text: 'Contributing', link: '/en/contributing' }
               ]
             }
           ]

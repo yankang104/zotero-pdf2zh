@@ -6,7 +6,7 @@ hero:
   text: ""
   tagline: 在 Zotero 中翻译论文，把双语对照或单语译文保存为原条目的新附件。
   image:
-    src: ../favicon.svg
+    src: /favicon.svg
     alt: Zotero PDF2zh
   actions:
     - theme: brand

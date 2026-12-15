@@ -92,13 +92,3 @@ python tests/manual_math_audit.py paper1.pdf paper2.pdf --output audit.json
 这些数学兼容模块和初始回归用例改编自
 [csukingzq/dsh-pdf-translator](https://github.com/csukingzq/dsh-pdf-translator)，
 沿用 AGPL-3.0；默认字体表达式来自 BabelDOC 对应版本。
-
-## 局部视觉对照
-
-Batch Normalization，第 2 页（左：原生；右：补丁）：
-
-![sigmoid 分数线对照](math-sigmoid.png)
-
-Bi & Yang 2014，第 18 页（左：原生；右：补丁，BabelDOC 0.7.1）：
-
-![Advance 正文和根式对照](math-advance.png)

@@ -33,7 +33,6 @@ disable the native option in their config. No private table hooks or worker
 wrappers are installed on fallback, and saved preferences are unchanged.
 This fallback applies to both explicit modes, including `preserve`; it uses
 native behavior rather than promising to retain original table glyphs.
-See `babeldoc-0.6.4-compatibility.md` for the 2026-11-02 comparison scope and limits.
 Standalone Windows executables, other engines and OCR-workaround input are
 explicitly unsupported. This is not complete grid/merged-cell reconstruction.
 

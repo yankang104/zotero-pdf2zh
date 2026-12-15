@@ -10,6 +10,6 @@ The bundled engines generated this bilingual PDF using a local test endpoint. Ch
 
 ## Credits and license
 
-YK has its own plugin ID and release cycle. We thank the upstream authors and contributors.
+YK has its own plugin ID and release cycle. We thank the upstream authors, contributors and [sponsors](https://github.com/guaguastandup/zotero-pdf2zh/blob/9d58059e8afc56548c60495e51fe6f2b7e864cad/docs/en/sponsors.md).
 
 [guaguastandup/zotero-pdf2zh](https://github.com/guaguastandup/zotero-pdf2zh) · [PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) · [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) · [BabelDOC](https://github.com/funstory-ai/BabelDOC) · [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) · [AGPLv3](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)

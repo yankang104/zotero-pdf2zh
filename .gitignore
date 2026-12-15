@@ -40,6 +40,8 @@ _debug_progress.log
 server/dev/
 .venv-test/
 .ruff_cache/
+.pytest_cache/
+/.superpowers/
 
 # Local release staging and secrets
 /dist/

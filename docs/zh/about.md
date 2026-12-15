@@ -10,6 +10,6 @@
 
 ## 来源与许可
 
-YK 使用独立的插件 ID 和版本号。感谢原作者和上游贡献者。
+YK 使用独立的插件 ID 和版本号。感谢原作者、上游贡献者和[上游项目的赞助者](https://github.com/guaguastandup/zotero-pdf2zh/blob/9d58059e8afc56548c60495e51fe6f2b7e864cad/docs/zh/sponsors.md)。
 
 [guaguastandup/zotero-pdf2zh](https://github.com/guaguastandup/zotero-pdf2zh) · [PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) · [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) · [BabelDOC](https://github.com/funstory-ai/BabelDOC) · [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) · [AGPLv3](https://github.com/yankang104/zotero-pdf2zh/blob/main/LICENSE)

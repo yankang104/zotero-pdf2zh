@@ -12,7 +12,7 @@
 - 旧下拉框值、字符串 `"true"`、缺失字段不会隐式启用新流程。
 - 上传前通过 `/health.tableModes` 确认 Server 支持所选模式，防止旧 Server 静默忽略设置。
 - API 支持 `preserve`、`fixed`；`adaptive` 尚未实现、不出现在界面中，Server 明确拒绝。
-- 仅支持 pdf2zh-next Python 引擎；适配器允许 BabelDOC 0.6.2、0.6.4，在 pdf2zh-next 2.9.0 上验证。2026-11-02 的版本对比范围和限制见 `babeldoc-0.6.4-compatibility.md`。独立 exe、其他引擎及 OCR workaround 不支持。
+- 仅支持 pdf2zh-next Python 引擎；适配器允许 BabelDOC 0.6.2、0.6.4，在 pdf2zh-next 2.9.0 上验证。独立 exe、其他引擎及 OCR workaround 不支持。
 
 ## 2. 从原文到译文的处理链
 
@@ -142,4 +142,4 @@ Black 格式检查覆盖 29 个表格源码、测试与 fixture 文件，Ruff �
 `start-server.ps1` 含本机环境默认路径，作为本地启动辅助脚本单独保留，不纳入此表格功能 PR。
 
 提交前用 `git status` 核对文件范围，并用 `git diff --cached --stat` 和 `git diff --cached` 检查实际暂存内容；普通 `git diff` 不包含已暂存内容或未跟踪文件。避免把整个工作区无差别加入提交。
-环境隔离测试修正只补齐不同平台的进程 mock，保持原有环境变量断言，建议保留。代码复查的小修正和历史检查结论见 [table-code-review.md](table-code-review.md)。本文不记录实时 Git 操作状态。
+环境隔离测试修正只补齐不同平台的进程 mock，保持原有环境变量断言，建议保留。

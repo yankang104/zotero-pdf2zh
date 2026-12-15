@@ -7,19 +7,19 @@
 
 | 位置 | 用途 |
 | --- | --- |
-| `plugin/` | Zotero 插件源码与插件测试 |
-| `server/` | Python Server、引擎配置与运行时工具 |
-| `server/tests/` | Server 单元测试（`python -m unittest discover -s server/tests`） |
-| `tools/` | 维护者打包、发布和文档部署脚本（含 `tools/tests/`） |
-| `docs/` | 文档站源文件（VitePress，中英双语） |
-| `images/`、`i18n/` | README 图片与多语言版本 |
-| `docker/`、`docker2/` | 两套 Docker 部署（含 `update.sh` / `update.ps1` 更新脚本） |
-| `dist/` | 本地构建产物，Git 忽略该目录 |
+| `.git/` | 本地 Git 历史、分支、暂存区和工作树信息。删除会破坏版本管理。 |
+| `.github/` | `workflows/` 运行测试、构建和发布，`ISSUE_TEMPLATE/` 提供反馈模板。另有依赖更新配置。 |
+| `plugin/` | Zotero 插件。`src/` 处理菜单和翻译任务，`addon/` 存放界面、图标及语言文件，`typings/` 声明类型，`tests/` 存放测试。 |
+| `server/` | Python 翻译服务。`utils/` 处理队列、引擎和译文，`warmup/` 准备运行环境，`doc/` 记录技术细节，`tests/` 存放测试和样例。 |
+| `server/config/`、`server/translated/` | 前者包含配置模板和本机设置，后者保存译文及任务状态。清理构建产物时保留这两处。 |
+| `docker/` | 双服务部署，含 Compose 配置和更新脚本，构建翻译引擎时会读取 `docker2/Dockerfile`。 |
+| `docker2/` | 单容器部署，提供独立的 Compose 配置和两种部署共用的引擎构建文件。 |
+| `tools/` | 构建引擎安装包、打包 Server、核验发布文件和维护发布流程。`tests/` 验证这些工具。 |
+| `docs/` | `zh/` 和 `en/` 存放中英文指南，`.vitepress/` 配置文档站，`public/yk/` 存放展示图，`releases/` 存放当前版本的发布说明。 |
+| `i18n/` | README 的英语、日语、韩语、法语和意大利语版本。 |
+| `dist/` | 本地打包和验证目录。`wheels/` 存放引擎安装包。清理前先检查本机脚本和文档是否引用样例、截图或发布文件。 |
 
-旧自动化脚本保存在
-[automation 归档分支](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/automation/automation)；
-旧版插件与 Server 保存在
-[2.4.3 归档分支](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)。
+`plugin/node_modules/` 和 `docs/node_modules/` 分别提供插件和文档的构建依赖，可在各自目录运行 `npm ci` 恢复。`plugin/build/` 保存开发版 XPI，运行 `npm run build` 可重建。`docs/.vitepress/dist/` 保存文档站静态页面，运行 `npm run docs:build` 可重建。Python 生成的 `__pycache__/` 和 `.pytest_cache/` 可随时清理。
 
 ## 开发环境
 
