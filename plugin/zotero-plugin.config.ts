@@ -8,7 +8,7 @@ export default defineConfig({
     xpiName: "zotero-pdf-2-zh",
     id: pkg.config.addonID,
     namespace: pkg.config.addonRef,
-    updateURL: `https://github.com/{{owner}}/{{repo}}/releases/latest/download/${
+    updateURL: `https://github.com/{{owner}}/{{repo}}/releases/download/release/${
         pkg.version.includes("-") ? "update-beta.json" : "update.json"
     }`,
     xpiDownloadLink:

@@ -18,7 +18,7 @@ LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
 RELEASE_UTILS = {
-    'doctor_service.py', 'engine_sources.py', 'failover.py', 'legacy_engine.py',
+    'asset_warmup.py', 'doctor_service.py', 'engine_sources.py', 'failover.py', 'legacy_engine.py',
     'log_tee.py', 'logging_setup.py', 'next_engine.py', 'port_discovery.py',
     'server_prefs.py', 'table_native.py', 'translation_outputs.py',
 }

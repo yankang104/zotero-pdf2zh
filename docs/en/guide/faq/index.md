@@ -1,30 +1,13 @@
-# FAQ (Frequently Asked Questions)
+# Troubleshooting
 
-This document collects common questions and solutions for Zotero PDF2zh plugin.
+Start with the XPI and `server.zip` from the [same YK release](../installation.md). On Windows x64, extract the ZIP, double-click `server/Start-Server-Windows.cmd` and keep the window open until **翻译环境已就绪** (ready) appears.
 
-::: tip Coming Soon
-English documentation is under construction. Please switch to Chinese for complete documentation.
-:::
+| Symptom | Guide |
+| --- | --- |
+| First launch takes time or the folder moved | [Desktop runtime](./virtual-env.md) |
+| Connection, port or download error | [Network](./network.md) |
+| Python, DLL or access error | [Environment](./environment.md) |
+| Model, key or rate limit error | [Translation services](./translation-service.md) |
+| Menu, attachment or OCR issue | [Plugin features](./plugin-features.md) |
 
-## Question Categories
-
-- [Virtual Environment](./virtual-env.md) - About conda/uv installation and virtual environment
-- [Network](./network.md) - About network connection, port occupation, download issues
-- [Environment](./environment.md) - About DLL errors, path configuration
-- [Translation Service](./translation-service.md) - About API configuration, Token consumption
-- [Plugin Features](./plugin-features.md) - About translation options, OCR
-- [Asking Questions](./asking-questions.md) - About how to ask questions effectively
-
-## Quick Troubleshooting
-
-When encountering problems, please troubleshoot in the following order:
-
-1. **Check Version** - Use the plugin and Server from the same YK release
-2. **Check Service** - Ensure server.py script is running
-3. **Check Port** - Confirm port 8891 is not occupied
-4. **View Logs** - Read error messages in terminal
-5. **Search Documentation** - Search error messages in this documentation
-
-## Get More Help
-
-- 💬 [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
+Read the [reporting guide](./asking-questions.md) before opening a [YK issue](https://github.com/yankang104/zotero-pdf2zh/issues).

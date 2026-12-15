@@ -1,23 +1,17 @@
-# Virtual Environment
+# Desktop runtime and virtual environments
 
-::: tip Coming Soon
-English documentation is under construction. Please switch to Chinese for complete documentation: [虚拟环境问题](/zh/guide/faq/virtual-env).
-:::
+## Do I need Python or uv on Windows?
 
-::: warning Windows Conda (v4.1.1)
-Upgrade, then run `python update_packages.py --env-tool conda`. This release installs into the canonical Conda environment and uses `conda run` to locate Python. It no longer creates staging or backup environments.
-:::
+On Windows x64, follow the [installation guide](../installation.md). The launcher downloads uv into `.launcher-tools` if needed. It prepares Python 3.12, reads `requirements.txt` and `config/venv.json.example`, downloads the matching YK engines and verifies their hashes. The launcher can use its own uv even if a separate terminal cannot find it.
 
-## Can I skip virtual environment management?
+## Setup is taking a long time
 
-If you only use one engine (pdf2zh_next or pdf2zh) and have Python 3.12 globally, you can skip virtual environment management:
+Check `nextPreparation` at the address printed by the launcher with `/health` appended. During `preparing`, the Server accepts Next jobs and waits for shared downloads. `ready` means setup succeeded. `retry-on-demand` means a translation can retry a failed setup. Check the first error, folder permissions and connectivity. Restart from the same folder to reuse complete downloads.
 
-```shell
-# Run in the extracted server folder, using the same Python environment as the Server.
-# YK v4.2.6 bundles CPython 3.12 wheels for Windows x64. On other platforms, first
-# build BabelDOC with Rust, Cargo and native build tools. Place matching YK wheels in server/wheels.
-python -m pip install -r requirements.txt --find-links wheels pdf2zh_next==2.10.2+yk.4 BabelDOC==0.8.2+yk.2 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
-python server.py --enable_venv=False
-```
+## The folder was moved
 
-The legacy pdf2zh engine needs a different PyMuPDF version. Use a separate [managed environment](../installation.md) for it.
+Virtual environments can record absolute paths. Restore the original path or extract a fresh ZIP into its final location and restart. Keep your old configuration and translations. Update shortcuts to point to the new launcher.
+
+## I maintain my own environment
+
+On Windows, Conda generally uses `python.exe` at the environment root and uv uses `Scripts/python.exe`. Verify the selected interpreter before following the [environment maintenance guide](../package-update.md). The legacy engine needs its own PyMuPDF version. Keep it separate from Next.

@@ -55,7 +55,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             'manifest.json': json.dumps({
                 'version': '4.1.8', 'applications': {'zotero': {
                     'id': 'fork@example.invalid',
-                    'update_url': 'https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/update.json',
+                    'update_url': 'https://github.com/yankang104/zotero-pdf2zh/releases/download/release/update.json',
                 }},
             }),
             'content/llmApiEditor.xhtml': '<panel id="pdf2zh-yk">Current editor</panel>\n',
@@ -83,7 +83,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'XPI ID'):
             verify_xpi(self.root, xpi, '4.1.8')
         build_xpi({
-            **fixture, 'manifest.json': fixture['manifest.json'].replace('latest/download/', 'download/release/'),
+            **fixture, 'manifest.json': fixture['manifest.json'].replace('download/release/', 'latest/download/'),
         })
         with self.assertRaisesRegex(ValueError, 'update URL'):
             verify_xpi(self.root, xpi, '4.1.8')

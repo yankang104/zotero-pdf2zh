@@ -122,6 +122,8 @@ export async function withServerTransport<T>(
 }
 
 export interface ServerCapabilities {
+    edition?: unknown;
+    nextPreparation?: unknown;
     customServices?: unknown;
     llmRpm?: unknown;
     llmFailover?: unknown;
@@ -268,78 +270,93 @@ export async function discoverLocalServerHealth(
     value: string,
     get: HealthTransport,
     options: {
+        preferredVersion?: string;
         probeGet?: HealthTransport;
         readDiscoveryPort?: () => Promise<number | null>;
         portPool?: readonly number[];
     } = {},
 ) {
     const address = normalizeServerAddress(value);
+    const URLConstructor =
+        typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
+    const configured = new URLConstructor(address);
+    const local =
+        configured.protocol === "http:" &&
+        configured.pathname === "/" &&
+        !configured.username &&
+        !configured.password &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(configured.hostname);
+    let primary: Awaited<ReturnType<typeof probeServerHealth>> | undefined;
+    let primaryError: ServerRequestError | undefined;
     try {
-        return {
-            ...(await probeServerHealth(address, get)),
-            autoSynced: false,
-        };
-    } catch (primaryError) {
-        if (!(primaryError instanceof ServerRequestError)) throw primaryError;
-        const URLConstructor =
-            typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
-        const configured = new URLConstructor(address);
+        primary = await probeServerHealth(address, get);
+        // A previous release can still be serving the default port. Never
+        // redirect a working custom endpoint or a matching YK installation.
         if (
-            configured.protocol !== "http:" ||
-            configured.pathname !== "/" ||
-            configured.username ||
-            configured.password ||
-            !["localhost", "127.0.0.1", "[::1]"].includes(configured.hostname)
+            !local ||
+            configured.port !== "8891" ||
+            !options.preferredVersion ||
+            primary.version === options.preferredVersion
         ) {
-            throw primaryError;
+            return { ...primary, autoSynced: false };
         }
-        const ports = new Set<number>();
-        if (options.readDiscoveryPort) {
-            try {
-                const port = await options.readDiscoveryPort();
-                if (port !== null) ports.add(port);
-            } catch (error) {
-                // The discovery file is optional. The fixed loopback pool still applies.
-                console.warn(
-                    "PDF2zh discovery file could not be read:",
-                    errorMessage(error),
-                );
-            }
-        }
-        for (const port of options.portPool ?? LOCAL_PORT_POOL) ports.add(port);
-        ports.delete(Number(configured.port || "80"));
-        const probes = await Promise.allSettled(
-            [...ports].map((port) => {
-                const url = new URLConstructor(address);
-                url.port = String(port);
-                return probeServerHealth(url.origin, options.probeGet ?? get);
-            }),
-        );
-        const matches = [];
-        for (const probe of probes) {
-            if (probe.status === "rejected") {
-                if (!(probe.reason instanceof ServerRequestError))
-                    throw probe.reason;
-            } else if (
-                probe.value.capabilities.message === "PDF2zh Server is running"
-            ) {
-                matches.push(probe.value);
-            }
-        }
-        if (matches.length === 0) throw primaryError;
-        if (matches.length > 1) {
-            const activePorts = matches
-                .map((h) => new URLConstructor(h.serverUrl).port)
-                .join(", ");
-            throw new ServerRequestError(
-                "unexpected-response",
-                address,
-                "check",
-                `Multiple PDF2zh Servers found on ports ${activePorts}. Select the intended Server address in settings.`,
+    } catch (error) {
+        if (!(error instanceof ServerRequestError) || !local) throw error;
+        primaryError = error;
+    }
+    const ports = new Set<number>();
+    if (options.readDiscoveryPort) {
+        try {
+            const port = await options.readDiscoveryPort();
+            if (port !== null) ports.add(port);
+        } catch (error) {
+            // The discovery file is optional. The fixed loopback pool still applies.
+            console.warn(
+                "PDF2zh discovery file could not be read:",
+                errorMessage(error),
             );
         }
-        return { ...matches[0], autoSynced: true };
     }
+    for (const port of options.portPool ?? LOCAL_PORT_POOL) ports.add(port);
+    ports.delete(Number(configured.port || "80"));
+    const probes = await Promise.allSettled(
+        [...ports].map((port) => {
+            const url = new URLConstructor(address);
+            url.port = String(port);
+            return probeServerHealth(url.origin, options.probeGet ?? get);
+        }),
+    );
+    const matches = [];
+    for (const probe of probes) {
+        if (probe.status === "rejected") {
+            if (!(probe.reason instanceof ServerRequestError))
+                throw probe.reason;
+        } else if (
+            probe.value.capabilities.message === "PDF2zh Server is running"
+        ) {
+            matches.push(probe.value);
+        }
+    }
+    const paired = matches.filter(
+        (h) =>
+            h.capabilities.edition === "YK" &&
+            h.version === options.preferredVersion,
+    );
+    if (paired.length === 1) return { ...paired[0], autoSynced: true };
+    if (primary) return { ...primary, autoSynced: false };
+    if (matches.length === 0) throw primaryError;
+    if (matches.length > 1) {
+        const activePorts = matches
+            .map((h) => new URLConstructor(h.serverUrl).port)
+            .join(", ");
+        throw new ServerRequestError(
+            "unexpected-response",
+            address,
+            "check",
+            `Multiple PDF2zh Servers found on ports ${activePorts}. Select the intended Server address in settings.`,
+        );
+    }
+    return { ...matches[0], autoSynced: true };
 }
 
 export interface ActionableErrorDialogOptions {

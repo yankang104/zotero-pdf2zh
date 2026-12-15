@@ -83,3 +83,68 @@ test("a discovery-file port outside the pool must identify itself and retain Ser
     assert.equal(response.recoverableJobs, true);
     assert.equal(response.capabilities.customServices, true);
 });
+
+const pairedGet =
+    (pair: number[], edition = "YK") =>
+    async (url: string) => {
+        const port = Number(new URL(url).port);
+        const response = await get([8891, ...pair])(url);
+        return {
+            ...response,
+            data: {
+                ...response.data,
+                version: port === 8891 ? "4.2.4" : "4.2.7",
+                edition,
+            },
+        };
+    };
+test("a default address occupied by an older service prefers one matching YK release", async () => {
+    const result = await discover("http://127.0.0.1:8891", pairedGet([8890]), {
+        preferredVersion: "4.2.7",
+    });
+    assert.equal(result.serverUrl, "http://127.0.0.1:8890");
+    assert.equal(result.autoSynced, true);
+});
+test("a stale primary is retained when no unique YK match exists", async () => {
+    for (const request of [
+        pairedGet([8890], "other"),
+        pairedGet([8890, 8892]),
+        pairedGet([]),
+    ]) {
+        const result = await discover("http://localhost:8891", request, {
+            preferredVersion: "4.2.7",
+        });
+        assert.equal(result.autoSynced, false);
+    }
+});
+test("a working custom port, remote, TLS or reverse proxy is never redirected", async () => {
+    for (const url of [
+        "http://127.0.0.1:9123",
+        "http://example.org:8891",
+        "https://localhost:8891",
+        "http://localhost:8891/proxy",
+    ]) {
+        const result = await discover(url, get([8891, 9123]), {
+            preferredVersion: "4.2.7",
+            probeGet: () => {
+                throw new Error("Unexpected discovery");
+            },
+        });
+        assert.equal(result.serverUrl, url);
+        assert.equal(result.autoSynced, false);
+    }
+});
+test("an offline default can resolve a paired service on a discovered port", async () => {
+    const result = await discover(
+        "http://localhost:8891",
+        async () => {
+            throw new Error("offline");
+        },
+        {
+            preferredVersion: "4.2.7",
+            readDiscoveryPort: async () => 9123,
+            probeGet: pairedGet([9123]),
+        },
+    );
+    assert.equal(result.serverUrl, "http://localhost:9123");
+});

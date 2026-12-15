@@ -1,36 +1,16 @@
-# Translation Environment Install & Update
+# Translation environment and updates
 
-YK **v4.2.6** uses `pdf2zh_next 2.10.2+yk.4`, `BabelDOC 0.8.2+yk.2` and `PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+## Windows x64 desktop installation
 
-Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
+Follow the [installation guide](./installation.md). Install the XPI, extract all of `server.zip` and double-click `server/Start-Server-Windows.cmd`. Stay online until you see **翻译环境已就绪** (ready). Use the same launcher next time. The commands below are for maintainers of custom environments.
 
-::: tip Current update flow
-- Existing environments: install with `pip` / `uv pip` inside `zotero-pdf2zh-next-venv`.
-- Windows Conda first looks for `<env>\\python.exe`, then asks conda itself via `conda run -n ... python`.
-- Leftover `*-staging` / `*-backup` environments are removed during update. Translation uses only the canonical environment.
-- Managed runtimes do not inherit system `PYTHONPATH` / `PYTHONHOME`; proxy, CUDA, PATH, and other unrelated settings are preserved.
-- If a critical native dependency such as `pydantic_core` is damaged or resolves from global Python, the updater reinstalls the complete dependency set instead of running a mixed environment.
-:::
+The launcher prepares Python 3.12 and Server dependencies from `requirements.txt`, then uses `config/venv.json.example` to install YK Next `2.10.2+yk.4`, BabelDOC `0.8.2+yk.2` and PyMuPDF `1.28.2`. Both engine wheels are downloaded from their YK GitHub releases and checked against SHA-256 hashes. Fonts and layout models are cached in the user profile. If a download is interrupted, restore connectivity and restart from the same folder. Legacy `pdf2zh` and Wenyi use separate environments on demand.
 
-## New users
-
-New users do not need to choose BabelDOC, PyMuPDF, or a specific `pdf2zh_next` version manually.
-
-On first actual use of `pdf2zh_next`, the Server:
-
-1. keeps an existing uv/conda environment, or creates the canonical one (uv preferred for a fresh install);
-2. probes PyPI, USTC, TUNA, Aliyun, and an optional custom index;
-3. installs `pdf2zh_next==2.10.2+yk.4`, `BabelDOC==0.8.2+yk.2`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
-4. validates dependency completeness and the CLI entry point;
-5. verifies DeepSeek V4 capability from the installed distribution without launching `pdf2zh_next --help`.
-
-These three key dependencies are pinned to the current test baseline. Future Zotero PDF2zh releases can validate and adjust these pins; other transitive dependencies still resolve according to upstream metadata.
-
-The Server itself can still start if installation fails. Retry later with `python update_packages.py`.
+The desktop launcher selects uv. When running the Server manually, `--env_tool=auto` can reuse an existing uv or Conda environment. macOS and Linux require Rust, Cargo and native build tools for BabelDOC.
 
 ## Existing users
 
-When an existing `pdf2zh_next` environment does not match the baseline, interactive startup asks once per Server version and dependency baseline:
+Desktop launchers skip update prompts. If you run `server.py` manually with interactive updates enabled, a mismatch in the existing `pdf2zh_next` environment triggers one prompt per Server version and dependency baseline.
 
 ```text
 Existing Python translation environment detected
@@ -175,7 +155,6 @@ The updater never uses `--no-deps` to bypass upstream dependency constraints.
 
 > **install the fixed test combination supplied by the current Zotero PDF2zh release while respecting upstream dependency constraints.**
 
-Windows x64 wheels for CPython 3.12 are included in `server/wheels`. Other platforms need Rust, Cargo and native build tools to compile BabelDOC. The package manager resolves other transitive dependencies. Third-party packages, models and fonts still require internet access.
 
 ## DeepSeek V4 thinking controls
 
@@ -213,26 +192,11 @@ Expected dict-like object, got NoneType
 
 Zotero PDF2zh does not automatically rewrite, repack, or rasterize every user PDF. For isolated failures, re-download the original PDF first and only repair the affected file if necessary.
 
+
 ## Server updates
 
-Server source updates remain separate:
-
-```shell
-python server.py --update_source=github
-```
-
-The Server checks YK GitHub Releases for updates. For a manual update, let active jobs finish, stop the old Server and download the new version from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest). Docker users should rebuild using the instructions in that release's `docker.zip`.
-
-```text
-https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
-```
-
-Server updates and Python translation-environment updates remain independent operations. The Docker release asset contains build materials, not a prebuilt image.
+Desktop launchers use `--update-mode=off`, so they skip source updates and online notices at startup. To upgrade, finish active jobs and stop the old Server. Install the XPI and extract the ZIP from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest) into a new folder. Keep previous settings and translations. Users of YK 4.2.5 and 4.2.6 need to install the XPI manually once. Docker users should rebuild from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.7/docker2).
 
 ## Project notices
 
-On startup the Server fetches `server/notice.json` from `main`. The `community` section links to the YK repository, Issues and installation guide. The Server filters `notices` by the local version and falls back to the bundled file when the network is unavailable.
-
-To change the support links, retire an announcement or flag a version that needs a manual update, edit that file on `main`. No new Server release is required.
-
-Empty `affects` or `*` shows the notice to every version. Set `enabled` to `false` to retire a notice. Groups with `status: full` are not printed.
+When started manually with update checks enabled, the Server fetches `server/notice.json` from `main` and filters notices by version. It falls back to the local file if the network is unavailable.

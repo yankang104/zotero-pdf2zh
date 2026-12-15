@@ -1,185 +1,32 @@
 # 网络问题
 
-关于网络连接、端口占用、下载卡顿等问题。
+## NetworkError when attempting to fetch resource
 
----
+1. 确认启动窗口仍在运行，打开它显示的地址，查看任务监控页。默认地址是 `http://127.0.0.1:8891`，旧版占用端口时，新版会自动改用空闲端口。
+2. 在实际地址后加 `/health`，核对 `edition`、`version` 和 `nextPreparation`。服务能连接时，依赖仍可能在下载。
+3. 在 Zotero 的「设置 → PDF2zh → 服务连接」填写不含 `/health` 的地址，点击「检查连接」。远程部署请确认管理员提供的地址，Docker 以宿主机映射端口为准。
+4. 若浏览器能打开但插件失败，核对插件版本、代理和访问权限。只在本机运行时无需向其他设备开放端口。
 
-## NetworkError when attempting to fetch resource 🔥
+## 翻译卡在某个地方不动
 
-### 问题描述
-
-翻译时提示 "NetworkError when attempting to fetch resource" 或类似网络错误。
-
-### 原因
-
-1. 插件版本过旧
-2. server.py 脚本未运行
-3. 端口被占用或防火墙阻止
-4. 杀毒软件拦截
-
-### 解决方案
-
-请按以下顺序逐步排查：
-
-1. **确保插件是最新版**
-   - 检查插件与 Server 是否来自同一份 YK 发布
-   - 在 Zotero 中检查更新或重新下载最新 xpi 文件
-
-2. **确保 server.py 脚本正在运行**
-   - 翻译过程中需要保证 server.py 脚本开启
-   - 检查终端是否有输出日志
-
-3. **核实是谁在监听**。以下以本机 8891 为例，自定义端口请替换。Windows PowerShell 可运行：
-
-   ```powershell
-   Get-NetTCPConnection -LocalPort 8891 -State Listen |
-     Select-Object -ExpandProperty OwningProcess -Unique |
-     ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId = $_" } |
-     Select-Object ProcessId, CreationDate, ExecutablePath, CommandLine
-   ```
-
-   Windows CMD 可用 `netstat -ano -p tcp` 找本地端口为 8891 的 LISTENING 行及 PID；macOS / Linux 用 `lsof -nP -iTCP:8891 -sTCP:LISTEN`，再用 `ps -p <PID> -o pid,lstart,args` 核对启动时间和命令。命令行只在本机查看，分享前遮盖密钥。Docker 或后台服务还要对照容器映射或服务管理器。关闭快捷方式的提示窗口后，再查一次监听 PID。
-
-4. **按端口归属处理**
-   - 已是预期的 PDF2zh，可直接使用。如果刚改过启动环境或代码，请按 [Agent 指南](../agent-install.md)核实旧进程退出、新进程接手。其他程序需要保留该端口时，可为 PDF2zh 选择空闲端口（如 9999）。
-   - 切换端口需要修改两个地方：
-     - Zotero 插件配置里的 "Python Server IP" 中的 `:8891` 修改为 `:9999`
-     - 在原启动命令的 `server.py` 后追加 `--port=9999`，保留原有参数
-
-5. **检查防火墙**
-   - 确保防火墙允许 Python 访问网络
-   - Windows：允许 Python 通过 Windows 防火墙
-   - macOS：系统偏好设置 → 安全性与隐私 → 防火墙选项
-
-6. **核对本机连接和安全软件记录**
-   - 在 Server 所在电脑打开 `http://127.0.0.1:8891/health`，改过端口时使用实际端口
-   - 若能看到状态和版本，核对 Zotero 中的 Server 地址；跨设备访问时再检查监听地址和拦截记录
-
-7. **检查终端日志**
-   - 如果执行翻译时终端有日志输出/正在尝试翻译，此后报网络错误
-   - 应该优先解决终端中提示的具体报错，而不是网络问题
-
----
-
-## 翻译卡在某个地方不动 🔥
-
-### 问题描述
-
-翻译进度条卡在某个位置（如 10/100）不动，或者长时间没有响应。
-
-### 原因
-
-pdf2zh_next 在首次启动时，需要远程下载字体和模型文件，这个过程比较慢。下载的文件包括：
-- BabelDOC 资源文件
-- 字体文件
-- OCR 模型（如果使用）
-
-### 解决方案
-
-1. **用预热模式，继续等待下载**
-   - 首次下载可能需要 10-30 分钟，取决于网络速度
-   - 请保持耐心等待，不要关闭终端
-
-2. **检查配套安装包**
-   - 从 [YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest) 获取 `server.zip`，完整解压并保留 `wheels` 目录。不要混用其他发行版的引擎。
-   - 字体和版面模型仍需联网下载。记录终端中首个失败的资源名称，恢复网络后再试。仍然失败时，请向 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提交版本和脱敏后的错误信息。
-
-3. **检查网络连接**
-   - 确保网络连接正常
-   - 如果在国内，可能需要使用镜像源
-
----
+首次启动会按依赖清单准备 Python、引擎、字体和模型。只要仍有文件下载，保持窗口打开。网络中断后检查首条错误和缓存盘剩余空间。恢复网络后，等正在执行的任务结束，关闭旧窗口并双击原启动文件重试。已下载的完整资源会继续使用。
 
 ## 预热步骤卡住
 
-### 问题描述
-
-使用 `--warmup` 参数时，卡在 warmup 步骤不动。
-
-### 原因
-
-与"翻译卡在某个地方不动"相同，是因为需要下载 babeldoc 的资源文件。
-
-### 解决方案
-
-见上方"翻译卡在某个地方不动"的解决方案。
-
----
+Python 和依赖需要访问包下载站点，YK 引擎需要访问 GitHub 发布附件，字体和模型使用各自的资源站。先定位具体失败的下载，再检查相应站点的网络。若窗口显示首次准备未完成，翻译时会尝试补齐资源。见[虚拟环境问题](./virtual-env.md)。
 
 ## 第一次翻译时进度条一直卡在某一处
 
-### 问题描述
-
-没使用预热方法，在 pdf2zh_next 的第一次翻译时，进度条一直卡在某一处（如 10/100），或出现 "assets download failed" 的问题。
-
-### 原因
-
-pdf2zh_next 首次翻译需要下载字体和模型文件。
-
-### 解决方案
-
-见上方"翻译卡在某个地方不动"的解决方案。
-
----
+当 `nextPreparation` 为 `preparing` 时，Next 任务会等待启动准备结束。若已为 `ready`，打开任务监控页查看当前阶段。服务商限流、额度不足或模型地址错误请按[翻译服务问题](./translation-service.md)排查。
 
 ## 更新提示 File is not a zip file
 
-下载内容可能不完整，或实际是 HTML 错误页面。先保留旧目录和配置，从 [YK 正式发布页](https://github.com/yankang104/zotero-pdf2zh/releases/latest)重新下载 `server.zip`。确认文件能解压，且 `server/` 中有 `server.py` 和 `requirements.txt`，再按[安装指南](../installation.md)启动。
-
----
+下载可能中断，或浏览器保存了错误页面。请从 [YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)重新下载 `server.zip`，完整解压到新目录，确认 `server/` 中有 `server.py` 和 `requirements.txt`。
 
 ## server.zip 下载失败
 
-### 问题描述
+从 [GitHub 正式发布附件](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip)重新下载，检查网络能否访问 GitHub 及其附件站点。GitHub 生成的源码归档供开发和容器构建使用。Windows 桌面版只需 XPI 和 `server.zip`。
 
-使用 wget 下载 server.zip 时下载失败。
+## bing/google 翻译报错或中止
 
-### 原因
-
-网络连接问题或 GitHub 访问受限。
-
-### 解决方案
-
-1. **手动下载**
-   - 从 [YK GitHub Releases](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip) 下载 `server.zip`，不要使用自动生成的源码归档
-   - 将下载的文件移动到 zotero-pdf2zh 文件夹
-   - 手动解压：
-     ```shell
-     # macOS/Linux
-     unzip server.zip
-     # Windows
-     # 右键解压或使用以下命令
-     tar -xf server.zip
-     ```
-
-2. **使用代理**
-   - 如果网络受限，可以配置代理后重试
-
----
-
-## bing/google 翻译报错或中止 🔥
-
-### 问题描述
-
-使用 bing/google 免费翻译服务时，翻译到一半就报错/卡住/中止。
-
-### 原因
-
-bing 和 google 的翻译服务都存在**限流**，当请求频率过高时会拒绝服务。
-
-### 解决方案
-
-1. **降低并发数**
-   - 将插件设置中的并发数设置得非常低（建议 2 及以下）
-   - 将 QPS 设置为 1 或更低
-
-2. **更换翻译服务**
-   - bing/google 的限流较为严重，不适合长期使用
-   - 建议使用更加稳定的服务：
-     - [siliconflowfree](/zh/guide/configuration.md#llm-api-配置) - 免费但可能漏翻译
-     - [deepseek](/zh/guide/configuration.md#deepseek) - 翻译效果好，有缓存机制
-     - 其他付费服务
-
-::: tip 建议
-为了获得更好的翻译体验和稳定性，建议配置自己的 API Key 使用付费服务或硅基流动免费服务。
-:::
+查看服务商的第一条错误。若返回 429，请按提示等待，降低 QPS 和并发数后再试。切换到其他服务前，确认文档允许外发，并核对服务费用。

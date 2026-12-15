@@ -1,7 +1,7 @@
 import { titlePrefixOf } from "./pdf2zhTitleFormat";
 import { failoverCandidates, rpmServices } from "./pdf2zhFailover";
 import { resolveApiBaseUrl } from "./llmApiUrl";
-import { config } from "../../package.json";
+import { config, version as pluginVersion } from "../../package.json";
 import { setPref, getPref } from "../utils/prefs";
 import {
     llmApiManager,
@@ -1407,6 +1407,7 @@ async function checkServerConnection(
                 validateStatus: () => true,
             });
         const result = await discoverLocalServerHealth(serverUrl, get, {
+            preferredVersion: pluginVersion,
             probeGet: (url) => get(url, 1_500),
             readDiscoveryPort: readLocalPortDiscoveryFile,
         });

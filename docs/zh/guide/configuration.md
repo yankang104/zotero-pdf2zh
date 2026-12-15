@@ -2,7 +2,7 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文适用于 YK v4.2.6。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+本文适用于 YK v4.2.7。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 模型和监控
 
@@ -210,12 +210,15 @@ Server 会：
 
 ## Server 命令行参数
 
+下表是直接运行 `server.py` 时的默认值。日常使用请双击[启动文件](./installation.md)，它会自动指定 `--env_tool=uv --prepare-next --update-mode=off --reuse-running`。
+
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `--host` | `127.0.0.1` | 监听地址 |
 | `--port` | `8891` | Server 端口 |
 | `--enable_venv` | `True` | 托管翻译环境 |
 | `--env_tool` | `auto` | 沿用已有 uv/conda；新环境优先 uv |
+| `--prepare-next` | 关闭 | 桌面启动器自动开启，启动时准备 Next、字体和版面模型 |
 | `--check_update` | `True` | 启动时检查 Server 更新 |
 | `--update_source` | `github` | 从 YK GitHub Releases 检查 Server 更新 |
 | `--enable_mirror` | `True` | 自动优化 Python 包下载源 |
@@ -225,7 +228,7 @@ Server 会：
 示例：
 
 ```shell
-# 普通用户
+# 已自行准备依赖的开发环境
 python server.py
 
 # 强制 conda

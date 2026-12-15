@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers YK v4.2.6. See [Installation](./installation.md) for matching plugin and Server packages.
+This page covers YK v4.2.7. See [Installation](./installation.md) for matching plugin and Server packages.
 
 ## Models and task monitoring
 
@@ -315,12 +315,15 @@ The Server:
 
 ## Server Command-line Arguments
 
+These defaults apply when running `server.py` directly. The [desktop launcher](./installation.md) sets `--env_tool=uv --prepare-next --update-mode=off --reuse-running`.
+
 | Parameter | Default | Description |
 |---|---|---|
 | `--host` | `127.0.0.1` | Bind address |
 | `--port` | `8891` | Server port |
 | `--enable_venv` | `True` | Managed translation environments |
 | `--env_tool` | `auto` | Keep existing uv/conda; prefer uv for a fresh environment |
+| `--prepare-next` | Off | Desktop launchers enable this to prepare Next, fonts and layout models on startup |
 | `--check_update` | `True` | Check Server updates on startup |
 | `--update_source` | `github` | Check YK GitHub Releases for Server updates |
 | `--enable_mirror` | `True` | Optimize package download sources |
@@ -330,7 +333,7 @@ The Server:
 Examples:
 
 ```shell
-# Normal use
+# Development environment with dependencies installed
 python server.py
 
 # Force conda

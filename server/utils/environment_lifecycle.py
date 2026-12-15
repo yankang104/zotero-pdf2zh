@@ -786,8 +786,16 @@ def _create_uv_environment(path: Path, python_version: str) -> Path:
     if existing.exists():
         return existing
     shutil.rmtree(path, ignore_errors=True)
+    # The launcher already resolved this interpreter. A Windows machine can
+    # forbid traversal of the managed 3.12 junction while allowing the real exe.
+    command = [uv_path, "venv", str(path), "--python", python_version]
+    if (sys.platform == 'win32' and sys.implementation.name == 'cpython'
+            and python_version == f'{sys.version_info.major}.{sys.version_info.minor}'):
+        # uv venv can put the inaccessible junction back in pyvenv.cfg even
+        # when passed the absolute executable. CPython keeps the concrete path.
+        command = [sys._base_executable, "-I", "-m", "venv", "--without-pip", str(path)]
     subprocess.run(
-        [uv_path, "venv", "--no-python-downloads", str(path), "--python", python_version],
+        command,
         cwd=SERVER_ROOT,
         check=True,
         env=_package_manager_env(),

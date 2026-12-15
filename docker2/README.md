@@ -37,10 +37,10 @@ sudo usermod -aG docker $USER
 
 ## 第一步：获取部署源码
 
-下载并完整解压 [YK Docker 部署包](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/docker.zip)，进入 `docker2/` 目录。保留同级的 `server/` 和 `.dockerignore`。也可以克隆仓库。
+完整解压 [YK v4.2.7 源码](https://github.com/yankang104/zotero-pdf2zh/archive/refs/tags/v4.2.7.zip)，进入其中的 `docker2/` 目录，并保留项目中的 `server/`、`docker/`、`docker2/` 和 `.dockerignore`。也可以用 Git 检出同一标签。
 
 ```sh
-git clone https://github.com/yankang104/zotero-pdf2zh.git
+git clone --branch v4.2.7 --depth 1 https://github.com/yankang104/zotero-pdf2zh.git
 cd zotero-pdf2zh/docker2
 ```
 

@@ -1,36 +1,16 @@
 # 翻译环境安装与更新
 
-本指南对应 YK **v4.2.6**，使用 `pdf2zh_next 2.10.2+yk.4`、`BabelDOC 0.8.2+yk.2` 和 `PyMuPDF 1.28.2`。在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+## Windows x64 日常使用
 
-Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
+按[安装指南](./installation.md)安装 XPI，解压 `server.zip`，双击 `server/Start-Server-Windows.cmd`。首次启动时保持联网，等窗口显示「翻译环境已就绪」。之后双击同一文件即可。下方命令只供维护自建环境时使用。
 
-::: tip 当前更新方式
-- 已有环境：在 `zotero-pdf2zh-next-venv` 里直接 `pip` / `uv pip` 安装。
-- Windows Conda 会先查 `<env>\\python.exe`，找不到时再用 `conda run -n ... python` 询问真实路径。
-- 以前残留的 `*-staging` / `*-backup` 环境会在更新时清理，翻译只使用正式环境。
-- 托管环境不会继承系统 `PYTHONPATH` / `PYTHONHOME`；代理、CUDA 和 PATH 等其他设置保持不变。
-- 如果发现 `pydantic_core` 等关键二进制依赖损坏或来自全局 Python，会重新安装完整依赖，而不是继续使用混合环境。
-:::
+启动器根据 `requirements.txt` 准备 Python 3.12 和 Server 依赖，再按 `config/venv.json.example` 安装 YK Next `2.10.2+yk.4`、BabelDOC `0.8.2+yk.2` 和 PyMuPDF `1.28.2`。两个 YK 引擎从对应的 GitHub 发布下载并核对 SHA-256。字体和版面模型保存在用户缓存中。中途断网时，恢复网络后在原目录重启即可。旧版 `pdf2zh` 和文译按需使用各自的环境。
 
-## 新用户
-
-新用户无需手工安装 BabelDOC、PyMuPDF 或指定 `pdf2zh_next` 的具体版本。
-
-第一次真正使用 `pdf2zh_next` 时，Server 会：
-
-1. 沿用已有 uv/conda，没有则创建正式环境（新用户优先 uv）；
-2. 检测 PyPI、USTC、TUNA、阿里云等下载源；
-3. 在当前环境中安装 `pdf2zh_next==2.10.2+yk.4`、`BabelDOC==0.8.2+yk.2`、`PyMuPDF==1.28.2` 及其依赖；
-4. 检查依赖完整性和 CLI 入口；
-5. 对 `pdf2zh_next` 额外确认 DeepSeek V4 thinking 参数可用。
-
-这三项关键依赖固定为本轮测试基线。未来升级由后续 Zotero PDF2zh 版本验证后调整，其他传递依赖仍按上游声明解析。
-
-Server 本身仍然可以启动。如果安装失败，可稍后运行 `python update_packages.py` 重试。
+桌面启动器指定 `uv`。手动运行 Server 时，`--env_tool=auto` 可沿用已有 uv 或 Conda 环境。macOS 和 Linux 需要先准备 Rust、Cargo 和系统编译工具来构建 BabelDOC。
 
 ## 已有用户更新
 
-如果 Server 检测到已有 `pdf2zh_next` 环境与基线不匹配，交互式启动时会询问；每个 Server 版本与依赖基线组合只提示一次：
+双击桌面启动器时会跳过更新询问。手动运行 `server.py` 并启用交互式更新时，若检测到已有 `pdf2zh_next` 环境与基线不匹配，每个 Server 版本与依赖基线组合只提示一次。
 
 ```text
 🔄 检测到已有 Python 翻译环境
@@ -50,9 +30,9 @@ Server 本身仍然可以启动。如果安装失败，可稍后运行 `python u
 python update_packages.py
 ```
 
-## 普通用户只需这一条命令
+## 手动维护已有环境
 
-进入 `server` 目录：
+如需修复自建环境，请使用该环境的 Python，在 `server` 目录执行以下命令。
 
 ```shell
 python update_packages.py
@@ -74,7 +54,7 @@ python update_packages.py
 验证 CLI / 关键二进制依赖
 ```
 
-如果已有环境已经损坏，普通用户仍然只需运行这条命令。工具会先隔离全局 Python 路径；检测到关键依赖不可导入时，会自动执行一次完整重装。健康环境不会因此重复安装。
+维护工具会先隔离全局 Python 路径。检测到关键依赖不可导入时，会自动执行一次完整重装。健康环境不会因此重复安装。
 
 ### 自定义镜像或超时
 
@@ -171,7 +151,6 @@ python manage_packages.py update
 
 > **安装当前 Zotero PDF2zh 提供的固定测试组合，并遵循上游依赖约束。**
 
-Windows x64 的 CPython 3.12 配套 wheel 在 `server/wheels`。其他平台需要 Rust、Cargo 和系统编译工具来构建 BabelDOC。除固定版本外，其他传递依赖由包管理器解析，仍需联网获取第三方依赖、模型和字体。
 
 ## DeepSeek V4 Thinking
 
@@ -209,44 +188,11 @@ Expected dict-like object, got NoneType
 
 本版本不会默认重写、重打包或栅格化所有用户 PDF。出现个别异常 PDF 时，建议优先重新下载原文件，必要时只对该文件单独处理。
 
+
 ## Server 更新
 
-手动指定 GitHub 更新源：
-
-```shell
-python server.py --update_source=github
-```
-
-Server 从 YK GitHub Releases 检查更新。手动升级时，等待任务结束后关闭旧 Server，从[同一份正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)下载新版本。Docker 用户应按对应 `docker.zip` 内说明重新构建。
-
-```text
-https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip
-```
-
-Server 更新与 Python 翻译环境更新是两个独立动作。Docker 发布附件是构建材料，不是预构建镜像。
+桌面启动器使用 `--update-mode=off`，启动时跳过源码更新和在线公告。升级请先等翻译完成，再关闭旧服务，从[同一份正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)获取 XPI 和 ZIP。安装插件并将 ZIP 解压到新目录，保留旧配置和译文。YK 4.2.5 和 4.2.6 用户请手动安装一次新版 XPI。Docker 用户按[对应标签的源码](./docker.md)重新构建。
 
 ## 项目通知
 
-Server 启动时会读取仓库 `main` 上的 `server/notice.json`。`community` 提供 YK 仓库、Issues 和安装指南链接，`notices` 按本机版本过滤。在线获取失败时会尝试读取本地公告，不影响启动。
-
-维护者可以在 `main` 更新反馈入口、下线旧公告，或提醒受影响的版本手动升级。修改在线公告无需重新发布 Server。
-
-```json
-{
-  "community": {
-    "qq_groups": [{ "name": "8群", "id": "1093571926", "status": "open" }]
-  },
-  "notices": [
-    {
-      "id": "410-manual-update",
-      "enabled": true,
-      "level": "warn",
-      "affects": ["4.1.0"],
-      "title": "4.1.0 无法自动更新到 4.1.2",
-      "message": "请手动下载 server.zip，解压后覆盖本地 server 目录。"
-    }
-  ]
-}
-```
-
-`affects` 为空或含 `*` 时对所有版本显示；也可用 `min_version` / `max_version`。`enabled` 设为 `false` 即可下线。`qq_groups` 里 `status` 为 `full` 的群不会打印。
+手动启动并启用更新检查时，Server 会尝试获取仓库 `main` 上的 `server/notice.json`，按版本筛选公告。获取失败时会尝试读取本地文件。

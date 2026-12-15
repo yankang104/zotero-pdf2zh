@@ -32,8 +32,7 @@ pip install -r requirements.txt
 python server.py --check_update False               # 默认 127.0.0.1:8891
 ```
 
-翻译引擎环境（uv/conda 托管）不用手动建：首次翻译时 Server 自动创建，
-或手动运行 `python update_packages.py --engine all`。
+桌面启动器传递 `--prepare-next`，启动时自动准备默认引擎和资源。直接运行 `server.py` 时默认按需准备，也可运行 `python update_packages.py --engine all` 维护环境。
 
 ### 插件（Node.js 22）
 
@@ -61,7 +60,7 @@ cd plugin && npm test
 
 - `python tools/release.py` 只做本地源码扫描和基础打包，要求已安装 gitleaks，且暂存区为空。
 - 配套引擎先分别发布到 YK 的两个引擎仓库。Windows wheel 构建与校验见[依赖基线](server/doc/dependency-baseline.md)。
-- `python tools/package_server.py --wheel-dir dist/wheels --output dist/server.zip` 生成含引擎的服务包及校验清单。`python docker/package_docker.py dist/server.zip` 使用同一份服务端快照。
+- `python tools/package_server.py --output dist/server.zip` 生成轻量服务包和本地校验清单。正式版只上传 `server.zip` 与 `zotero-pdf-2-zh.xpi`，更新清单存放在单独的 `release` 预发布。Docker 部署从对应源码标签构建。
 - 在 `docs` 下执行 `npm ci` 和 `npm run docs:build` 验证中英文文档。
 - 版本标签触发 `.github/workflows/release.yml`，先校验安装包，再发布并更新 Zotero 清单。操作顺序和通道说明见[开发与发布](docs/fork-development.md)。
 

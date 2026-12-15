@@ -333,8 +333,12 @@ jobs:
 
                   release = Path('.github/workflows/release.yml').read_text(encoding='utf-8')
                   assert 'python tools/package_server.py --output server.zip' in release
-                  assert '--wheel-dir dist/wheels' in release and 'python docker/package_docker.py server.zip' in release
-                  assert 'plugin/build/zotero-pdf-2-zh.xpi' in release and 'SHA256SUMS.txt' in release
+                  assert '--wheel-dir' not in release
+                  assert 'python tools/fetch_release_wheels.py dist/wheels' in release
+                  assert 'gh release upload release update.json update-beta.json --clobber' in release
+                  assert 'releases/download/release/$manifest' in release
+                  assets = release.split('gh release create "$GITHUB_REF_NAME"', 1)[1].splitlines()[1].split()
+                  assert sorted(assets) == ['server.zip', 'zotero-pdf-2-zh.xpi']
                   print('Server security/config/updater invariants OK')
                   PY
 

@@ -1,4 +1,4 @@
-"""Download the two pinned YK wheels for bundling, independent of the build host."""
+"""Check the two pinned YK runtime downloads, independent of the build host."""
 
 import argparse
 import hashlib

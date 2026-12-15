@@ -1,52 +1,45 @@
-# Install Zotero PDF2zh (YK) 4.2.6
+# Zotero PDF2zh (YK) 4.2.7 on Windows x64
 
-> **Updating from YK 4.2.4 requires a one-time manual XPI install.** Its update address is unavailable. Starting with 4.2.5, Zotero reads the plugin manifest from the latest YK release. Update the Server separately in a fresh directory and keep your old environment for rollback.
+[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.7/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.7/server.zip)
 
-Install [Zotero Desktop](https://www.zotero.org/download/). In the [YK release list](https://github.com/yankang104/zotero-pdf2zh/releases), open **Assets** for `v4.2.6`. Download `zotero-pdf-2-zh.xpi` and `server.zip` from the same release. Leave the XPI intact. Extract the entire ZIP to a new writable folder and keep `server/wheels` in place. The source archives are for developers.
+1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi` without extracting it.
+2. Extract all of `server.zip` into a new writable folder. Double-click **`server/Start-Server-Windows.cmd`** and keep the window open. Wait for **翻译环境已就绪** (ready).
+3. Right-click an original PDF attachment and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. Open the new attachment under the same item.
 
-If you already have access to a trusted YK Server, check its version and address with the administrator and skip to step 2.
+At first launch, the launcher downloads Python, dependencies, the engines, fonts and layout models. Later launches reuse them. Online providers receive document text and may charge for requests. If you use YK 4.2.5 or 4.2.6, install this XPI manually once and keep your old Server folder.
 
-## 1. Start the Server
+## First translation
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On Windows with WinGet you can run `winget install --id astral-sh.uv -e`. Open a new terminal and run these commands. The final one should print the path to Python.
+Try a one-page English PDF with selectable text that you can share with your provider. The defaults are `pdf2zh_next`, `siliconflowfree` and Simplified Chinese. The provider sets availability and quotas. For translated text only, choose **Translate to Monolingual PDF**.
 
-```sh
-uv --version
-uv python install 3.12
-uv python find 3.12
-```
+To use your own API, open **Settings → PDF2zh → Advanced → LLM API configuration**. Create or edit a profile, choose the protocol, enter the URL, model and key, then save and activate it. Choose the corresponding service in translation settings. Model tests, translations and fallback requests can all incur charges.
 
-- **Windows x64** — Double-click `Start-Server-Windows.cmd` in the folder containing `server.py`. The bundle includes the two engine wheels for CPython 3.12 on Windows x64.
-- **macOS and Linux** — Install Rust, Cargo and native build tools to compile BabelDOC. Run `sh ./Start-Server.command` from the extracted `server` directory.
-- **Existing Conda setup** — Alternatively, activate a dedicated Python 3.12 environment and run `python -m pip install -r requirements.txt` followed by `python server.py --env_tool=conda` in `server`.
-- **Docker** — Use `docker.zip` and build locally following the included README. Check the host port, which defaults to `8890` in the Compose files.
+![Language and Server settings in YK](../../public/yk/settings.png)
 
-Keep the terminal open. Visit [the local health endpoint](http://127.0.0.1:8891/health) and look for `status` equal to `ok` and `version` equal to `4.2.6`. If the terminal shows another port, use that port in the browser and in Zotero.
+*The preview shows the YK 4.2.6 interface with sample data. Native controls may look different.*
 
-## 2. Connect Zotero
+## Daily use and upgrades
 
-Open **Tools → Plugins**, click the gear, choose **Install Plugin From File**, and select the XPI. Restart if prompted. Verify that **Zotero PDF2zh (YK)** is enabled. YK has a separate plugin ID and update channel, so switching from the upstream plugin requires a manual install.
+Double-click the same launcher when you need the Server. You can create a shortcut to it. Keep the original launcher in place. To stop the Server, wait for active jobs to finish and press `Ctrl+C` in the original window.
 
-Open **Settings → PDF2zh**. Set **Server address** to `http://127.0.0.1:8891` without `/health`, then click **Check Connection**. This checks the Server. A sample translation checks your model access and engine installation.
+For an upgrade, stop the old Server, install the new XPI and extract the matching ZIP to a fresh folder. Keep your old configuration and translations. Back up any manually edited `config/config.json` and `config/config.toml` before copying them into the new folder. Leave virtual environments in their original location. YK keeps its own plugin ID, preferences and update channel. Disable the upstream plugin if the two menus are confusing.
 
-![YK language and Server settings](../../public/yk/settings.png)
+## Check a connection or download
 
-These previews use the 4.2.6 interface files with sample data. Native Zotero controls may look different on your system.
+| Symptom | What to check |
+| --- | --- |
+| Setup takes time | The launcher reads `requirements.txt` and `config/venv.json.example`. Let downloads finish. No document is submitted during setup. |
+| Download stopped | Check connectivity to GitHub and package hosts, free space and folder permissions. Restart the launcher after fixing the problem. |
+| Cannot connect or wrong version | The default is `http://127.0.0.1:8891`. If the port is busy, the launcher selects another and the plugin looks for a matching local YK Server. If needed, enter the address printed in the window under **Settings → PDF2zh → Server address** and click **Check Connection**. |
+| Connected but still waiting | Open the address with `/health` appended in a browser. `nextPreparation` is `preparing` during setup, `ready` after success or `retry-on-demand` when translation will retry a failed setup. Omit `/health` in Zotero. |
+| 401, 403 or 429 | Check your provider account, key, model access, quota and rate limits. |
 
-## 3. Translate one page
+## Other platforms and deployments
 
-Start with a one-page English PDF containing selectable text that you can share with the provider. The defaults are `pdf2zh_next`, `siliconflowfree`, and Simplified Chinese. Provider availability and quotas may vary.
+On macOS and Linux, install Rust, Cargo and native build tools to compile YK BabelDOC. Use `Start-Server-macOS.command` or `Start-Server-Linux.desktop`. You can also run `sh ./Start-Server.command` in the extracted `server` folder. The launcher prepares Python and the remaining dependencies.
 
-To use your own API, open **Advanced → LLM API configuration**, create or edit a profile, enter the provider URL, model and key, then save and activate it. Select the same service in the translation settings. Online providers receive document text. Model tests, translations and fallback requests may incur charges.
+For a trusted shared YK Server, install just the XPI and enter the address provided by your administrator. For Docker, build from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.7/docker2) and use the mapped host port.
 
-Expand a Zotero item, right-click the downloaded original PDF and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. The first job may download dependencies, fonts and layout models. Open the new attachment under the original item and check the translated text. For translated text only, use **Translate to Monolingual PDF**.
-
-## Updates and troubleshooting
-
-Start the Server each time you need it. For an upgrade, finish active jobs, stop the old Server and extract the new release into a fresh folder. Keep the old folder and settings until the new XPI and Server pass the one-page test. Update shortcuts to point to the new folder.
-
-The 4.2.6 launcher reuses an existing Server only when its version matches. If an older process occupies the default port, use the new address shown in the terminal for both the health check and Zotero. If you set a fixed port, make sure it is free.
-
-For missing tools, repeat step 1 in a new terminal. If the connection works but translation fails, check the first error for download failures, permissions or provider limits. Include versions and a redacted error in [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues). Keep API keys, configuration files and private PDFs out of reports.
+Report versions, steps and the first redacted error in [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues). Keep keys, complete configuration files and private PDFs out of reports.
 
 [Configuration](./configuration.md) · [Environment updates](./package-update.md) · [FAQ](./faq/index.md)

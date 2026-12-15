@@ -1,6 +1,6 @@
 # Python 依赖测试基线
 
-YK v4.2.6 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
+YK v4.2.7 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
 
 | 环境 | 关键依赖 |
 | --- | --- |
@@ -16,12 +16,12 @@ YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.2`。该版本的 BabelD
 
 `server/utils/engine_sources.py` 根据目标 Python 环境选择安装来源。缺少本地 wheel 时仍使用上表的 YK 版本。
 
-- Server 4.2.6 的 Windows x64 包含配套 Next 通用 wheel 和 BabelDOC CPython 3.12 原生 wheel，均按清单中的 SHA-256 校验。不要从其他版本拼装这组本地引擎。
+- Windows x64 初次启动时会从 YK 引擎发布页下载 Next 通用 wheel 和 BabelDOC CPython 3.12 原生 wheel，并按清单核对 SHA-256。已准备好的环境会复用。
 - 其他平台的源码构建依赖与此版本配套的 BabelDOC 源码和 Rust、Cargo 及系统编译工具；该本地 Windows 交付不提供其他平台安装包。
 
 升级保留插件的 YK ID、已有偏好、模型服务配置与文件操作。原有配置可随各自的安装目录继续保留。要在新目录复用手动保存的服务设置，请在启动前备份并复制原有 `config/config.json` 和 `config/config.toml`。不要将含密钥的配置打入分发包。旧 pdf2zh 与文译仍使用独立环境。
 
-### 构建含 Windows wheel 的 server.zip
+### 维护者构建 Windows 引擎并打包 Server
 
 将 `BabelDOC`、`PDFMathTranslate-next` 和 `zotero-pdf2zh` 三个仓库放在同一父目录下。按 BabelDOC 开发文档先构建并测试 Windows x64 CPython 3.12 的 `babeldoc/_rust_il.pyd`，再从 `zotero-pdf2zh` 根目录运行以下命令。
 
@@ -29,13 +29,14 @@ YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.2`。该版本的 BabelD
 uv run --no-project --python 3.12 --with hatchling==1.33.0 python tools/build_windows_wheels.py --output dist/wheels
 ```
 
-构建脚本核对两个源码仓库 `pyproject.toml` 中的版本及 Next 对 BabelDOC 的精确依赖。它在临时目录里用 Hatchling 封装已编译的 BabelDOC 扩展，保留源码声明的版本和依赖。核对 `dist/wheels/SHA256SUMS.txt` 与 `server/config/venv.json.example` 中的 `pdf2zh_next.sha256`，确认两份 wheel 与发布清单一致后打包。
+构建脚本核对两个源码仓库 `pyproject.toml` 中的版本及 Next 对 BabelDOC 的精确依赖。它在临时目录里用 Hatchling 封装已编译的 BabelDOC 扩展，保留源码声明的版本和依赖。核对 `dist/wheels/SHA256SUMS.txt` 与 `server/config/venv.json.example` 中的 `pdf2zh_next.sha256`，确认校验值一致后，将两份 wheel 分别发布到对应的 YK 引擎仓库。再从网络核验引擎并构建轻量服务包。
 
 ```powershell
-python tools/package_server.py --wheel-dir dist/wheels --output dist/server.zip
+python tools/fetch_release_wheels.py dist/verified-wheels
+python tools/package_server.py --output dist/server.zip
 ```
 
-打包器只收录 Git 已跟踪且符合允许列表的 Server 文件，以及 `--wheel-dir` 中清单指定的两份 wheel。校验值不匹配时打包会失败。省略 `--wheel-dir` 时，压缩包不含 wheel，安装时按上述规则获取依赖。
+正式版 `server.zip` 只收录允许分发的服务端文件。工作流单独校验引擎，保留本地构建清单用于核验。
 
 ## 更新行为
 
@@ -85,7 +86,7 @@ PYTHONPATH=server python -m unittest discover -s server/tests -p 'test_crop_rend
 
 ### 历史验证记录（2026-11-19）
 
-以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.6 的配套引擎及发布包需要单独验证。
+以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.7 的配套引擎及发布包需要单独验证。
 
 - macOS / Python 3.12 临时隔离环境实际安装 135 个包，`uv pip check` 通过。
 - 新增依赖迁移与更新提示测试 8 项、PDF 裁剪渲染测试 1 项，均通过。

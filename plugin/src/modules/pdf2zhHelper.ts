@@ -133,6 +133,7 @@ export class PDF2zhHelperFactory {
                 config.serverUrl,
                 requestHealth,
                 {
+                    preferredVersion: pluginVersion,
                     probeGet: (url) => requestHealth(url, 1500),
                     readDiscoveryPort: readLocalPortDiscoveryFile,
                 },

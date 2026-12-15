@@ -15,6 +15,7 @@ from pathlib import Path
 from functools import partial
 from pypdf import PdfReader
 from utils.venv import VirtualEnvManager
+from utils.asset_warmup import AssetWarmup
 from utils.environment_lifecycle import (
     ENGINE_ENV_NAMES,
     find_existing_environment,
@@ -124,7 +125,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.6"
+__version__ = "4.2.7"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -283,6 +284,7 @@ class PDFTranslator:
     def __init__(self, args):
         self.app = Flask(__name__)
         self._args = args
+        self.warmup = None
         self.app.config["MAX_CONTENT_LENGTH"] = getattr(args, "max_upload_mib", 256) * 1024**2
         self._jobs = JobQueue(
             getattr(args, "max_concurrent_jobs", 1),
@@ -294,6 +296,8 @@ class PDFTranslator:
             )
         if args.enable_venv:
             self.env_manager = VirtualEnvManager(config_path[venv], venv_name, args.env_tool, args.enable_mirror, args.skip_install, args.mirror_source)
+            if getattr(args, 'prepare_next', False) and not args.skip_install and not args.enable_winexe:
+                self.warmup = AssetWarmup(self.env_manager)
         self.cropper = Cropper()
         python = getattr(args, 'wenyi_python', None)
         bridge_url = getattr(args, 'wenyi_bridge_url', None)
@@ -392,11 +396,17 @@ class PDFTranslator:
     # 返回JSON格式的服务器状态信息，包括状态码、版本号和消息
     ##################################################################
     def health_check(self):
-        failover, rpm = llm_features_for_runtime(self._args, getattr(self, 'env_manager', None))
+        # Do not inspect a partially installed environment or block port discovery during setup.
+        warmup = getattr(self, 'warmup', None)
+        state = warmup.state if warmup else 'on-demand'
+        manager = None if state == 'preparing' else getattr(self, 'env_manager', None)
+        failover, rpm = llm_features_for_runtime(self._args, manager)
         return jsonify({
             'status': 'ok',
             'version': __version__,
+            'edition': 'YK',
             'message': 'PDF2zh Server is running',
+            'nextPreparation': state,
             'outputDir': os.path.abspath(output_folder),
             'tableModes': list(TABLE_MODES),
             'deepseekFlashThinkingPatch': True,  # Runtime validated per job.
@@ -406,9 +416,7 @@ class PDFTranslator:
             'llmFailover': failover,
             'llmRpm': rpm,
             'llmFailoverServices': FAILOVER_SERVICES if failover else [],
-            'llmApiProtocols': llm_api_protocols_for_runtime(
-                self._args, getattr(self, 'env_manager', None)
-            ),
+            'llmApiProtocols': llm_api_protocols_for_runtime(self._args, manager),
             'requestScopedConfig': True,
             'recoverableJobs': True,
         }), 200
@@ -1484,6 +1492,8 @@ class PDFTranslator:
             return existing
 
     def translate_pdf_next(self, input_path, config, task_id=None, *, plan=None, report=True):
+        if getattr(self, 'warmup', None):
+            self.warmup.wait_for_startup(task_id)
         result = run_next(
             input_path, config, plan or plan_outputs(config), task_id, args=self._args,
             manager=self.env_manager if self._args.enable_venv else None,
@@ -1502,6 +1512,8 @@ class PDFTranslator:
         print(f"📊 翻译进度监控页面: http://localhost:{port}/")
         print(f"💡 健康检查端点: http://localhost:{port}/health")
         write_port_discovery(port, host=host, version=__version__)
+        if self.warmup:
+            self.warmup.start()
         try:
             self.app.run(
                 host=host,
@@ -1512,6 +1524,8 @@ class PDFTranslator:
             )
         finally:
             clear_port_discovery()
+            if self.warmup:
+                self.warmup.close()
             self.wenyi.close()
 
 def prepare_path():
@@ -1539,6 +1553,7 @@ if __name__ == '__main__':
     parser.add_argument('--host', type=str, default='127.0.0.1', help='Server bind host; use 0.0.0.0 only when remote access is intentionally required')
     parser.add_argument('--reuse-running', action='store_true', help='本机启动器仅复用同版本的 PDF2zh 服务')
     parser.add_argument('--port', type=int, help='Port to run the server on')
+    parser.add_argument('--prepare-next', action='store_true', help='服务启动时自动准备 Next 翻译环境和资源')
 
     parser.add_argument('--enable_venv', type=str2bool, default=enable_venv, help='脚本自动开启虚拟环境')
     parser.add_argument('--env_tool', choices=['auto', 'uv', 'conda'], default=default_env_tool, help='环境管理工具；auto 会沿用已有 uv/conda，新环境优先 uv')
@@ -1594,7 +1609,8 @@ if __name__ == '__main__':
     print("翻译期间请保持此窗口开启。\n")
 
     # 3. 打印启动参数
-    print("🚀 启动参数:", args, "\n")
+    if args.debug:
+        print("🚀 启动参数:", args, "\n")
     print("🏠 当前版本: ", __version__)
     print("🏠 当前路径: ", root_path, "\n")
 
@@ -1621,7 +1637,7 @@ if __name__ == '__main__':
     elif port_action in ('fallback', 'ephemeral'):
         args.port = resolved_port
         print(f"⚠️ 默认端口 {port} 已被其他程序占用，已自动切换至空闲端口 {args.port}。")
-        print(f"请在 Zotero 的 PDF2zh 设置中填写 http://127.0.0.1:{args.port} 并检查连接。")
+        print(f"使用默认地址的 YK 插件会自动查找本机服务。若连接失败，请在设置中填写 http://127.0.0.1:{args.port}。")
     else:
         if args.reuse_running:
             print(f"端口 {port} 已被占用，没有可复用的 {__version__} 服务。请改用空闲端口并在 Zotero 中同步地址。")
@@ -1707,9 +1723,11 @@ if __name__ == '__main__':
                         )
                 except Exception as exc:
                     print(f"   ⚠️ 无法读取包版本: {exc}")
+            elif engine_name == pdf2zh_next and args.prepare_next and not args.skip_install:
+                print("ℹ️ pdf2zh_next: 将在本次启动时自动下载引擎、字体和版面模型。")
             else:
                 print(f"ℹ️ {engine_name}: 暂无托管环境，首次使用时将自动创建。")
-        if not found:
+        if not found and not args.prepare_next:
             print("💡 尚未创建翻译环境；Server 本身可以先正常启动。")
 
     # 检查总结
@@ -1731,10 +1749,11 @@ if __name__ == '__main__':
     print("💡 请保持此窗口开启，翻译期间请勿关闭\n")
 
     # 5. 拉取仓库通知（失败则跳过，不影响启动）
-    try:
-        fetch_and_show_notices(__version__, args.update_source)
-    except Exception:
-        pass
+    if update_mode() != 'off':
+        try:
+            fetch_and_show_notices(__version__, args.update_source)
+        except Exception:
+            pass
 
     # 6. 启动时自动检查 Server 源码更新
     if update_mode() != 'off':

@@ -102,11 +102,10 @@ jobs:
       # Build and validate every artifact before creating/updating the GitHub
       # Release. This prevents a failed Server packaging step from leaving a
       # release that contains only the plugin artifact.
-      - name: Fetch pinned YK wheels and build archives
+      - name: Check downloadable engines and build the lightweight Server
         run: |
           python tools/fetch_release_wheels.py dist/wheels
-          python tools/package_server.py --output server.zip --wheel-dir dist/wheels
-          python docker/package_docker.py server.zip
+          python tools/package_server.py --output server.zip
           python -m unittest discover -s tools/tests -p 'test_*.py'
 
       - name: Verify the built release pair offline
@@ -114,11 +113,19 @@ jobs:
           python tools/verify_release_artifacts.py \
             --tag "$GITHUB_REF_NAME" \
             --xpi plugin/build/zotero-pdf-2-zh.xpi \
-            --server-zip server.zip --wheel-dir dist/wheels
+            --server-zip server.zip
           cp plugin/build/zotero-pdf-2-zh.xpi .
           cp plugin/build/update{,-beta}.json .
-          sha256sum zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip update.json update-beta.json > SHA256SUMS.txt
-          sha256sum --check SHA256SUMS.txt
+          sha256sum zotero-pdf-2-zh.xpi server.zip
+
+      - name: Ensure the separate Zotero update channel exists
+        run: |
+          if ! gh release view release --json tagName >/dev/null 2>&1; then
+            gh release create release --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Zotero 自动更新清单" \
+              --notes "仅供 Zotero 检查更新。[下载插件和 Server](https://github.com/$GITHUB_REPOSITORY/releases/latest)"
+          fi
+          test "$(gh release view release --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true
 
       - name: Publish verified release assets
         run: |
@@ -127,13 +134,15 @@ jobs:
             notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Zotero PDF2zh (YK) $GITHUB_REF_NAME" "${notes[@]}" \
-            zotero-pdf-2-zh.xpi server.zip server.manifest.json docker.zip update.json update-beta.json SHA256SUMS.txt
+            zotero-pdf-2-zh.xpi server.zip
+          test "$(gh release view "$GITHUB_REF_NAME" --json assets --jq '[.assets[].name] | sort | join(" ")')" = 'server.zip zotero-pdf-2-zh.xpi'
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release upload release update.json update-beta.json --clobber
 
       - name: Check public Zotero update downloads
         run: |
           for manifest in update.json update-beta.json; do
-            url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$manifest"
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/release/$manifest"
             for attempt in {1..12}; do
               if curl --fail --silent --show-error --location --max-time 30 "$url" -o "$RUNNER_TEMP/$manifest" && cmp "$manifest" "$RUNNER_TEMP/$manifest"; then
                 break
