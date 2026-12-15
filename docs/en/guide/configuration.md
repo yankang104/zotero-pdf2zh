@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers YK v4.2.9. See [Installation](./installation.md) for matching plugin and Server packages.
+This page covers YK v4.2.10. See [Installation](./installation.md) for matching plugin and Server packages.
 
 ## Models and task monitoring
 

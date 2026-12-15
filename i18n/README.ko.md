@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.9
+# Zotero PDF2zh (YK) 4.2.10
 
 Zotero에서 원본 PDF를 마우스 오른쪽 버튼으로 클릭하면 대역본이나 번역본을 같은 문헌에 첨부할 수 있습니다.
 
@@ -6,7 +6,7 @@ Zotero에서 원본 PDF를 마우스 오른쪽 버튼으로 클릭하면 대역�
 
 ## Windows x64 설치
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.9/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.9/server.zip) · [v4.2.9](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.9)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/server.zip) · [v4.2.10](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.10)
 
 1. [Zotero](https://www.zotero.org/download/)에서 **도구 → 플러그인**을 열고 톱니바퀴 메뉴에서 파일로 설치를 선택합니다. `zotero-pdf-2-zh.xpi`는 압축을 풀지 않고 선택합니다.
 2. 쓰기 가능한 새 폴더에 `server.zip`을 모두 풉니다. **`server/Start-Server-Windows.cmd`**를 두 번 클릭하고 **翻译环境已就绪**(준비 완료)가 표시될 때까지 기다립니다. 번역 중에는 창을 열어 둡니다.

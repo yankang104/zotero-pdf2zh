@@ -1,14 +1,14 @@
 # Python 依赖测试基线
 
-YK v4.2.9 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
+YK v4.2.10 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
 
 | 环境 | 关键依赖 |
 | --- | --- |
 | Server / crop-compare | PyMuPDF 1.28.2（`server/requirements.txt`） |
-| YK Next 翻译环境 | pdf2zh_next 2.10.2+yk.5、BabelDOC 0.8.2+yk.3、PyMuPDF 1.28.2 |
+| YK Next 翻译环境 | pdf2zh_next 2.10.2+yk.6、BabelDOC 0.8.2+yk.4、PyMuPDF 1.28.2 |
 | pdf2zh 旧翻译环境 | 保留 pdf2zh 1.9.11，遵循其 PyMuPDF <1.25.3 约束 |
 
-YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.3`。该版本的 BabelDOC 要求 `PyMuPDF>=1.26.7,<2`，与旧 pdf2zh 的约束不兼容，请分开安装。其他传递依赖仍由包管理器解析。
+YK Next 的 `pyproject.toml` 指定 `babeldoc==0.8.2+yk.4`。该版本的 BabelDOC 要求 `PyMuPDF>=1.26.7,<2`，与旧 pdf2zh 的约束不兼容，请分开安装。其他传递依赖仍由包管理器解析。
 
 ## 安装来源与平台要求
 
@@ -86,7 +86,7 @@ PYTHONPATH=server python -m unittest discover -s server/tests -p 'test_crop_rend
 
 ### 历史验证记录（2026-11-19）
 
-以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.9 的配套引擎及发布包需要单独验证。
+以下记录仅适用于当时的官方 pdf2zh_next 2.10.2、BabelDOC 0.7.1 和 PyMuPDF 1.28.2 组合。YK v4.2.10 的配套引擎及发布包需要单独验证。
 
 - macOS / Python 3.12 临时隔离环境实际安装 135 个包，`uv pip check` 通过。
 - 新增依赖迁移与更新提示测试 8 项、PDF 裁剪渲染测试 1 项，均通过。
