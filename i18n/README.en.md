@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.10
+# Zotero PDF2zh (YK) 4.2.11
 
 Translate an original PDF in Zotero and keep the bilingual or translated copy under the same item.
 
@@ -6,7 +6,7 @@ Translate an original PDF in Zotero and keep the bilingual or translated copy un
 
 ## Install on Windows x64
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/server.zip) · [v4.2.10](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.10)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/server.zip) · [v4.2.11](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.11)
 
 1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi` without extracting it.
 2. Extract all of `server.zip` into a new writable folder. Double-click **`server/Start-Server-Windows.cmd`** and keep the window open. Wait for **翻译环境已就绪** (ready).

@@ -56,6 +56,67 @@ def fixture():
 
 @unittest.skipIf(np is None, 'layout adapter requires the engine numpy dependency')
 class NativeReferenceLayoutTests(unittest.TestCase):
+    def test_changed_region_and_margin_end_a_list_without_a_section_title(self):
+        def item(text, x, y, region):
+            return reference_layout._ReferenceLine(text, 'text', (x, y, 280, y + 10), region=region)
+
+        for indent in (40, 110):
+            with self.subTest(indent=indent):
+                entries = reference_layout._group_entries([
+                    (0, 600, [item('Bibliography', 40, 25, 0),
+                              item('[14] A. Author. Title', 40, 55, 1),
+                              item('continues here.', 58, 67, 2),
+                              item('https://example.org/resource', 58, 98, 3),
+                              item('Independent text in a new block.', indent, 125, 4)]),
+                    (1, 600, [item('New material on another page.', 40, 30, 1)]),
+                ])
+                self.assertEqual([line.unicode for entry in entries for part in entry
+                                  for line in part.lines], ['[14] A. Author. Title',
+                                    'continues here.', 'https://example.org/resource'])
+
+    def test_marker_geometry_is_independent_of_font_scale_and_paint_order(self):
+        for scale in (.7, 1., 1.6):
+            for reversed_order in (True, False):
+                with self.subTest(scale=scale, reversed_order=reversed_order), pymupdf.open() as doc:
+                    page = doc.new_page(width=600, height=800)
+                    page.insert_text((35, 45), 'Bibliography')
+                    for i, marker in enumerate(('[8]', '(9)', '10.')):
+                        parts = [(35, marker), (35 + 25 * scale, 'A. Rivers. Coastal change.')]
+                        for x, text in (reversed(parts) if reversed_order else parts):
+                            page.insert_text((x, 82 + 50 * i), text, fontsize=10 * scale)
+                    records = reference_layout._records(page, None)
+                    entries = reference_layout._group_entries([(0, 600, records)])
+                    self.assertEqual([[' '.join(line.unicode.split()) for part in entry
+                                       for line in part.lines] for entry in entries],
+                                     [[f'{n} A. Rivers. Coastal change.'] for n in ('[8]', '(9)', '10.')])
+
+    def test_similar_continuations_with_unrelated_numbers_are_not_folios(self):
+        def record(text, y, label='text'):
+            return reference_layout._ReferenceLine(text, label, (40, y, 355, y + 10))
+
+        entries = reference_layout._group_entries([
+            (1, 600, [record('Works cited', 40), record('[5] A. Author', 75),
+                      record('Annual Report Volume 18', 125, 'abandon')]),
+            (2, 600, [record('[6] B. Author', 75),
+                      record('Annual Report Volume 23', 125, 'abandon')]),
+        ])
+        self.assertEqual([e[0].lines[-1].unicode for e in entries],
+                         ['Annual Report Volume 18', 'Annual Report Volume 23'])
+
+    def test_header_with_changing_folio_does_not_continue_reference(self):
+        def record(text, y, label='text'):
+            return reference_layout._ReferenceLine(text, label, (50, y, 450, y + 10))
+
+        entries = reference_layout._group_entries([
+            (0, 600, [record('Vol. 8 / Journal of Science 123', 30, 'abandon'),
+                      record('References', 70), record('1. A. Paper', 95)]),
+            (1, 600, [record('Vol. 8 / Journal of Science 124', 30, 'abandon'),
+                      record('2 of 2', 45, 'abandon'),
+                      record('2. B. Paper', 95)]),
+        ])
+        self.assertEqual([[line.unicode for part in entry for line in part.lines]
+                          for entry in entries], [['1. A. Paper'], ['2. B. Paper']])
+
     def _split_layout(self, doc, page_limit, *, checkpoint=lambda: None):
         from babeldoc.format.pdf.split_manager import PageCountStrategy, SplitManager
 
@@ -248,6 +309,30 @@ class NativeReferenceLayoutTests(unittest.TestCase):
             ])
             self.assertEqual((model.entry_count, model.fragment_count), (4, 6))
 
+    def test_number_marker_in_a_separate_text_object_stays_with_its_entry(self):
+        with pymupdf.open() as doc:
+            page = doc.new_page(width=600, height=800)
+            page.insert_text((50, 100), 'References')
+            page.insert_text((50, 130), '1.', fontsize=9)
+            page.insert_text((72, 130), 'A. Author. First title. Journal, 2023.', fontsize=9)
+            page.insert_text((50, 160), '[2]', fontsize=9)
+            page.insert_text((72, 160), 'B. Author. Second title. Journal, 2024.', fontsize=9)
+            model = ReferenceLayoutModel(Model([
+                SimpleNamespace(names={0: 'plain text'}, boxes=[box((40, 20, 560, 780))])
+            ]))
+            output = list(model.handle_document(
+                [SimpleNamespace(page_number=0)], doc, None, None
+            ))
+            entries = [
+                ' '.join(page.get_text(clip=layout.xyxy).split())
+                for layout in output[0][1].boxes
+                if output[0][1].names[layout.cls].startswith('reference_entry:')
+            ]
+            self.assertEqual(model.entry_count, 2)
+            self.assertEqual(len(entries), 2)
+            self.assertTrue(entries[0].startswith('1. A. Author.'))
+            self.assertTrue(entries[1].startswith('[2] B. Author.'))
+
     def test_policy_survives_worker_startup(self):
         try:
             available = (Version(version('pdf2zh-next')).public == '2.10.2'
@@ -325,6 +410,14 @@ class NativeReferenceLayoutTests(unittest.TestCase):
             self.assertEqual(model.entry_count, 3)
             self.assertIn('ReferenceAlpha', doc[0].get_text(clip=selected[0].xyxy))
 
+    def test_same_baseline_uses_horizontal_order_even_with_different_fonts(self):
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((80, 60), 'Library.', fontsize=11, fontname='hebo')
+            page.insert_text((40, 60), '[31] F.', fontsize=9, fontname='tiro')
+            lines = _reading_order(reference_layout._records(page, None), page.rect.width)
+            self.assertEqual([line.unicode for line in lines], ['[31] F.', 'Library.'])
+
     def test_reading_order_stays_column_major(self):
         def item(name, bounds):
             return SimpleNamespace(unicode=name, bounds=bounds)
@@ -348,6 +441,7 @@ class NativeReferenceLayoutTests(unittest.TestCase):
             try:
                 config = engine.high_level.create_babeldoc_config()
                 self.assertIsInstance(config.doc_layout_model, ReferenceLayoutModel)
+                self.assertTrue(config.translate_references)
                 self.assertTrue(babel.rust_layout_service.needs_characters(config.doc_layout_model))
                 config.doc_layout_model.font_mapper = 'new'
                 self.assertEqual(native_model.font_mapper, 'new')

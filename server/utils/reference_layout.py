@@ -35,7 +35,9 @@ NOISE_LABELS = {
     'page footer', 'page header hybrid', 'page footer hybrid', 'page number hybrid',
 }
 
-_NUMBERED_START = re.compile(r'^(?:\[\s*\d{1,4}\s*\]\s*|\d{1,4}[.)]\s+)')
+_NUMBER_MARKER = r'(?:\[\s*\d{1,4}\s*\]|\(\s*\d{1,4}\s*\)|\d{1,4}[.)])'
+_NUMBERED_START = re.compile(r'^(?:\[\s*\d{1,4}\s*\]|(?:\(\s*\d{1,4}\s*\)|\d{1,4}[.)])(?:\s|$))')
+_NUMBER_MARKER_ONLY = re.compile(_NUMBER_MARKER)
 _AUTHOR_START = re.compile(
     r"^(?:[A-Z][\w'’\-]+,\s*[A-Z]|[A-Z][\w'’\-]+\s+et\s+al\."
     r"|[A-Z][\w'’\-]+\s+and\s+[A-Z][\w'’\-]+.*\b(?:19|20)\d{2}[a-z]?\b)"
@@ -52,6 +54,8 @@ class _ReferenceLine:
     unicode: str
     layout_label: str
     bounds: tuple[float, float, float, float]
+    baseline: float | None = None
+    region: int | None = None
 
 
 @dataclass
@@ -90,7 +94,8 @@ def _normalize(text):
 def _noise(line):
     return (
         line.layout_label in NOISE_LABELS
-        or bool(re.fullmatch(r'\d{1,7}|[ivxlcdm]{1,7}', line.unicode, re.I))
+        or bool(re.fullmatch(r'\d{1,7}|[ivxlcdm]{1,7}', line.unicode, re.IGNORECASE))
+        or bool(re.fullmatch(r'(?:page\s+)?\d+\s+of\s+\d+', line.unicode, re.IGNORECASE))
     )
 
 
@@ -117,19 +122,19 @@ def _ends_reference_list(line, normalized, first_on_next_page):
     )
 
 
-def _layout_label(bounds, result):
+def _layout_region(bounds, result):
     x0, y0, x1, y1 = bounds
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     labels = []
-    for box in result.boxes:
+    for index, box in enumerate(result.boxes):
         a, b, c, d = map(float, box.xyxy)
         name = str(result.names[box.cls]).lower().replace('_', ' ')
         if a <= cx <= c and b <= cy <= d:
-            labels.append(name)
-    for label in labels:
+            labels.append((name, index))
+    for label, index in labels:
         if label in HEADING_LABELS | CAPTION_LABELS | NOISE_LABELS:
-            return label
-    return labels[0] if labels else 'text'
+            return label, index
+    return labels[0] if labels else ('text', None)
 
 
 def _records(native, result):
@@ -143,9 +148,41 @@ def _records(native, result):
             text = ''.join(span.get('text', '') for span in line.get('spans', [])).strip()
             if text:
                 bounds = tuple(line['bbox'])
-                layout_label = 'text' if result is None else _layout_label(bounds, result)
-                records.append(_ReferenceLine(text, layout_label, bounds))
-    return records
+                layout_label, region = ('text', None) if result is None else _layout_region(bounds, result)
+                origin = line['spans'][0].get('origin')
+                records.append(_ReferenceLine(text, layout_label, bounds, origin[1] if origin else None, region))
+    # Resolve all pairs before emitting either half. PDF painting order can
+    # put the body before its number or put all numbers in a separate stream.
+    joined = {}
+    consumed = set()
+    for index, marker in enumerate(records):
+        if index in consumed or not _NUMBER_MARKER_ONLY.fullmatch(marker.unicode.strip()):
+            continue
+        target = None
+        if marker.baseline is not None:
+            options = []
+            for other_index, candidate in enumerate(records):
+                if other_index == index or other_index in consumed or candidate.baseline is None:
+                    continue
+                gap = candidate.bounds[0] - marker.bounds[2]
+                baseline_gap = abs(candidate.baseline - marker.baseline)
+                em = min(marker.bounds[3] - marker.bounds[1], candidate.bounds[3] - candidate.bounds[1])
+                if (0 <= gap <= 2 * em and baseline_gap <= .1 * em
+                        and not _noise(candidate) and not _NUMBERED_START.match(candidate.unicode)):
+                    options.append((baseline_gap, gap, other_index, candidate))
+            if options:
+                _, _, other_index, target = min(options)
+        if target is None:
+            continue
+        consumed.add(other_index)
+        joined[index] = _ReferenceLine(
+            f'{marker.unicode} {target.unicode}',
+            target.layout_label,
+            (marker.bounds[0], min(marker.bounds[1], target.bounds[1]),
+             target.bounds[2], max(marker.bounds[3], target.bounds[3])),
+            marker.baseline, target.region,
+        )
+    return [joined.get(i, line) for i, line in enumerate(records) if i not in consumed]
 
 
 def _has_two_columns(records, width):
@@ -155,27 +192,61 @@ def _has_two_columns(records, width):
 
 
 def _reading_order(records, width):
+    # Font ascenders can place the title above its number even on one line.
+    def row(line):
+        baseline = getattr(line, 'baseline', None)
+        return round(baseline, 1) if baseline is not None else line.bounds[1]
+
+    def column_order(line):
+        return line.bounds[0] >= width * .45, row(line), line.bounds[0]
+
     # Read each column in full within bands separated by full-width blocks.
     if not _has_two_columns(records, width):
-        return sorted(records, key=lambda p: (p.bounds[1], p.bounds[0]))
+        return sorted(records, key=lambda p: (row(p), p.bounds[0]))
     spanning = sorted((p for p in records if p.bounds[0] < width * .4 and p.bounds[2] > width * .6),
-                      key=lambda p: p.bounds[1])
+                      key=row)
     output, remaining = [], list(records)
     for separator in spanning:
-        band = [p for p in remaining if p is not separator and p.bounds[1] < separator.bounds[1]]
-        output.extend(sorted(band, key=lambda p: (p.bounds[0] >= width * .45, p.bounds[1], p.bounds[0])))
+        band = [p for p in remaining if p is not separator and row(p) < row(separator)]
+        output.extend(sorted(band, key=column_order))
         output.append(separator)
         removed = {id(p) for p in band} | {id(separator)}
         remaining = [p for p in remaining if id(p) not in removed]
-    output.extend(sorted(remaining, key=lambda p: (p.bounds[0] >= width * .45, p.bounds[1], p.bounds[0])))
+    output.extend(sorted(remaining, key=column_order))
     return output
 
 
-def _line_position_key(line):
+def _line_position_keys(line, page_number):
     x, y = line.bounds[:2]
-    # A page number separated from the running footer changes on each page.
-    text = re.sub(r'\s{2,}\d+$', '', line.unicode)
-    return ' '.join(text.split()), round(x), round(y)
+    text = ' '.join(line.unicode.split())
+    if _entry_style(text):
+        return
+    yield text, round(x), round(y), None
+    # An attached folio advances by exactly the distance between pages.
+    # A changing volume, year or page range alone is insufficient evidence.
+    prefix, _, suffix = text.rpartition(' ')
+    if prefix and suffix.isdecimal() and len(suffix) <= 7:
+        yield prefix, round(x), round(y), int(suffix) - page_number
+
+
+def _detached_block(fragment, line, margin):
+    """An unnumbered block after a vertical break can be new prose.
+
+    Compare only within one column. Wrapped titles, including those split
+    across model regions, normally retain either line spacing or indentation.
+    """
+    last = fragment.lines[-1]
+    if line.region is None or last.region is None or line.region == last.region:
+        return False
+    height = max(last.bounds[3] - last.bounds[1], line.bounds[3] - line.bounds[1])
+    if height <= 0 or line.bounds[1] - last.bounds[3] < .8 * height:
+        return False
+    if re.match(r'(?i)^(?:doi\s*:|https?\s*:|www\.|10\.\d{4,9}/)', line.unicode):
+        return False
+    # A return to the number column or a new hanging margin is evidence
+    # of an independent block. The text of the article is immaterial.
+    return ((margin is not None and line.bounds[0] <= margin + .3 * height)
+            or abs(line.bounds[0] - last.bounds[0]) > 2 * height)
 
 
 def _group_entries(pages, context=None):
@@ -185,9 +256,10 @@ def _group_entries(pages, context=None):
     # The detector uses 'abandon' for both running furniture and ordinary text.
     # Only repeated text at the same page position identifies running furniture.
     running = Counter()
-    for _, _, records in pages:
+    for page_number, _, records in pages:
         running.update({
-            _line_position_key(line) for line in records if line.layout_label == 'abandon'
+            key for line in records if line.layout_label == 'abandon'
+            for key in _line_position_keys(line, page_number)
         })
     entries = []
     entry = None
@@ -195,7 +267,9 @@ def _group_entries(pages, context=None):
         meaningful = [
             line for line in records
             if not _noise(line)
-            and not (line.layout_label == 'abandon' and running[_line_position_key(line)] > 1)
+            and not (line.layout_label == 'abandon' and any(
+                running[key] > 1 for key in _line_position_keys(line, page_number)
+            ))
         ]
         two_columns = _has_two_columns(meaningful, width)
         entry_margins = {}
@@ -222,6 +296,9 @@ def _group_entries(pages, context=None):
             starts_entry = starts_entry and (margin is None or line.bounds[0] <= margin + 3)
             if (
                 (line.layout_label in HEADING_LABELS and normalized == 'introduction')
+                or (not starts_entry and entry and context.style == 'numbered'
+                    and (entry[-1].page, entry[-1].column) == (page_number, column)
+                    and _detached_block(entry[-1], line, margin))
                 or (not starts_entry and _ends_reference_list(
                     line, normalized, index == 0 and page_number != context.heading_page,
                 ))
@@ -379,6 +456,7 @@ def reference_layout_supported():
 
 def install_reference_layout_policy():
     from pdf2zh_next import high_level
+
     from babeldoc import rust_layout_service
     native_needs_characters = rust_layout_service.needs_characters
 
@@ -391,6 +469,7 @@ def install_reference_layout_policy():
     def create_config(*args, **kwargs):
         config = native(*args, **kwargs)
         config.doc_layout_model = ReferenceLayoutModel(config.doc_layout_model)
+        config.translate_references = True
         strategy = getattr(config, 'split_strategy', None)
         if strategy is not None and not getattr(config, 'only_parse_generate_pdf', False):
             config.split_strategy = _ReferenceSplitStrategy(strategy, config.doc_layout_model)

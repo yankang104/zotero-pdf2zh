@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.10
+# Zotero PDF2zh (YK) 4.2.11
 
 Fai clic destro sul PDF originale in Zotero per aggiungere una copia bilingue o tradotta alla stessa voce bibliografica.
 
@@ -6,7 +6,7 @@ Fai clic destro sul PDF originale in Zotero per aggiungere una copia bilingue o 
 
 ## Installazione su Windows x64
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/server.zip) · [v4.2.10](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.10)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/server.zip) · [v4.2.11](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.11)
 
 1. In [Zotero](https://www.zotero.org/download/) apri **Strumenti → Plugin**. Dal menu a ingranaggio scegli l’installazione da file e seleziona `zotero-pdf-2-zh.xpi` senza decomprimerlo.
 2. Estrai tutto il contenuto di `server.zip` in una nuova cartella con permessi di scrittura. Fai doppio clic su **`server/Start-Server-Windows.cmd`** e attendi il messaggio **翻译环境已就绪** (pronto). Lascia aperta la finestra durante la traduzione.

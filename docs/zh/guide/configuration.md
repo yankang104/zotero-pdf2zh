@@ -2,7 +2,7 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文适用于 YK v4.2.10。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+本文适用于 YK v4.2.11。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 模型和监控
 

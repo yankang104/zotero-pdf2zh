@@ -15,10 +15,10 @@ docker compose version
 
 ## 1. 获取部署源码
 
-完整解压 [YK v4.2.10 源码](https://github.com/yankang104/zotero-pdf2zh/archive/refs/tags/v4.2.10.zip)，进入其中的 `docker/` 目录，并保留项目中的 `server/`、`docker/`、`docker2/` 和 `.dockerignore`。也可以用 Git 检出同一标签。
+完整解压 [YK v4.2.11 源码](https://github.com/yankang104/zotero-pdf2zh/archive/refs/tags/v4.2.11.zip)，进入其中的 `docker/` 目录，并保留项目中的 `server/`、`docker/`、`docker2/` 和 `.dockerignore`。也可以用 Git 检出同一标签。
 
 ```sh
-git clone --branch v4.2.10 --depth 1 https://github.com/yankang104/zotero-pdf2zh.git
+git clone --branch v4.2.11 --depth 1 https://github.com/yankang104/zotero-pdf2zh.git
 cd zotero-pdf2zh/docker
 ```
 

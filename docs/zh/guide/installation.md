@@ -1,6 +1,6 @@
-# 安装 Zotero PDF2zh (YK) 4.2.10
+# 安装 Zotero PDF2zh (YK) 4.2.11
 
-[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.10/server.zip)
+[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/server.zip)
 
 ## Windows x64 首次安装
 

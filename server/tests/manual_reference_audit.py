@@ -130,6 +130,7 @@ def main():
                 term_pool_max_workers=4, use_rich_pbar=False, skip_scanned_detection=True,
                 auto_extract_glossary=not args.no_terms, disable_same_text_fallback=True,
                 add_formula_placehold_hint=bool(args.expect_formula),
+                translate_references=not args.native,
             )
             try:
                 result = translate(config)
