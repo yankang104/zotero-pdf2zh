@@ -1,19 +1,35 @@
-# 附件标题与 Zotero 文件重命名
+# 让译文附件更好找
 
-PDF2zh 的“翻译后重命名附件标题”控制条目列表中的附件标题；Zotero 的“文件重命名”控制磁盘文件名。这是两个独立概念。勾选 Zotero 的“在条目列表中显示附件文件名”时，看到的也不再是插件生成的标题。
+在 **设置 → PDF2zh → 排版与输出** 勾选 **翻译后重命名附件标题**，再选「标题格式」。它决定 Zotero 列表里显示的标题。磁盘文件名由 Zotero 的文件重命名设置管理。
 
-## 插件模板
+## 选一个标题格式
 
-例如 `{author}-{year}-{titlePrefix}[$5]-{service}-{type}`。`{author}` 与 `{firstCreator}` 相同，直接使用 Zotero 的作者摘要，可包含多人作者，不保证只返回第一位作者。作者缺失时为空；自己写入的连字符等分隔符仍保留。
+| 想看到什么 | 可以选择 |
+| --- | --- |
+| 短标题加服务和版式 | 默认的「短标题-服务-类型」。条目缺少短标题时，只显示服务和类型。 |
+| 没填短标题也能认出论文 | 「短标题优先-服务-类型」。短标题缺失时，改取完整标题的前几个词。 |
+| 标题的一部分和发表年份 | 「标题前缀-年份-服务-类型」，再设置前缀单词数。 |
+| 完整题名 | 「完整标题-服务-类型」。 |
+| 作者、年份和自选字段 | 「自定义模板」。 |
 
-`{titlePrefix}` 不指定数量时沿用此前保存的词数，初始值为 20；显式的 `[$5]` 始终取前 5 词。按空白分词，没有空格的中文标题完整保留。字段名区分大小写，使用 `{shortTitle}`、`{titlePrefix}`，不支持下划线写法。未知字段和非法数量保留原文，暂不提供输入错误提示。
+## 按自己的顺序命名
 
-## 与 Zotero 规则兼容的方向
+在「标题模板」里填入 `{year}-{titlePrefix}[$5]-{service}-{type}`。假设条目年份是 2026，题名为 *The color of the ocean*，用 YK Demo 生成双语版，就会得到 `2026-The color of the ocean-YK Demo-dual`。
 
-Zotero 使用双花括号，如 <code v-pre>{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title truncate="100" }}</code>，其中 truncate 按字符截断，与插件按词截取不同。当前插件没有实现这套语法，不能直接粘贴互用。
+| 字段 | 取值 |
+| --- | --- |
+| `{title}` | 原条目的完整标题 |
+| `{shortTitle}` | 短标题，缺失时为空 |
+| `{titlePrefix}[$5]` | 完整标题的前 5 个词，可把 5 改为其他正整数 |
+| `{author}` 或 `{firstCreator}` | Zotero 显示的作者摘要，可能包含多人或机构 |
+| `{year}` | 日期中的四位年份 |
+| `{service}` | 本次翻译使用的服务名 |
+| `{type}` | `mono` 表示单语，`dual` 表示双语 |
 
-推荐后续独立增加“Zotero 模板”模式及预览弹窗：普通书目字段交由 Zotero 原生接口解析，service/type 由插件提供，保留现有单花括号模式。必须先验证支持的 Zotero 版本、非法模板处理、文件名字符清理和多次翻译的唯一性；不要替换全局规则或拦截其他附件的命名。
+前缀按空白分词，超长时追加省略号，没有空格的中文标题会完整保留。`{titlePrefix}` 省略数量时使用已保存的前缀词数，初始值为 20。自定义模板中只有这个字段支持 `[$5]`。缺少字段时，自己输入的分隔符仍保留。
 
-现有原生 getFileBaseNameFromItem 接口接受模板和 attachmentTitle，没有任意 service/type 变量注入参数。新版原生规则有 attachmentTitle 变量，但不能据此承诺所有旧版均可用。把字段写进父条目的 Extra 也不合适：同一文献可能同时有不同服务、Mono/Dual 等多个译文，信息属于各个翻译附件。持久化方案需另行设计，当前不写入这些元数据。
+## 改了设置，为什么看到的还是文件名？
 
-[Zotero 官方文件重命名文档](https://www.zotero.org/support/file_renaming) · [原生接口源码](https://github.com/zotero/zotero/blob/main/chrome/content/zotero/xpcom/attachments.js)
+检查 Zotero 是否开启「在条目列表中显示附件文件名」。开启时会显示磁盘文件名。插件使用单花括号模板，字段名区分大小写。Zotero 自己的[文件重命名规则](https://www.zotero.org/support/file_renaming)使用另一套语法。
+
+[返回日常使用](./translation-options.md) · [查看全部设置](./settings-reference.md)

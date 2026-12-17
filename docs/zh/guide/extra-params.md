@@ -1,12 +1,10 @@
 # 额外参数说明
 
-本文档对应 Zotero PDF2zh **v4.1.7**（含此前版本功能）。
+如果只想连接模型服务，先按[配置步骤](./configuration.md)填写地址、模型和密钥。以下参数供需要调整特定服务行为的用户查阅。可选字段以当前服务、引擎和编辑器显示的内容为准。
 
-本文档介绍各个翻译服务的额外配置参数。额外参数用于设置不同服务的特定选项。
+**参数格式**
 
-::: tip 参数格式
 额外配置参数名需要与配置文件中的字段相同。在 Zotero 插件 LLM API 编辑器的「额外参数」中填写。打开编辑器后会列出当前服务支持的字段；点「添加参数」可从列表选择，也可手动输入未列出的字段。不填则使用上游默认值。不要默认打开 JSON mode。
-:::
 
 ---
 
@@ -29,9 +27,9 @@
 | `openai_send_reasoning_effort` / `openai_compatible_send_reasoning_effort` | 是否发送 reasoning effort 参数 | true |
 | `openai_enable_json_mode` / `openai_compatible_enable_json_mode` | 是否启用 JSON mode，默认关闭 | true |
 
-::: warning OpenAI 参数兼容拼写
+**OpenAI 参数兼容拼写**
+
 `pdf2zh_next` 为了兼容历史配置，原生 OpenAI 服务仍使用拼写为 `openai_send_temprature` 的字段；这是上游有意保留的兼容字段。Server 会自动迁移旧版插件曾使用的 `openai_send_temperature`，`openai_compatible_send_temperature` 则继续使用正常拼写。
-:::
 
 ### 示例配置
 
@@ -83,13 +81,13 @@ deepseek_reasoning_effort  -> --deepseek-reasoning-effort
 
 DeepSeek 官方接口在省略控制参数时默认开启思考，因此删除 `disabled` 参数后继续执行不能保证关闭思考。参见 [官方思考模式说明](https://api-docs.deepseek.com/guides/thinking_mode/)。
 
-::: warning 为什么不执行 pdf2zh_next --help？
-`pdf2zh_next 2.9.0` 在 CLI 参数解析前可能加载 BabelDOC / high-level 模块，因此 `--help` 并不是轻量健康检查，在部分机器上可能需要很长时间。v4.1.0 的正常 Python 环境路径改为静态检查，避免把一个已经安装成功的环境误判成失败。
-:::
+**为什么不执行 pdf2zh_next --help？**
 
-::: warning 版本与 BabelDOC 的区别
+`pdf2zh_next 2.9.0` 在 CLI 参数解析前可能加载 BabelDOC / high-level 模块，因此 `--help` 并不是轻量健康检查，在部分机器上可能需要很长时间。v4.1.0 的正常 Python 环境路径改为静态检查，避免把一个已经安装成功的环境误判成失败。
+
+**版本与 BabelDOC 的区别**
+
 DeepSeek V4 thinking 控制由 **`pdf2zh_next` 运行时**提供，而不是由 BabelDOC 版本决定。`pdf2zh_next 2.8.2` 没有这两个字段；`pdf2zh_next 2.9.0` 才加入。BabelDOC / PyMuPDF 主要影响 PDF 解析和依赖兼容性。
-:::
 
 上游 CLI 示例：
 
@@ -161,8 +159,8 @@ DeepLX 通过旧版 `pdf2zh` 引擎配置。`pdf2zh` 1.x 的 `DEEPLX_ACCESS_TOKE
 2. 可选参数不确定时留空，使用上游默认值。
 3. 服务 API 和模型参数会变化；遇到参数被拒绝时，应同时核对当前 `pdf2zh_next` 版本和上游文档。
 
-::: info 相关文档
-- [配置说明](/zh/guide/configuration)
-- [翻译环境更新](/zh/guide/package-update)
-- [翻译服务问题](/zh/guide/faq/translation-service)
-:::
+## 相关文档
+
+- [配置说明](./configuration.md)
+- [翻译环境更新](./package-update.md)
+- [翻译服务问题](./faq/translation-service.md)

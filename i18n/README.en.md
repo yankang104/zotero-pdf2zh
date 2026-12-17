@@ -1,23 +1,32 @@
 # Zotero PDF2zh (YK) 4.2.13
 
-Translate an original PDF in Zotero and keep the bilingual or translated copy under the same item.
+Right-click a paper in Zotero to read the translation alongside the original or on its own. Each version appears as a new PDF under the same library item. Your original stays in place.
 
-[简体中文](../README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Italiano](README.it.md)
+[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/server.zip) · [Installation and upgrades](../docs/en/guide/installation.md) · [简体中文](../README.md)
 
-## Install on Windows x64
+![A sample page with the English original on the left and a Chinese translation on the right](../docs/public/yk/bilingual.png)
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/server.zip) · [v4.2.13](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.13)
+## Translate your first paper on Windows x64
 
-1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi` without extracting it.
-2. Extract all of `server.zip` into a new writable folder. Double-click **`server/Start-Server-Windows.cmd`** and keep the window open. Wait for **翻译环境已就绪** (ready).
-3. Right-click an original PDF attachment and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. Open the new attachment under the same item.
+1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi`. Leave the XPI intact.
+2. Extract all of `server.zip` into a writable folder. Double-click **`server/Start-Server-Windows.cmd`**. The first launch downloads Python, the engines, fonts and layout models. Wait for **翻译环境已就绪** (ready) and keep the window open.
+3. Open **Settings → PDF2zh** and choose your languages. A fresh install translates English to Simplified Chinese using PDF2zh 2.x and SiliconFlow Free. You can try it without supplying a key. Availability and quotas depend on the provider.
+4. Choose a short PDF with selectable text that you can share with the service. Right-click the original attachment and choose **Zotero PDF2zh (YK) → Translate to Bilingual PDF**. Open the new attachment under the paper. For a separate translated copy, run **Translate to Monolingual PDF** from the original.
 
-At first launch, the launcher downloads Python, dependencies, the engines, fonts and layout models. Later launches reuse them. Online providers receive document text and may charge for requests. If you use YK 4.2.4 through 4.2.6, install this XPI manually once and keep your old Server folder.
+Online providers receive document text and may charge for requests. The sample above uses a local test model to show the layout. Next time, start the same launcher and use the right-click menu again.
 
-![Settings preview rendered from the YK interface files with sample data.](../docs/public/yk/settings.png)
+## What would you like to do next?
 
-*Settings preview rendered from the YK interface files with sample data.*
+| Goal | Where to start |
+| --- | --- |
+| Use your own model or add a backup | [Create a profile, activate it and select the service](../docs/en/guide/configuration.md). |
+| Translate a batch, cancel a job or find a missing attachment | [Select original PDFs and follow them in Web Monitor](../docs/en/guide/translation-options.md). |
+| Enlarge the body text, swap sides or skip the references | [Adjust the reading layout](../docs/en/guide/translation-options.md#adjust-the-layout). |
+| Keep technical vocabulary consistent | [Import a glossary](../docs/en/guide/configuration.md#custom-glossary). |
+| Share one paper across accounts | [Configure a local account pool](../server/doc/account-pools.md#english-quick-start). Leave pool IDs empty for ordinary translation. |
 
-[Windows / macOS / Linux](../docs/en/guide/installation.md) · [API & Server](../docs/en/guide/configuration.md) · [GitHub Issues](https://github.com/yankang104/zotero-pdf2zh/issues)
+[macOS, Linux and upgrades](../docs/en/guide/installation.md) · [Troubleshooting](../docs/en/guide/faq/index.md) · [Report a problem](https://github.com/yankang104/zotero-pdf2zh/issues) · [Release notes](../docs/releases/v4.2.13.md)
 
-[YK · yankang104](https://github.com/yankang104/zotero-pdf2zh) · [Upstream · guaguastandup](https://github.com/guaguastandup/zotero-pdf2zh) · [AGPLv3](../LICENSE)
+Maintained by [yankang104](https://github.com/yankang104) and based on [guaguastandup’s Zotero PDF2zh](https://github.com/guaguastandup/zotero-pdf2zh). [AGPLv3](../LICENSE)
+
+[简体中文](../README.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Italiano](README.it.md)

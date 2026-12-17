@@ -1,11 +1,32 @@
-# Attachment titles and Zotero file renaming
+# Make translated attachments easy to find
 
-PDF2zh renames the attachment display title. Zotero file renaming changes the disk filename. Selecting Zotero's option to show filenames in the item list displays filenames instead of our titles.
+In **Settings → PDF2zh → Layout & output**, enable **Rename translated attachment titles** and choose a **Title format**. These settings apply to the titles of new attachments in Zotero. Zotero manages filenames on disk.
 
-Use `{author}-{year}-{titlePrefix}[$5]-{service}-{type}`. `{author}` and `{firstCreator}` use Zotero's creator summary, including multiple creators when appropriate. Missing values are empty; literal separators remain. A prefix without an explicit count retains the saved count (initially 20). Counts split on whitespace; titles without spaces stay whole. Names are case-sensitive camelCase. Unknown fields and invalid counts currently remain literal.
+## Choose a preset
 
-Zotero uses double braces, for example <code v-pre>{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title truncate="100" }}</code>. Its truncate parameter counts characters, not words. These syntaxes are not currently interchangeable.
+| What you want | Title format |
+| --- | --- |
+| A compact label | **Short title - service - type** is the default. If a paper has no short title, you see the service and type. |
+| A recognizable title even when Short Title is empty | **Prefer short title - service - type** uses the opening words of the full title when necessary. |
+| A few words and a publication year | **Title prefix - year - service - type**. Set the number of **Prefix words**. |
+| The entire title | **Full title - service - type**. |
 
-A future separate Zotero-template mode with a preview dialog could delegate bibliographic fields to Zotero and supply service/type locally. This needs version checks, invalid-template handling and filename collision testing. The native getFileBaseNameFromItem API accepts a template and attachmentTitle, not arbitrary additional variables. We do not modify global renaming rules or write translation metadata to parent items: one paper can have many translated attachments with distinct services and output types.
+## Build your own title
 
-[Official Zotero documentation](https://www.zotero.org/support/file_renaming) · [Native implementation](https://github.com/zotero/zotero/blob/main/chrome/content/zotero/xpcom/attachments.js)
+Choose **Custom template** and enter `{year}-{titlePrefix}[$5]-{service}-{type}` in **Title template**. A bilingual copy of *The color of the ocean* published in 2026 and translated with YK Demo would appear as `2026-The color of the ocean-YK Demo-dual`.
+
+| Field | Value |
+| --- | --- |
+| `{title}` | Full item title |
+| `{titlePrefix}[$5]` | First five words of the full title. Replace `5` with any positive integer. |
+| `{shortTitle}` | Short title, empty if absent |
+| `{author}` or `{firstCreator}` | Zotero’s creator summary, which can include multiple people or an organization |
+| `{year}` | Four-digit year from the item date |
+| `{service}` | Translation service name |
+| `{type}` | `mono` for monolingual or `dual` for bilingual |
+
+Words are separated by whitespace. A truncated title ends in an ellipsis. Titles without spaces stay whole. Only `{titlePrefix}` accepts a word count. Omitting it uses the saved count, initially 20. Field names are case-sensitive. Missing values leave the separators in place.
+
+If you still see a filename, check Zotero’s option to show attachment filenames in the item list. PDF2zh uses single braces. Zotero has separate [file renaming rules](https://www.zotero.org/support/file_renaming).
+
+[Back to daily use](./translation-options.md)

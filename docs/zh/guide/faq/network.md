@@ -4,7 +4,7 @@
 
 1. 确认启动窗口仍在运行，打开它显示的地址，查看任务监控页。默认地址是 `http://127.0.0.1:8891`，旧版占用端口时，新版会自动改用空闲端口。
 2. 在实际地址后加 `/health`，核对 `edition`、`version` 和 `nextPreparation`。服务能连接时，依赖仍可能在下载。
-3. 在 Zotero 的「设置 → PDF2zh → 服务连接」填写不含 `/health` 的地址，点击「检查连接」。远程部署请确认管理员提供的地址，Docker 以宿主机映射端口为准。
+3. 在 Zotero 的「设置 → PDF2zh → 服务连接」填写不含 `/health` 的地址，点击「检查连接」。账号池模式不会自动切换端口。地址变化后请重新读取账号池，核对所选池和当前资料库。远程部署请确认管理员提供的地址，Docker 以宿主机映射端口为准。
 4. 若浏览器能打开但插件失败，核对插件版本、代理和访问权限。只在本机运行时无需向其他设备开放端口。
 
 ## 翻译卡在某个地方不动
@@ -23,7 +23,7 @@ Python 和依赖需要访问包下载站点，YK 引擎需要访问 GitHub 发�
 
 下载可能中断，或浏览器保存了错误页面。请从 [YK 正式发布](https://github.com/yankang104/zotero-pdf2zh/releases/latest)重新下载 `server.zip`，完整解压到新目录，确认 `server/` 中有 `server.py` 和 `requirements.txt`。
 
-## server.zip 下载失败
+## 下载服务端失败
 
 从 [GitHub 正式发布附件](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip)重新下载，检查网络能否访问 GitHub 及其附件站点。GitHub 生成的源码归档供开发和容器构建使用。Windows 桌面版只需 XPI 和 `server.zip`。
 

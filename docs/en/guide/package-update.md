@@ -105,7 +105,7 @@ Mirrors can lag behind PyPI. To prefer the official index:
 python update_packages.py --engine wenyi --index-url https://pypi.org/simple
 ```
 
-Restart after maintenance. See [Wenyi setup](./configuration.md#wenyi-engine-first-version).
+Restart after maintenance. See [Wenyi setup](./wenyi.md).
 
 ## Advanced diagnostics
 
@@ -171,15 +171,7 @@ Existing users who decline the environment update can continue using other capab
 
 ## Configuration migration
 
-v4.1.0 no longer overwrites existing `config.json`, `config.toml`, or `venv.json` from their `.example` templates on every startup.
-
-During migration it:
-
-- preserves existing user values;
-- preserves unknown custom keys and translators;
-- adds missing defaults for normal configuration fields;
-- refreshes release-managed package constraints in `venv.json` while preserving additional third-party packages added by the user;
-- backs up an unparseable old config as `.invalid.bak` before restoring defaults.
+Back up `config.json` and `config.toml` before upgrading. The Server preserves existing values and custom fields, adds missing defaults and refreshes project-managed package constraints in `venv.json` while keeping user-added packages. If an old configuration cannot be parsed, look for its `.invalid.bak` backup. [Migrate your account pools separately](./installation.md#daily-use-and-upgrades).
 
 ## Special PDF parser failures
 
@@ -200,3 +192,23 @@ Desktop launchers use `--update-mode=off`, so they skip source updates and onlin
 ## Project notices
 
 When started manually with update checks enabled, the Server fetches `server/notice.json` from `main` and filters notices by version. It falls back to the local file if the network is unavailable.
+
+## Server Command-line Arguments
+
+These defaults apply when running `server.py` directly. The [desktop launcher](./installation.md) sets `--env_tool=uv --prepare-next --update-mode=off --reuse-running`.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `--host` | `127.0.0.1` | Bind address |
+| `--port` | `8891` preferred | An automatically selected port can change if busy |
+| `--enable_venv` | `True` | Managed translation environments |
+| `--env_tool` | `auto` | Reuse the existing environment or prefer uv for a fresh installation |
+| `--prepare-next` | Off | Desktop launchers enable this to prepare Next, fonts and layout models on startup |
+| `--check_update` | `True` | Check Server updates on startup |
+| `--update_source` | `github-only` | Check YK GitHub Releases for Server updates |
+| `--update-mode` | `prompt` | Choose `notify` for notices only or `off` to skip checks |
+| `--enable_mirror` | `True` | Optimize package download sources |
+| `--enable_winexe` | `False` | Windows standalone exe mode |
+| `--skip_install` | `False` | Disable automatic environment creation/repair |
+
+With dependencies installed, run `python server.py` from the `server` folder. Choose `--env_tool=uv` or `--env_tool=conda` to specify a manager. The default address limits access to this machine. Restrict network access if deploying remotely. Account pools require a local Server.

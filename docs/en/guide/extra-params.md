@@ -1,12 +1,8 @@
 # Extra Parameters
 
-This page describes Zotero PDF2zh **v4.1.7** (including earlier features).
+For a first translation, [set up your model](./configuration.md) and leave optional parameters empty. Use this reference to change how a specific provider handles a request. Available fields depend on the engine and service.
 
-This page documents service-specific options used by `pdf2zh_next` and legacy `pdf2zh` where noted. Extra parameter names must match the corresponding configuration fields.
-
-::: tip Plugin behavior
 The Zotero LLM API editor stores values in **Extra Parameters** / `extraData`. Opening the editor lists the extra fields supported for the current service. Click **Add Parameter** to pick from that list, or type a custom key. Leave a field unset to keep the upstream default. JSON mode is not enabled by default.
-:::
 
 ## OpenAI / OpenAI-compatible
 
@@ -27,9 +23,9 @@ The Zotero LLM API editor stores values in **Extra Parameters** / `extraData`. O
 | `openai_send_reasoning_effort` / `openai_compatible_send_reasoning_effort` | Whether to send reasoning effort | `true` |
 | `openai_enable_json_mode` / `openai_compatible_enable_json_mode` | Enable JSON mode; off by default | `true` |
 
-::: warning OpenAI compatibility spelling
+**OpenAI compatibility spelling**
+
 `pdf2zh_next` intentionally keeps the historical `openai_send_temprature` spelling for the native OpenAI service. The Server automatically migrates the old `openai_send_temperature` alias used by earlier plugin releases, while `openai_compatible_send_temperature` keeps the normal spelling.
-:::
 
 ## DeepSeek
 
@@ -72,13 +68,13 @@ Current execution flow:
 
 DeepSeek enables thinking when the control parameters are omitted, so stripping `disabled` and continuing cannot guarantee non-thinking behavior. See the [official thinking mode documentation](https://api-docs.deepseek.com/guides/thinking_mode/).
 
-::: warning Why not run `pdf2zh_next --help`?
-`pdf2zh_next 2.9.0` may import BabelDOC/high-level modules before CLI parsing, so even help output can be a heavyweight operation on some systems. v4.1.0 uses a static capability probe for normal Python environments to avoid misclassifying a successfully installed runtime as broken simply because help startup took too long.
-:::
+**Why not run `pdf2zh_next --help`?**
 
-::: warning pdf2zh_next vs. BabelDOC versions
+`pdf2zh_next 2.9.0` may import BabelDOC/high-level modules before CLI parsing, so even help output can be a heavyweight operation on some systems. v4.1.0 uses a static capability probe for normal Python environments to avoid misclassifying a successfully installed runtime as broken simply because help startup took too long.
+
+**pdf2zh_next vs. BabelDOC versions**
+
 DeepSeek V4 thinking support is provided by the **`pdf2zh_next` runtime**, not by the BabelDOC version. `pdf2zh_next 2.8.2` does not define these fields; 2.9.0 does. BabelDOC and PyMuPDF primarily affect PDF parsing and dependency compatibility.
-:::
 
 Upstream CLI examples:
 
@@ -146,8 +142,8 @@ If logs show requests to `https://api.deepl.com/v2/translate`, first verify that
 - Leave optional values empty when you want the upstream default.
 - Service APIs and accepted model-specific parameters change over time; when a parameter is rejected, compare your installed `pdf2zh_next` version with the current upstream documentation.
 
-::: info Related documentation
-- [Configuration](/en/guide/configuration)
-- [Translation Environment Updates](/en/guide/package-update)
-- [Translation Service FAQ](/en/guide/faq/translation-service)
-:::
+## Related documentation
+
+- [Configuration](./configuration.md)
+- [Translation Environment Updates](./package-update.md)
+- [Translation Service FAQ](./faq/translation-service.md)

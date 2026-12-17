@@ -1,14 +1,16 @@
 # 常见问题
 
-Windows x64 首次安装只需 [XPI 和 server.zip](../installation.md)。完整解压 ZIP，在 `server` 文件夹双击 `Start-Server-Windows.cmd`，保持联网，等窗口显示「翻译环境已就绪」。
+先确定失败发生在启动、提交、翻译还是导入。**如果已经点过翻译，先看网页监控的「翻译任务」和「翻译历史」**，以免重复提交同一份文件。
 
-| 遇到的情况 | 查看说明 |
+| 我遇到的情况 | 先做什么 |
 | --- | --- |
-| 不确定安装进行到哪一步 | [按阶段排查](./by-stage.md) |
-| 首次运行卡住、移动目录后无法启动 | [虚拟环境和资源下载](./virtual-env.md) |
-| Python、DLL、路径或权限错误 | [环境配置](./environment.md) |
-| ZIP 下载中断、端口被占用、连接失败 | [网络问题](./network.md) |
-| 选择模型、配置密钥、请求限流 | [翻译服务](./translation-service.md) |
-| 菜单、双语对照、扫描件、译文附件 | [插件功能](./plugin-features.md) |
+| 不知道该下载哪个文件 | Windows x64 只需同版 XPI 和 `server.zip`。[安装与升级](../installation.md) |
+| 第一次启动很久，或中途断网 | 看窗口是否还有下载进度。下载中断后可在原目录重新启动。[环境准备](./virtual-env.md) |
+| 看不到翻译菜单、找不到原文 | 先确认插件已启用，附件已下载到本机。[菜单和附件](./plugin-features.md) |
+| 连接失败或版本不对 | 把启动窗口显示的完整地址填到「服务连接」。[端口和网络](./network.md) |
+| 能连接，但模型报错、限流或账号池超时 | 区分本机连接和模型测试，再查[密钥、额度和并发](./translation-service.md)。 |
+| 已完成却没看到译文，或重启后任务中断 | 先在「翻译历史」找已有结果。[找回译文](./plugin-features.md) |
+| 扫描件、表格、公式或双语顺序异常 | [按版式问题排查](./plugin-features.md) |
+| 提示 Python、DLL 或目录权限错误 | [环境配置](./environment.md) |
 
-仍未解决时，请查阅[反馈指南](./asking-questions.md)并搜索 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues)。公开错误信息前请移除密钥、个人路径和文献内容。
+还不知道卡在哪里？对照[各阶段的正常表现](./by-stage.md)。若要[反馈问题](./asking-questions.md)，可在网页监控的「环境自检与排障」中点「复制脱敏排障报告」。分享前再移除密钥、私人路径和文献内容。

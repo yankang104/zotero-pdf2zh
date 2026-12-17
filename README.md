@@ -1,64 +1,56 @@
 # Zotero PDF2zh (YK)
 
-在 Zotero 里右键原文 PDF，生成**左右双语对照**或**单语译文**。新 PDF 保存在原文献条目下，原文和译文可以分别打开。由 [yankang104](https://github.com/yankang104) 独立维护。
+在 Zotero 里右键一篇论文，就能把译文存到原文旁边。想逐段核对，选**双语对照**，左边读原文，右边看译文。想在平板上只读中文，选**单语 PDF**。原文会保留。
 
-**YK 4.2.13**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [English](i18n/README.en.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues)
+**4.2.13**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
 
-**4.2.13 版面缓存和账号池恢复**　Next 可在重译时复用版面识别结果。启用账号池后，一篇论文的正文可以分给多个池并行翻译。账号池改用本机授权，请同时升级插件和服务端。[配置账号池](server/doc/account-pools.md) · [更新说明](docs/releases/v4.2.13.md)
+![同一页左边是英文原文，右边是中文译文](docs/public/yk/bilingual.png)
 
-## Windows x64 快速开始
+## 翻译第一篇论文
 
-1. **装插件**　在 [Zotero 桌面版](https://www.zotero.org/download/) 打开 **工具 → 插件**，点齿轮，选择 **从文件安装插件**，选中 `zotero-pdf-2-zh.xpi`。XPI 不用解压。
-2. **启动服务**　完整解压 `server.zip`，进入 `server` 文件夹，双击 **`Start-Server-Windows.cmd`**。首次启动请保持联网，等窗口显示 **翻译环境已就绪**。翻译期间保持窗口打开。
-3. **翻译 PDF**　在 Zotero 展开文献条目，右键原文 PDF 附件，选择 **Zotero PDF2zh (YK) → 翻译为双语对照 PDF**。完成后，译文会出现在原条目下。
+Windows x64 用户下载上面两个文件就够了。插件负责把译文放回 Zotero，服务端负责处理 PDF。首次运行会自动准备 Python、翻译引擎、字体和版面模型。
 
-首次启动会自动下载所需的 Python、依赖、翻译引擎、字体和版面模型。以后只要双击同一个启动文件，已准备好的环境会继续使用。使用在线翻译服务仍需联网。
+1. **装插件。** 在 [Zotero 桌面版](https://www.zotero.org/download/) 打开 **工具 → 插件**，点齿轮，选 **从文件安装插件**，选中 `zotero-pdf-2-zh.xpi`。XPI 不用解压。
+2. **启动服务。** 完整解压 `server.zip`，进入 `server` 文件夹，双击 **`Start-Server-Windows.cmd`**。首次启动请联网，等窗口显示 **翻译环境已就绪**。翻译期间保持窗口打开。
+3. **选一份原文。** 先用一份能选中文字、允许发给在线服务的短英文 PDF。展开文献条目，右键原文附件，选 **Zotero PDF2zh (YK) → 翻译为双语对照 PDF**。
+4. **打开译文。** 等 Zotero 右下角显示 **已导入**，展开原条目，双击新附件。还想要纯译文，就再右键同一份原文，选 **翻译为单语 PDF**。
 
-从 YK 4.2.4 至 4.2.6 升级，请在 Zotero 中手动安装一次新版 XPI。新版服务请解压到新目录，保留原有配置和译文。
+**没有 API 密钥也能试。** 全新安装默认从英语翻成简体中文，使用 PDF2zh 2.x 和 SiliconFlow Free。可用性和额度取决于服务商。在线服务会收到待译内容，也可能收费。涉及未公开论文时，请先确认是否允许外发。
 
-![Zotero 文献条目下的英文原文、双语对照和单语译文，以及 PDF2zh 的导入完成提示](docs/public/yk/library.png)
+**下次使用**只需再双击同一个启动文件，然后右键原文。已有账号的用户可以直接[换用自己的模型](docs/zh/guide/configuration.md)。[macOS、Linux 与旧版升级](docs/zh/guide/installation.md)另有说明。
 
-*Zotero 10.0.10 测试资料库实拍。`Original` 是原文，`YK Demo-dual` 是双语对照，`YK Demo-mono` 是单语译文。示例使用本地模拟模型。*
+![Zotero 中同一条目下的 Original、YK Demo-dual、YK Demo-mono 和导入完成提示](docs/public/yk/library.png)
 
-## 选择模型与查看进度
+图中 `Original` 是原文，`dual` 和 `mono` 是分别生成的两份附件。示例使用本地模拟模型，展示版式和附件位置。
 
-![YK 文献翻译设置，选择源语言、目标语言、翻译引擎和本机服务](docs/public/yk/settings.png)
+## 我想做什么？
 
-*本节的设置、模型编辑器和监控预览由 YK 4.2.6 的页面文件配合示例数据渲染。Zotero 原生控件的外观可能因系统而异。*
+在 Zotero 的 **设置 → PDF2zh** 里调整语言、服务和排版。下面的链接按使用场景整理。
 
-**换用自己的模型**　默认引擎为 `pdf2zh_next`，默认服务为 `siliconflowfree`，可用性取决于服务商。使用自己的 API 时，进入 **进阶设置 → LLM API 配置管理**，双击编辑配置，填入地址、模型和密钥，保存并激活，再在「翻译方向」中选中对应服务。
-
-**数据与费用**　使用在线服务时，待译内容会发给所选服务商。启用自动切换后，备用服务也可能收到内容并计费。请先确认文档允许外发。
-
-进入 **服务连接 → 打开网页监控**，可以查看当前进度、排队顺序和运行日志，也可以取消任务。下图使用示例服务与任务，接口地址和模型名称请按实际服务填写。
-
-| 模型配置编辑器 | Server 任务监控 |
+| 我想… | 从哪里开始 |
 | --- | --- |
-| [![选择 API 协议、模型和请求上限](docs/public/yk/model.png)](docs/public/yk/model.png) | [![查看正在翻译和等待中的任务](docs/public/yk/monitor.png)](docs/public/yk/monitor.png) |
+| 换语言，或用自己的 API 翻译 | 在「翻译方向」选语言。用自己的模型时，先[新增并激活配置](docs/zh/guide/configuration.md)，再选对应的翻译服务。 |
+| 一次翻译多篇，查看进度或取消 | 多选原文，右键选同一种版式。在「服务连接」点[打开网页监控](docs/zh/guide/translation-options.md)。 |
+| 放大正文字号，把译文放左边 | 展开[排版与输出](docs/zh/guide/translation-options.md#让译文更适合阅读)，可以单独调整正文、标题、图注和脚注。 |
+| 统一专业术语，翻译表格 | 在「进阶设置」[导入术语表 CSV](docs/zh/guide/configuration.md#自定义术语表)，按需勾选「翻译表格文本」。 |
+| 跳过末尾参考文献，给译文起个好找的名字 | 设置[跳过末尾页数](docs/zh/guide/translation-options.md#跳过末尾的参考文献)，再选择[附件标题格式](docs/zh/guide/attachment-naming.md)。 |
+| 主服务失败时改用备用模型 | 激活多个服务并设置[自动切换顺序](docs/zh/guide/configuration.md#主服务失败时自动切换)。备用服务也可能收到内容并计费。 |
+| 用多个账号一起翻译一篇长文 | 查看[账号池与正文分流](server/doc/account-pools.md)。普通翻译可以把账号池 ID 留空。 |
+| 先通读全文，再润色或审校 | 试用[文译（Wenyi）](docs/zh/guide/wenyi.md)。需要 DeepSeek 密钥和带文字层的完整 PDF，额外步骤会增加耗时和费用。 |
 
-## 双语效果
+## 遇到问题，先看这里
 
-左侧是英文原文，右侧是排版后的中文。示例由 YK 的 Next 和 BabelDOC 实际生成，译文来自本地模拟接口，用于展示版式。
+- **没有翻译菜单**　确认插件已启用，在 Zotero 中打开一次原文，等附件下载到本机，再右键这份 PDF。
+- **连接不上**　在「服务连接」填入启动窗口显示的完整地址，点「检查连接」。使用账号池时尤其要核对端口。
+- **能连接，翻译却失败**　连接成功只说明插件能访问服务端。用自己的 API 时，检查[模型、密钥和额度](docs/zh/guide/faq/translation-service.md)。
+- **翻译完成却找不到附件**　先看「打开网页监控 → 翻译历史」，有成品可以直接下载。重新翻译可能再次计费。
 
-![双语 PDF 示例，海洋的颜色](docs/public/yk/bilingual.png)
+[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.13 更新说明](docs/releases/v4.2.13.md)
 
-## 常见问题
+## 项目与来源
 
-| 遇到的情况 | 先做这一步 |
-| --- | --- |
-| 下载中断或启动失败 | 确认已完整解压到可写目录，检查网络和剩余空间，再双击启动文件重试。 |
-| 检查连接失败或版本不对 | 打开「设置 → PDF2zh → 服务连接」，填写窗口显示的地址并点「检查连接」。 |
-| 连接成功但翻译失败 | 看终端第一条错误。下载失败请查网络和磁盘空间，模型报错请查已激活的配置、权限和额度。 |
-| 从其他版本切换 | YK 有独立的插件 ID 和更新通道。首次切换需手动安装 YK 的 XPI 和 Server。升级前保留旧目录及配置。 |
+[yankang104](https://github.com/yankang104) 独立维护 YK 版的插件、服务端和配套引擎 [PDFMathTranslate-next](https://github.com/yankang104/PDFMathTranslate-next) 与 [BabelDOC](https://github.com/yankang104/BabelDOC)。[维护指南](docs/fork-development.md) · [Docker 部署](docs/zh/guide/docker.md)
 
-[macOS、Linux 和升级步骤](docs/zh/guide/installation.md) · [Docker 部署](docs/zh/guide/docker.md) · [设置字段](docs/zh/guide/settings-reference.md) · [故障排查](docs/zh/guide/faq/index.md) · [4.2.13 更新说明](docs/releases/v4.2.13.md)
+本项目基于 [guaguastandup 的 Zotero PDF2zh](https://github.com/guaguastandup/zotero-pdf2zh)，沿用 [GNU AGPLv3](LICENSE)。启动流程参考上游 4.3.0。感谢[上游贡献者](https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors)、[PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate)、[PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)、[BabelDOC](https://github.com/funstory-ai/BabelDOC) 和 [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) 的开发者。
 
 [English](i18n/README.en.md) · [日本語](i18n/README.ja.md) · [한국어](i18n/README.ko.md) · [Français](i18n/README.fr.md) · [Italiano](i18n/README.it.md)
-
-## 维护与来源
-
-[yankang104](https://github.com/yankang104) 维护 YK 版的插件、Server 和配套引擎 [PDFMathTranslate-next](https://github.com/yankang104/PDFMathTranslate-next) 与 [BabelDOC](https://github.com/yankang104/BabelDOC)。YK 版支持自定义模型接口、服务切换、翻译进度查看和双语附件管理。开发与打包见[维护指南](docs/fork-development.md)。
-
-YK 与上游采用独立的版本号和发布节奏。4.2.13 沿用 YK 的插件标识，更新了配套翻译引擎。启动流程参考了上游 4.3.0。
-
-本项目基于 [guaguastandup 的 Zotero PDF2zh](https://github.com/guaguastandup/zotero-pdf2zh)，沿用 [GNU AGPLv3](LICENSE)。感谢[上游贡献者](https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors)、[PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate)、[PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)、[BabelDOC](https://github.com/funstory-ai/BabelDOC) 和 [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) 的开发者。

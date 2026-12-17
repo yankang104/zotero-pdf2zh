@@ -1,43 +1,84 @@
-# Next 本机并行翻译和账号池
+# 用多个账号翻译一篇长文或同时翻译多篇
 
-账号池默认关闭，仅支持本机运行的 Next 和兼容 Chat Completions 的账号。**只翻一篇时，把「并行任务」设为 1，仍可用多个池并行翻译正文。** 清空插件中的池 ID 即可恢复普通服务和主备设置。
+**只有一个常用模型，想先翻一篇？** 在 Zotero 里选择翻译服务，把「本地 API 账号池 ID」留空即可。普通模式也可以多选 PDF，插件会逐篇提交。只有需要一起调度多个账号、限制共享额度或同时处理多篇时，才需要配置下面的账号池。
 
-> **适用版本为 YK 4.2.13。** 请同时升级插件和服务端。启动器会安装配套的 Next 和 BabelDOC。4.2.12 使用旧的本机认证协议，混装会导致账号池无法连接。[查看 4.2.12 配置指南](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md)
+账号池把允许处理同一类文献的账号放在一起。比如两把密钥都能调用同一模型，可以让它们轮流翻译一篇论文的不同段落。**每个参与账号都可能收到正文和上下文，并分别计费。** 请只使用本人或组织授权的账号，并确认文献允许发送给所有入选账号。
 
-文中 `server/` 指实际启动的服务端目录。解压版使用解压出的 `server/`，源码版使用仓库中的 `server/`。同一台电脑有多份服务时，只编辑正在使用的那份 `server/config/account_pools.json`。
+适用于 YK 4.2.13、本机 PDF2zh 2.x（Next）和兼容 Chat Completions 的接口。请用同一系统用户运行 Zotero 和服务端。4.2.12 使用旧授权方式，升级时请同时更新 XPI 和服务端。[旧版指南](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md) · [English quick start](#english-quick-start)
 
-## 单篇怎么并行
+## 先选一种用法
 
-| 你要做的事 | 设置 | 实际行为 |
+| 你要做什么 | 网页监控里的「并行任务」 | 插件里怎么选 |
 | --- | --- | --- |
-| 一篇用一个账号 | 填池 ID，取消勾选正文分流 | 服务端选一个主账号。正文可以同时发送多批，受该账号和额度组的并发上限约束。 |
-| 一篇用两个或更多账号 | 池里列出这些账号，设 `allowBatchSplit` 为 `true`，重启服务，再勾选插件的正文分流 | 连接探测、自动术语提取、单段补译留在主账号。正文按批轮转给当前有余量的账号。每个账号都可能收到正文和上下文并产生费用。 |
-| 一篇指定多个池 | 在「进阶设置 → LLM API 配置管理」点击「读取账号池」，勾选需要的池并开启正文分流 | 仅所选池参与。按同一模型、资料库权限和分流许可逐池校验，合并去重后的账号按可用额度轮转。任一池不符合条件，整项请求都会被拒绝。 |
-| 偶尔批量翻译 | 提交前在服务端网页「翻译任务 → 并行任务」选 1～8 | 只改变同时处理的 PDF 数。多选时完成一篇再补一篇。单选一篇只会启动一个 PDF 任务。 |
+| 一篇论文用一个账号 | `1` | 选一个池，关闭正文分流。服务端从池里选一个主账号。 |
+| 两个账号一起翻一篇 | `1` | 选一个包含两个账号的池，服务端允许分流，插件也勾选正文分流。 |
+| 一篇长文用多个池 | `1` | 勾选多个池并开启正文分流。各池须允许分流、使用同一模型并授权当前资料库。 |
+| 四篇论文每次翻两篇 | 提交前设为 `2` | 可只选一个池，关闭分流，回到 Zotero 多选四篇提交。想让每篇再分给多个账号时才开启分流。 |
 
-一篇 PDF 只建立一个任务。引擎在本机解析版面，按段落组织正文批次，使用同一模型和本篇术语信息发出请求。返回的译文按批次里的段落标识匹配，再写回对应页面和段落。先返回的段落可先交给后台线程草排。其他批次继续翻译，最后统一定稿并生成所选的 PDF。即使只开一个账号，也能一边翻译一边草排。
-
-**三个池、六个账号的例子。** `pool1` 包含 A、B，`pool2` 包含 C、D，`pool3` 包含 E、F。只选 `pool1, pool3` 时，C、D 不接收这篇论文。三个池全选，每账号允许 1 路、合计允许 6 路时，将「最大并发数」设为 6，正文有足够批次就能六路并行。服务按可用账号分发，不保证每池平均分配。每次翻译会使用提交时的设置，变更选择只影响后续提交。若有五六个独立池，分别在 `pools` 下声明后按同样方式勾选。
-
-**建议先按实际额度决定并发。** 例如 A、B 各允许 4 个请求，两者共享的组允许 8 个，可在插件「请求与进度」把「最大并发数」设为 8，「最大 QPS」按服务许可设置。QPS 限制每秒发起的请求数，最大并发数限制同时工作的线程数。若两账号合计只允许 4 个在途请求，组上限要填 4。提高篇数或添加账号都不会增加共享额度。模板中的数值仅用于说明。
+如果希望主服务失败时才换用另一种模型，清空池 ID，在「LLM API 配置管理」里使用「翻译失败时自动切换服务」。选择账号池后，普通服务和主备设置会被忽略。
 
 ## 首次启用
 
-1. **确认资料库编号。** 在 Zotero 中选中目标资料库的一条文献，打开「工具 → 开发者 → 运行 JavaScript」，执行下方只读表达式。将返回的整数填入 `libraryIds`。不同 Zotero 配置文件的编号可能不同。
+以下用两个账号 A 和 B 分担一篇论文。`server/` 指你正在使用的那份解压目录。整个过程只需启动一个服务。
 
-   ```js
-   Zotero.getActiveZoteroPane().getSelectedItems()[0].libraryID
-   ```
+### 1. 确认哪些文献可以交给这两个账号
 
-2. **配置账号。** 在解压后的 `server/config` 中，将[六池六账号模板](../config/account_pools.six-pools.json.example)、[三池六账号模板](../config/account_pools.multi.json.example)或[单池模板](../config/account_pools.json.example)复制为 `account_pools.json`。已有配置时只需编辑原文件，保留原账号和额度组。替换所有示例服务地址、模型名、资料库编号和限额，删除不用的账号及其引用。多池模板默认六个账号共用一组额度，每账号 1 路，合计 6 路。仅在服务商确认额度独立时分设额度组。多池模板已将各池 `allowBatchSplit` 设为 `true`，单池模板默认关闭。保留 `layoutConcurrency` 为 `1`。`apiKeyEnv` 填变量名，启动时再输入密钥。修改文件后需重启服务。
+在目标 Zotero 资料库中选中一条文献，打开 **工具 → 开发者 → 运行 JavaScript**，运行下面的只读表达式。记下返回的整数，稍后填到 `libraryIds`。不同资料库的编号可能不同。
 
-3. **启动本机服务。** 等旧任务完成并退出旧服务，双击 `server/Start-Server-Windows.cmd`。修改配置后需退出并重启。默认端口是 `8891`，也可沿用自己的 `launcher-port.txt`。未指定端口时可自动换到空闲端口，显式指定端口仍须确保可用。账号池模式下插件不会自动同步端口，请按启动窗口显示的实际地址填写。无需为各个账号池分别启动服务。
+```js
+Zotero.getActiveZoteroPane().getSelectedItems()[0].libraryID
+```
 
-   按 `ZOTERO_POOL_KEY_A`、`ZOTERO_POOL_KEY_B` 等变量名提示输入密钥，输入时不回显。也可事先在启动终端中设置对应环境变量。服务只在内存中保留密钥，不修改父终端。非交互式启动必须预设变量。不要把真实密钥放在命令行参数、JSON、截图或聊天里。等窗口显示翻译环境已就绪，翻译期间保持窗口开启。
+### 2. 选一个模板，保存为 `account_pools.json`
 
-4. **连接插件。** 从 Zotero 的「工具 → 插件 → 从文件安装插件」选择同一版本的 `zotero-pdf-2-zh.xpi`。选 `pdf2zh_next`，服务地址填 `http://127.0.0.1:8891`。在「进阶设置 → LLM API 配置管理」点「读取账号池」，勾选所需的池，也可手填 `pool1, pool2, pool3`，支持中文逗号。勾选「允许所选池内的多个账号共同翻译一篇论文的正文」，再点「检查连接」。多选不会自动开启分流。切换服务地址会清除旧服务的列表，保留输入框里的选择，请重新读取并核对。
+打开 `server/config`，复制一份模板，改名为 `account_pools.json`。已有配置时先备份，再编辑原文件。升级时把旧服务的这份配置复制到新服务的 `config` 目录，核对资料库和额度。不要把示例文件直接当成自己的有效账号。
 
-5. **验证单篇。** 选择已获授权的原文 PDF 发起翻译。打开[本机任务页](http://127.0.0.1:8891/)，查看「账号池」下的分组。开始时可能只有主账号有请求。正文阶段看各池的「正文」批数、在途请求和整篇峰值。结束后在「翻译历史」展开本篇，再核对 Zotero 条目和 PDF。检查连接时会核对当前可识别的资料库，批量提交时会在读取 PDF 内容前逐一核对所有附件的资料库、所选池、模型和分流权限。服务端收到请求后再次校验。
+| 需要的组合 | 复制哪个文件 | 示例中的池 ID |
+| --- | --- | --- |
+| 两个账号放在一个池里 | [account_pools.json.example](../config/account_pools.json.example) | `lab` |
+| 六个账号，每两个一组 | [account_pools.multi.json.example](../config/account_pools.multi.json.example) | `pool1`、`pool2`、`pool3` |
+| 六个账号，分别选择 | [account_pools.six-pools.json.example](../config/account_pools.six-pools.json.example) | `pool1` 到 `pool6` |
+
+选第一份模板时，按下面的顺序修改。
+
+| 要改的地方 | 填什么 |
+| --- | --- |
+| `accounts` 中 A、B 的 `baseUrl` | 各自的 API 根地址，保留服务商要求的版本路径。不要填网页地址或末尾的 `/chat/completions`。 |
+| A、B 的 `apiKeyEnv` | 保留 `ZOTERO_POOL_KEY_A` 和 `ZOTERO_POOL_KEY_B` 这样的变量名。**真实密钥在启动时输入，请勿写进 JSON。** |
+| `pools.lab.libraryIds` | 填上一步的资料库编号。例如返回 `3`，就填 `[3]`。 |
+| `pools.lab.model` | 两个账号都能调用的同一模型 ID。 |
+| `pools.lab.allowBatchSplit` | 本例要分担正文，把单池模板中的 `false` 改为 `true`。多池模板已开启。 |
+| 每个账号和 `quotaGroups` 的额度 | 按实际授权填写。若 A、B 各允许 1 个请求，合计允许同时 2 个，各账号的 `concurrency` 填 `1`，共享组填 `2`。核对 `rpm`、`tpm` 和 `maxOutputTokens`，模板数值只作示例。 |
+
+不确定两个账号的额度是否独立时，保留同一个额度组。`layoutConcurrency` 先保持 `1`。只启用部分账号时，记得一起移除不用的账号定义和池内引用。[更多额度示例](#按实际额度选择配置)
+
+### 3. 重启服务并输入密钥
+
+等在途任务结束，退出旧服务，再双击 `server/Start-Server-Windows.cmd`。按窗口提示分别输入 A、B 的密钥，输入时不会显示字符。也可在启动终端预先设置对应的环境变量，非交互式启动需提前设置。修改配置后需要重新启动服务。
+
+等窗口显示 **翻译环境已就绪**，记下它显示的完整地址。默认端口为 `8891`，被占用时可能改变。若自己用 `launcher-port.txt` 指定了端口，请确保该端口空闲。
+
+### 4. 在 Zotero 选池
+
+1. 打开 **设置 → PDF2zh**，选择 **PDF2zh 2.x**。在「服务连接」填入**本次启动窗口显示的地址**。账号池模式不会自动换端口。
+2. 展开 **进阶设置 → LLM API 配置管理**，点 **读取账号池**。本例只勾选 `lab`。也可手填池 ID，用中文或英文逗号分隔多个 ID。
+3. 勾选 **允许所选池内的多个账号共同翻译一篇论文的正文**。多选不会自动勾选此项。回到「服务连接」点 **检查连接**。更换服务地址后，请重新读取并核对所选池。
+4. 在 **请求与进度** 中把「最大并发数」设为本例允许的 `2`，按实际额度设置「最大 QPS」。在 **打开网页监控 → 翻译任务** 里保持「并行任务」为 `1`。
+
+### 5. 确认两个账号都在工作
+
+从 Zotero 右键一份获准外发、有足够正文的 PDF 试译。打开网页监控，在任务的「账号池」中看 A 和 B 各自的**正文批数**。两边都大于 0，说明这篇确实分给了两个账号。只看到一个账号时，先看是否还在探测或提取术语，再核对分流开关、额度和正文批数。短文可能只有一批。
+
+完成后在「翻译历史」核对请求统计，并打开 Zotero 原条目下的译文。要恢复普通翻译，清空插件里的池 ID。彻底停用账号池时，等任务结束，退出服务，将 `config/account_pools.json` 改名备份，再启动。
+
+## 多个池怎样分担同一篇？
+
+以三池模板为例，`pool1` 有 A、B，`pool2` 有 C、D，`pool3` 有 E、F。只选 `pool1, pool3` 时，C、D 不会收到这篇正文。三个池都选时，如果每个账号允许同时 1 个请求、共享组允许 6 个，「最大并发数」可以设为 `6`。实际并发还取决于正文批数和可用额度。
+
+每篇仍是一个 PDF 任务。探测、自动术语提取和单段补译由主账号完成。正文按批分给有余量的账号，译文按段落编号回到原位置。各池的批数可能不同。更换选择只影响之后提交的任务。
+
+**提示「账号池排队超时」时**，请稍后重试或减少同时翻译的论文数量。单次模型请求最多等 60 秒分配账号，读取超时更短时会提前结束。整篇可以翻译更久。[查看限流和恢复规则](#隔离和故障处理)
+
 
 ## 连接检查与本机授权
 
@@ -128,6 +169,15 @@ $catalog.pools | Select-Object id, model, memberCount, allowBatchSplit, libraryI
 
 ## English quick start
 
-Use a matching plugin, Server, Next and BabelDOC. Version 4.2.13 requires a per-user token and an authenticated pool catalog. The 4.2.12 packages use the original protocol. Copy `config/account_pools.multi.json.example` (three pools) or `config/account_pools.six-pools.json.example` (six pools) to `config/account_pools.json`. Set authorized API base URLs, library IDs, a common model and actual quota limits. Keep shared billing limits in one group. Enable `allowBatchSplit` in each selected pool. Start `Start-Server-Windows.cmd` and enter keys at the hidden prompts, or set the indicated environment variables before starting. Install `zotero-pdf-2-zh.xpi`, choose Next and use the displayed loopback URL (default `http://127.0.0.1:8891`). Load and select pools in the advanced API settings. Allow body splitting and check the connection. All selected accounts may receive document content and incur charges. Probes, terminology and individual repairs stay on the primary account. See Tasks and Translation History for per-pool counts and peak concurrency. Parallel Jobs controls PDF count (1–8). Keep it and `layoutConcurrency` at 1 for one PDF. Only multi-pool jobs can reassign a refused body batch. Use only on a trusted single-user desktop. Clear the pool IDs to return to your usual service.
+For one ordinary translation, leave **Local API pool IDs** empty. To have two authorized accounts share one paper, use the matching 4.2.13 plugin and local Server under the same system user on a trusted desktop. Version 4.2.12 used a different authorization method. Each account may receive document text and incur charges.
+
+1. Select a paper in the intended Zotero library. In **Tools → Developer → Run JavaScript**, run `Zotero.getActiveZoteroPane().getSelectedItems()[0].libraryID` and note the number.
+2. Copy [account_pools.json.example](../config/account_pools.json.example) to `server/config/account_pools.json`. Set the two API roots, the `lab` pool’s `libraryIds` and the model ID both accounts can use. Change `allowBatchSplit` to `true`. Keep key variable names in the file and supply the actual keys at launch.
+3. Enter the real account and shared quota limits. If each account allows one request at a time and the shared group allows two, set account `concurrency` to `1` and group `concurrency` to `2`. Keep `layoutConcurrency` at `1` for a single PDF.
+4. Restart the Server. On Windows, double-click `Start-Server-Windows.cmd`. Enter the keys at the hidden prompts or set the named environment variables before launch. In Zotero, choose **PDF2zh 2.x**. Enter the exact local address printed by the launcher under **Connection**.
+5. In **Advanced → LLM API configuration**, click **Load pools**, select `lab` and allow body splitting. Click **Check Connection**. For the example above, set **Max workers** to `2` and keep **Web Monitor → Tasks → Parallel Jobs** at `1`.
+6. Translate a paper with several body batches. Check the account counts in Tasks or History. A positive body batch count for both A and B confirms they shared the paper. Probes, terminology and individual repairs stay on the primary account. Clear the pool IDs to return to your usual service.
+
+For more pools, use the [three-pool](../config/account_pools.multi.json.example) or [six-pool](../config/account_pools.six-pools.json.example) template. Selected pools need the same model, access to the current library and body splitting enabled. Only multi-pool jobs can reassign a refused body batch. **Parallel Jobs** controls how many PDFs run at once, from 1 to 8.
 
 Each model request can wait up to 60 seconds for an account across all selected pools. A shorter read timeout reduces that wait. A `503 queue_timeout` response includes `x-should-retry: false`. Next stops waiting without automatically retrying. Try again later or translate fewer papers at once.

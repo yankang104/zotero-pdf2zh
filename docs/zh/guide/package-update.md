@@ -167,15 +167,7 @@ DeepSeek V4 显式 Thinking 控制要求实际执行的 `pdf2zh_next` 支持：
 
 ## 配置文件升级
 
-v4.1.0 不再每次启动都用 `.example` 覆盖现有 `config.json` / `config.toml` / `venv.json`。
-
-升级时会：
-
-- 保留已有用户值；
-- 保留未知的自定义字段和 translator；
-- 对普通配置只补充新版本缺失的默认字段；
-- 对 `venv.json` 中由项目托管的 package 约束更新为当前版本要求，同时保留用户额外添加的第三方 package；
-- 如果旧配置无法解析，会先保存 `.invalid.bak` 后再恢复默认配置。
+升级前先备份 `config.json` 和 `config.toml`。服务端会保留已有值和自定义字段，补齐缺失的默认项，更新 `venv.json` 中项目托管的包约束，并保留用户添加的包。已有配置无法解析时请检查 `.invalid.bak` 备份。账号池配置需[单独迁移](./installation.md#从旧版升级)。
 
 ## 特殊 PDF 解析问题
 
@@ -196,3 +188,23 @@ Expected dict-like object, got NoneType
 ## 项目通知
 
 手动启动并启用更新检查时，Server 会尝试获取仓库 `main` 上的 `server/notice.json`，按版本筛选公告。获取失败时会尝试读取本地文件。
+
+## 自建服务的启动参数
+
+下表是直接运行 `server.py` 时的默认值。日常使用请双击[启动文件](./installation.md)，它会自动指定 `--env_tool=uv --prepare-next --update-mode=off --reuse-running`。
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `--host` | `127.0.0.1` | 监听地址 |
+| `--port` | 优先 `8891` | 未指定时可自动换端口。显式指定时请确保端口空闲 |
+| `--enable_venv` | `True` | 托管翻译环境 |
+| `--env_tool` | `auto` | 沿用已有 uv/conda；新环境优先 uv |
+| `--prepare-next` | 关闭 | 桌面启动器自动开启，启动时准备 Next、字体和版面模型 |
+| `--check_update` | `True` | 启动时检查 Server 更新 |
+| `--update_source` | `github-only` | 默认只在本项目的 GitHub 检查更新 |
+| `--update-mode` | `prompt` | 检查时询问。`notify` 仅通知，`off` 不检查 |
+| `--enable_mirror` | `True` | 自动优化 Python 包下载源 |
+| `--enable_winexe` | `False` | Windows standalone exe 模式 |
+| `--skip_install` | `False` | 禁止自动创建/修复翻译环境 |
+
+已有依赖时可在 `server` 目录运行 `python server.py`。要指定环境工具，可使用 `python server.py --env_tool=uv` 或 `python server.py --env_tool=conda`。默认只监听本机。远程部署需要限制访问范围，避免向不受信任的网络公开文档和凭据。账号池仅支持本机。

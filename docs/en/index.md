@@ -16,8 +16,8 @@ hero:
       text: Download YK
       link: https://github.com/yankang104/zotero-pdf2zh/releases
     - theme: alt
-      text: Translation Environment Updates
-      link: /en/guide/package-update
+      text: Daily use and layout
+      link: /en/guide/translation-options
     - theme: alt
       text: Configuration
       link: /en/guide/configuration
@@ -25,10 +25,13 @@ hero:
 features:
   - title: Choose your reading layout
     details: Right-click an original PDF to create a bilingual or translated attachment. Try one page before starting a batch.
+    link: /en/guide/translation-options
   - title: Connect your model
     details: Manage endpoints, models and keys in Advanced settings. Configure fallback providers if needed.
+    link: /en/guide/configuration
   - title: Track each job
-    details: View queued jobs and translation progress in the local Server monitor and copy a redacted diagnostic report.
+    details: Use Web Monitor to see the queue, cancel a job or download a finished PDF from History.
+    link: /en/guide/translation-options#follow-or-stop-a-job
 ---
 
-Maintained by [yankang104](https://github.com/yankang104). [Project credits](/en/about) · [Report an issue](https://github.com/yankang104/zotero-pdf2zh/issues)
+Maintained by [yankang104](https://github.com/yankang104). [Project credits](./about.md) · [Report an issue](https://github.com/yankang104/zotero-pdf2zh/issues)

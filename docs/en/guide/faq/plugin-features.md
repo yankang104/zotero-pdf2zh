@@ -1,25 +1,25 @@
-# Plugin Features
+# Finding your PDF and fixing layout problems
 
-::: tip Coming Soon
-English documentation is under construction. Please switch to Chinese for complete documentation.
-:::
+## No menu or missing source file
 
-## Scanned PDF detected, translation failed
+Confirm the YK plugin is enabled under **Tools → Plugins**. Open the original PDF in Zotero and let it download. For a linked attachment, restore its path first. Then right-click that PDF in the item list.
 
-**Cause**: pdf2zh/pdf2zh_next does not provide OCR functionality directly.
+## The job finished but the attachment is missing
 
-**Solution**: Use other tools to OCR the scanned PDF first, then translate with the plugin.
+Wait for Zotero to finish importing. In **Settings → PDF2zh → Connection → Web Monitor → History**, look for a preview or download. Check `server/translated/` if necessary. Open the result and drag it onto the original item. For a group library, check whether you can add files.
 
-## Translation Options
+After a disconnect, first check whether the task is still running. When the same Server restarts, it marks unfinished jobs as interrupted. Check for an existing file before resubmitting to avoid duplicate charges.
 
-- **Translate to Monolingual PDF** adds a translated-only PDF to the item.
-- **Translate to Bilingual PDF** adds one PDF with the original and translation side by side.
+## Scans, tables and formulas
 
-## Known issues in current main builds {#known-issues}
+If no text can be selected, use a trusted OCR tool to create a searchable PDF before translating. The OCR workaround in Next helps with existing text layers. For untranslated table cells, try **Translate table text**. For radicals or short fractions, try **Math compatibility**. Compare the resulting numbers, units and formulas with the source.
+
+## Known issues
 
 | Symptom | What to do |
-|---|---|
-| Translation keeps waiting after a Server restart | Check the Server task list, history and translated/ directory. A restart clears the task records and the plugin may wait for three hours. Import an existing result, or confirm the job stopped and produced no result before resubmitting a potentially billable request. |
-| Bing or Google ignores a setting | In pdf2zh_next, “only include translated pages” and an explicit pool size of one may be ignored. If needed, try a one-page PDF with SiliconFlowFree or another configured provider. Use QPS to control request rate. |
-| The managed environment becomes unavailable during concurrent jobs | If the two engines use different managers (uv and Conda), let the other job finish and retry the failed job alone. If it still fails, inspect that engine’s environment. |
-| The API settings table shows an empty value | The preview can display false or zero as blank. Open the configuration editor to check the stored value. |
+| --- | --- |
+| Bing or Google ignores a setting | Next may ignore a single-worker limit or the option to keep only translated pages with these providers. Adjust Max QPS for rate control and try a short document first. |
+| A managed environment becomes unavailable during concurrent jobs | If the engines use different environment managers, let the other job finish, then retry the failed job on its own. |
+| The API profile preview shows a blank value | Open the profile to check the stored value. The preview can display `false` or `0` as blank. |
+
+[Reading and layout options](../translation-options.md) · [Troubleshooting](./index.md)

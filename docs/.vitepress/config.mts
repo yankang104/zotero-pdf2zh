@@ -18,7 +18,8 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: '快速开始', link: '/zh/' },
-          { text: '安装', link: '/zh/guide/installation' },
+          { text: '安装与升级', link: '/zh/guide/installation' },
+          { text: '日常使用', link: '/zh/guide/translation-options' },
           { text: '配置', link: '/zh/guide/configuration' },
           { text: '常见问题', link: '/zh/guide/faq/' },
           { text: '关于', link: '/zh/about' },
@@ -30,7 +31,8 @@ export default defineConfig({
             {
               text: '入门',
               items: [
-                { text: '安装指南', link: '/zh/guide/installation' },
+                { text: '安装与升级', link: '/zh/guide/installation' },
+                { text: '日常使用与排版', link: '/zh/guide/translation-options' },
                 { text: '让 Agent 帮你安装', link: '/zh/guide/agent-install' },
                 { text: 'Docker 部署', link: '/zh/guide/docker' },
                 { text: 'Homebrew 部署', link: '/zh/guide/homebrew' }
@@ -39,12 +41,13 @@ export default defineConfig({
             {
               text: '配置',
               items: [
-                { text: '基础配置', link: '/zh/guide/configuration' },
+                { text: '模型、术语与并行翻译', link: '/zh/guide/configuration' },
+                { text: '本机账号池指南 ↗', link: 'https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/account-pools.md' },
                 { text: '设置字段说明', link: '/zh/guide/settings-reference' },
                 { text: '文译（Wenyi）', link: '/zh/guide/wenyi' },
-                { text: '翻译选项', link: '/zh/guide/translation-options' },
+                { text: '附件标题', link: '/zh/guide/attachment-naming' },
                 { text: '额外参数', link: '/zh/guide/extra-params' },
-                { text: '包更新', link: '/zh/guide/package-update' }
+                { text: '环境维护与启动参数', link: '/zh/guide/package-update' }
               ]
             },
             {
@@ -121,6 +124,7 @@ export default defineConfig({
         nav: [
           { text: 'Quick Start', link: '/en/guide/quick-start' },
           { text: 'Installation', link: '/en/guide/installation' },
+          { text: 'Daily use', link: '/en/guide/translation-options' },
           { text: 'Configuration', link: '/en/guide/configuration' },
           { text: 'FAQ', link: '/en/guide/faq/' },
           { text: 'About', link: '/en/about' },
@@ -133,6 +137,7 @@ export default defineConfig({
               text: 'Getting Started',
               items: [
                 { text: 'Installation', link: '/en/guide/installation' },
+                { text: 'Daily use and layout', link: '/en/guide/translation-options' },
                 { text: 'Docker Deployment (中文)', link: '/zh/guide/docker' },
                 { text: 'Homebrew Deployment (中文)', link: '/zh/guide/homebrew' }
               ]
@@ -140,8 +145,9 @@ export default defineConfig({
             {
               text: 'Configuration',
               items: [
-                { text: 'Basic Configuration', link: '/en/guide/configuration' },
-                { text: 'Translation Options', link: '/en/guide/translation-options' },
+                { text: 'Models, glossaries and pools', link: '/en/guide/configuration' },
+                { text: 'Attachment titles', link: '/en/guide/attachment-naming' },
+                { text: 'Wenyi', link: '/en/guide/wenyi' },
                 { text: 'Extra Parameters', link: '/en/guide/extra-params' },
                 { text: 'Package Update', link: '/en/guide/package-update' }
               ]

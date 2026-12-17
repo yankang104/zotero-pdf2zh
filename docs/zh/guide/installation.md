@@ -1,49 +1,67 @@
-# 安装 Zotero PDF2zh (YK) 4.2.13
+# 安装和升级 Zotero PDF2zh (YK) 4.2.13
 
-[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/server.zip)
+[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/zotero-pdf-2-zh.xpi) · [下载服务端 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.13/server.zip)
+
+第一次在 Windows x64 上使用，请下载这两个文件。已经装过的用户可以直接看[升级步骤](#从旧版升级)。使用其他系统请看[其他平台和部署方式](#其他平台和部署方式)。
 
 ## Windows x64 首次安装
 
-1. **装插件**　在 [Zotero 桌面版](https://www.zotero.org/download/) 打开 **工具 → 插件**，点齿轮，选择 **从文件安装插件**，选中 `zotero-pdf-2-zh.xpi`。XPI 不用解压。
-2. **启动服务**　完整解压 `server.zip`，进入 `server` 文件夹，双击 **`Start-Server-Windows.cmd`**。首次启动请保持联网，等窗口显示 **翻译环境已就绪**。翻译期间保持窗口打开。
-3. **翻译 PDF**　在 Zotero 展开文献条目，右键原文 PDF 附件，选择 **Zotero PDF2zh (YK) → 翻译为双语对照 PDF**。完成后，译文会出现在原条目下。
+### 1. 把右键菜单装进 Zotero
 
-首次启动会自动下载所需的 Python、依赖、翻译引擎、字体和版面模型。以后只要双击同一个启动文件，已准备好的环境会继续使用。使用在线翻译服务仍需联网。可以为启动文件创建桌面快捷方式，请把原文件留在解压目录。
+在 [Zotero 桌面版](https://www.zotero.org/download/) 打开 **工具 → 插件**，点齿轮，选 **从文件安装插件**。选中 `zotero-pdf-2-zh.xpi`，按提示完成安装。保留 XPI 原样，无需解压。安装后，插件列表中应能看到已启用的 **Zotero PDF2zh (YK)**。
 
-## 第一次试译
+### 2. 启动处理 PDF 的本机服务
 
-建议选择一页能选中文字、允许发送给在线服务的英文 PDF。默认使用 `pdf2zh_next` 和 `siliconflowfree`，无需自行填写密钥，服务是否可用及限额由提供方决定。只想读译文时，选择 **翻译为单语 PDF**。
+把 `server.zip` **完整解压**到以后会保留、可以写入的文件夹。进入解压出来的 `server` 文件夹，双击 **`Start-Server-Windows.cmd`**。可以为它创建桌面快捷方式，原文件留在原目录。
 
-要使用自己的模型，打开 **设置 → PDF2zh → 进阶设置 → LLM API 配置管理**，新建或双击编辑配置。选择协议，填写地址、模型和密钥，保存并激活，回到「翻译方向」选中对应服务。在线服务会收到待译内容。模型测试、翻译和备用服务都可能计费。
+第一次启动需要联网。启动器会下载 Python、配套引擎、依赖、字体和版面模型。看到下载进度或切换下载源的提示时，请让它继续。等窗口显示 **翻译环境已就绪**，再回 Zotero。**翻译期间保持这个窗口打开。**
 
-![YK 文献翻译设置与本机服务地址](../../public/yk/settings.png)
+### 3. 确认要翻成哪种语言
 
-*设置预览使用 YK 4.2.6 界面和示例数据。不同系统的原生控件可能略有差异。*
+打开 **设置 → PDF2zh**。第一次把英文论文翻成中文，可以直接用图中的默认设置。想翻成其他语言，改「翻译方向」里的源语言和目标语言。
 
-## 日常使用和升级
+![4.2.13 全新安装的设置页，默认英语到简体中文，下方有检查连接和打开网页监控](../../public/yk/settings.png)
 
-- **再次使用**　双击原目录的启动文件。启动器会复用已运行的同版本服务。等所有任务结束后，可在原窗口按 `Ctrl+C` 停止服务。
-- **升级**　先等任务结束，退出旧服务。把同一版本的 XPI 安装到 Zotero，将 ZIP 解压到新目录。YK 4.2.4 至 4.2.6 需要手动安装一次新版 XPI。插件会沿用原有 YK 偏好，服务端单独更新。
-- **保留数据**　保留旧目录、配置和译文。手动配置过服务端时，可先备份 `config/config.json` 和 `config/config.toml`，再按需复制到新目录。请勿移动旧虚拟环境或公开含密钥的配置。
-- **切换版本**　从上游版切换时，可先停用旧插件，避免选错菜单。需要回退时，停止新服务，启动旧目录并安装与之配套的 XPI。
+- **先试一次**　保留 **PDF2zh 2.x**（`pdf2zh_next`）和 **SiliconFlow Free**（`siliconflowfree`），无需填写自己的密钥。可用性和额度由服务商决定。
+- **已有模型账号**　按[使用自己的 API](./configuration.md)填写服务商提供的地址、模型和密钥，再回来选中该服务。
+- **确认服务已启动**　在「服务连接」点 **检查连接**，核对返回的地址和版本。这一步不会测试模型能否翻译。
 
-## 连接和下载问题
+### 4. 翻一份短 PDF
 
-| 现象 | 处理方法 |
+选一份能选中文字、可以发给所选服务商的短英文 PDF。在线服务会收到待译内容，模型测试和翻译都可能计费。
+
+1. 展开 Zotero 文献条目，先双击原文，确认 PDF 能打开。
+2. 回到条目列表，右键这份 **原文 PDF**，选 **Zotero PDF2zh (YK) → 翻译为双语对照 PDF**。
+3. 等右下角显示 **已导入**，双击同一条目下新增的附件。看到原文和译文左右并排，就完成了第一次翻译。
+
+[只读译文、批量翻译和查看进度](./translation-options.md) · [统一专业术语](./configuration.md#自定义术语表)
+
+## 下次怎么用？
+
+双击原目录的启动文件即可，已经准备好的环境会继续使用。同一版本的服务已在运行时，启动器会复用它。在线翻译仍需联网。所有任务完成并导入后，可在原启动窗口按 `Ctrl+C` 停止服务。已导入的 PDF 以后直接在 Zotero 阅读。
+
+## 从旧版升级
+
+1. **等旧任务结束。** 确认译文已经导入，再退出旧服务。保留原目录、配置、译文和历史记录。
+2. **同时更新两部分。** 安装本页的 XPI，把同版 `server.zip` 解压到新目录。插件自动更新后仍需单独更新服务端。YK 4.2.4 至 4.2.6 用户请手动安装一次新版 XPI。从上游版切换时，可先停用之前的插件，避免选错菜单。
+3. **只迁移自己改过的配置。** Zotero 会保留 YK 插件偏好。手动编辑过 `config/config.json` 或 `config/config.toml` 时，先备份，再按需复制。让新启动器准备自己的运行环境，旧虚拟环境留在原处。
+4. **用新目录启动并检查连接。** 如有桌面快捷方式，请更新其目标。若要回退，先退出新版服务，安装旧版 XPI，再启动旧目录中的配套服务。
+
+**用过 4.2.12 的账号池？** 4.2.13 更换了本机授权方式。把原 `config/account_pools.json` 复制到新服务的 `config` 中，核对账号、额度和资料库编号。在同一系统用户下启动插件和服务，按提示提供密钥，填写启动窗口显示的地址，再点 **读取账号池**、核对所选池并 **检查连接**。详见[账号池指南](https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/account-pools.md)。
+
+## 哪一步没成功？
+
+| 现象 | 先做什么 |
 | --- | --- |
-| 下载耗时较长 | 首次启动会根据 `requirements.txt` 和 `config/venv.json.example` 准备环境。只要下载仍在继续，就让窗口保持打开。准备过程不会提交论文或调用翻译服务。 |
-| 下载中断 | 确认压缩包已完整解压到可写目录，检查磁盘空间和网络。确认可以访问 GitHub 和软件包下载站点，再双击重试。见[网络问题](./faq/network.md)。 |
-| 连接失败或版本不对 | 默认地址是 `http://127.0.0.1:8891`。若端口已被占用，服务会另选端口。插件会尝试找到同版本的 YK 服务。若仍未连接，请在 **设置 → PDF2zh → 服务连接** 填写窗口显示的完整地址，点击 **检查连接**。 |
-| 服务能连接但还没法翻译 | 浏览器打开窗口显示的地址可以查看任务。在地址后加 `/health` 可检查状态。`nextPreparation` 为 `preparing` 表示还在准备，`ready` 表示准备完成，`retry-on-demand` 表示首次准备失败，翻译时会重试。插件地址中不要加 `/health`。 |
-| 收到 401、403 或 429 | 检查当前模型的权限、密钥、剩余额度和请求频率。 |
-| 看不到翻译菜单 | 检查 YK 插件是否启用，展开文献条目，右键已下载到本机的原文 PDF 附件。 |
+| 下载中断，窗口退出 | 检查磁盘空间、目录写入权限和网络，恢复后再双击启动文件。完整资源会复用。[排查下载问题](./faq/network.md) |
+| 检查连接失败或版本不对 | 将窗口显示的地址填入「服务器地址」。默认是 `http://127.0.0.1:8891`，端口被占用时可能变化。普通模式会尝试查找匹配的本机服务，账号池模式须手动填写实际地址。 |
+| 连接成功，仍在准备环境 | 在浏览器中打开服务地址，查看「环境自检与排障」。也可在地址后加 `/health` 查看 `nextPreparation`。`preparing` 表示正在准备，`ready` 表示就绪，`retry-on-demand` 表示翻译时会重试。插件地址里不要加 `/health`。 |
+| 已就绪，试译却失败 | 看[模型与额度](./faq/translation-service.md)或[原文和附件问题](./faq/plugin-features.md)。 |
 
 ## 其他平台和部署方式
 
-macOS 使用 `Start-Server-macOS.command`，Linux 使用 `Start-Server-Linux.desktop`。若桌面无法直接运行，可在 `server` 目录执行 `sh ./Start-Server.command`。这两个平台需要 Rust、Cargo 和系统编译工具来构建 YK 版 BabelDOC。安装器会自动准备 Python 和其余依赖。
+macOS 运行 `Start-Server-macOS.command`，Linux 运行 `Start-Server-Linux.desktop`。也可在解压后的 `server` 目录执行 `sh ./Start-Server.command`。这两个平台需要 Rust、Cargo 和系统编译工具来构建 YK 版 BabelDOC。启动器会准备 Python 和其余依赖。
 
-若团队已有可信的 YK Server，只需安装 XPI，在「服务连接」填写管理员提供的地址。容器用户见 [Docker 部署](./docker.md)。
+团队已有可信的 YK 服务时，安装 XPI 后在「服务连接」填管理员提供的地址。远程服务会收到原文 PDF 和本次翻译需要的配置，请确认有权使用。账号池仅支持本机。容器用户见 [Docker 部署](./docker.md)。
 
-仍有问题时，请在 [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues) 提供系统、Zotero、插件和服务版本，以及复现步骤和脱敏后的首条错误。请勿附密钥、完整配置或私人文献。
-
-[配置说明](./configuration.md) · [引擎环境维护](./package-update.md) · [让 Agent 协助安装](./agent-install.md)
+[按阶段排查](./faq/by-stage.md) · [环境维护](./package-update.md) · [让助手协助安装](./agent-install.md) · [反馈问题](./faq/asking-questions.md)
