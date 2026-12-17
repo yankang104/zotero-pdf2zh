@@ -525,7 +525,9 @@ class Config:
     def runtime_config_file(self, source_file):
         # Each subprocess reads its own immutable settings until it exits.
         # The private temporary directory also confines API credentials.
-        with tempfile.TemporaryDirectory(prefix="pdf2zh-config-") as directory:
+        lease = getattr(self, 'pool_lease', None)
+        prefix = f'pdf2zh-config-{lease.task_id}-' if lease else 'pdf2zh-config-'
+        with tempfile.TemporaryDirectory(prefix=prefix) as directory:
             path = Path(directory) / Path(source_file).name
             if self.engine == pdf2zh_next:
                 # Send the legacy watermark preference in the child environment.

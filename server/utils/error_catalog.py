@@ -135,6 +135,12 @@ ERROR_RULES: list[dict] = [
         ),
     ),
     _rule(
+        "API_QUEUE_TIMEOUT",
+        "账号池排队超时，未能及时分配到可用账号。",
+        "请稍后重试，或减少同时翻译的论文数量。",
+        lambda _message, lower: "queue_timeout" in lower,
+    ),
+    _rule(
         "API_RATE_LIMIT",
         "模型服务商限制了这次请求（HTTP 429 / 限流）。",
         "先检查服务商额度。额度充足时，降低 QPS 或并行任务数后再试。",

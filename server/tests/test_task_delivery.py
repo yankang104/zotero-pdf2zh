@@ -111,8 +111,10 @@ class TaskDeliveryTests(TestCase):
         self.enterContext(patch.dict(server.config_path, pdf2zh_next=str(source)))
         self.enterContext(patch("utils.execute.supports_translation_report", return_value=supported, create=True))
         self.commands = []
+        self.launches = []
 
         def run(cmd, env, task_id, *size):
+            self.launches.append((cmd, env))
             self.commands.append(cmd)
             job = Path(cmd[cmd.index("--output") + 1])
             for kind in ("mono", "dual"):
@@ -379,6 +381,7 @@ class TaskDeliveryTests(TestCase):
         self.wait_for_cleanup(len(task_ids))
         self.assertEqual(first.status_code, 200)
         self.assertEqual(replay.json["taskId"], first.json["taskId"])
+        self.assertTrue(replay.json["canCancel"])
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(self.started, [first.json["taskId"]])
 
@@ -580,6 +583,46 @@ class TaskDeliveryTests(TestCase):
             self.assertTrue(log["reportText"])
             self.assertEqual(self.submit(route="/crop", asynchronous=False).json["status"], "success")
 
+    def test_pool_replay_requires_current_authorization_even_when_queue_is_full(self):
+        config = Path(__file__).resolve().parents[1] / 'config' / 'account_pools.json.example'
+        pools = server.AccountPools(json.loads(config.read_text(encoding='utf-8')), port=8891,
+                                    key_resolver=lambda name: 'offline-' + name)
+        self.translator.account_pools = pools
+        params = dict(request_id=uuid4().hex, accountPool=dict(id='lab', libraryId=1, splitBatches=False))
+        with patch.object(server, 'pool_runtime_available', return_value=True):
+            try:
+                self.client.environ_base['HTTP_AUTHORIZATION'] = 'Bearer ' + pools.client_token
+                original = self.submit(**params)
+                self.assertEqual(original.status_code, 200, original.json)
+                self.assertEqual(self.submit().status_code, 200)
+                self.client.environ_base.pop('HTTP_AUTHORIZATION')
+                self.assertEqual(self.submit(**params).status_code, 403)
+                self.client.environ_base['HTTP_AUTHORIZATION'] = 'Bearer ' + pools.client_token
+                replay = self.submit(**params)
+                self.assertEqual(replay.json['taskId'], original.json['taskId'])
+                self.assertTrue(replay.json['canCancel'])
+            finally:
+                self.release.set()
+            self.wait_for_cleanup(2)
+            self.assertEqual(len(self.started), 2)
+
+    def test_ordinary_next_keeps_layout_cache_without_inheriting_pool_slots(self):
+        self.use_next_runtime(dict(outcome='complete', translated=1, unresolved=0, pages=[]))
+        self.translator.account_pools = SimpleNamespace(layout_concurrency=2)
+        with patch.dict('os.environ', {
+            'ZOTERO_PDF2ZH_JOB_DIR': 'stale', 'ZOTERO_PDF2ZH_LAYOUT_LOCK': 'stale.lock',
+            'ZOTERO_PDF2ZH_LAYOUT_SLOTS': '2', 'ZOTERO_PDF2ZH_LAYOUT_CACHE': 'stale-cache',
+        }):
+            response = self.submit(asynchronous=False, layoutLibraryId=7)
+        self.assertEqual(response.status_code, 200, response.json)
+        cmd, env = self.launches[0]
+        self.assertNotIn('--pool-task-id', cmd)
+        self.assertNotIn('ZOTERO_PDF2ZH_JOB_DIR', env)
+        self.assertNotIn('ZOTERO_PDF2ZH_LAYOUT_SLOTS', env)
+        self.assertNotIn('ZOTERO_PDF2ZH_LAYOUT_LOCK', env)
+        self.assertEqual(Path(env['ZOTERO_PDF2ZH_LAYOUT_STATE']), Path(self.output, '.task-state'))
+        self.assertRegex(env['ZOTERO_PDF2ZH_LAYOUT_CACHE'], r'^7-[a-f0-9]{64}$')
+
     def test_queue_rejects_excess_jobs_before_staging_them(self):
         try:
             request_id = uuid4().hex
@@ -590,7 +633,9 @@ class TaskDeliveryTests(TestCase):
                     with self.subTest(route=route):
                         self.assertEqual(self.submit(route=route).status_code, 429)
                 retry_id = uuid4().hex
-                self.assertEqual(self.submit(request_id=retry_id).status_code, 429)
+                full = self.submit(request_id=retry_id)
+                self.assertEqual(full.status_code, 429)
+                self.assertGreater(int(full.headers["Retry-After"]), 0)
                 replay = self.submit(request_id=request_id)
                 self.assertEqual(replay.json["taskId"], first.json["taskId"])
             self.assertEqual(first.status_code, 200)

@@ -2,19 +2,19 @@
 # guaguastandup
 # zotero-pdf2zh
 import os
-import getpass
-import warnings
 from flask import Flask, request, jsonify, send_file, Response, g
 from werkzeug.exceptions import ClientDisconnected, RequestEntityTooLarge
 from werkzeug.serving import WSGIRequestHandler
 import base64
 import hashlib
 import subprocess
+import math
 import json, toml
 import shutil
 import tempfile
 from pathlib import Path
 from functools import partial
+from contextlib import nullcontext
 from pypdf import PdfReader
 from utils.venv import VirtualEnvManager
 from utils.asset_warmup import AssetWarmup
@@ -48,7 +48,7 @@ from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
 from utils.task_manager import TaskRequestConflict, task_manager
 from utils.job_queue import JobQueue
-from utils.account_pool import AccountPools, Denied, POOL_PREFIX
+from utils.account_pool import AccountPools, Denied, POOL_PREFIX, queue_deadline, take_pool_keys
 from utils.execute import pool_runtime_available
 from utils.error_catalog import classify_error_blob, error_info, record_unknown_error
 from utils.doctor_service import run_server_doctor, task_diagnostic_report
@@ -129,7 +129,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.12"
+__version__ = "4.2.13"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -288,25 +288,6 @@ def pool_configured(folder, host):
     return host in ('127.0.0.1', '::1', 'localhost') and (Path(folder) / 'account_pools.json').is_file()
 
 
-def take_pool_keys(env):
-    # Remove these before any environment checks or engine subprocesses run.
-    keys = {k: env.pop(k) for k in tuple(env) if k.upper().startswith('ZOTERO_POOL_KEY_')}
-
-    def resolve(name):
-        if keys.get(name):
-            return keys[name]
-        if not sys.stdin or not sys.stdin.isatty():
-            return ''
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter('error', getpass.GetPassWarning)
-                return getpass.getpass(f'请输入 {name}（输入时不显示） / API key: ')
-        except (getpass.GetPassWarning, EOFError, OSError):
-            return ''
-
-    return resolve
-
-
 class PDFTranslator:
 
     def __init__(self, args, *, pool_key_resolver=None):
@@ -314,6 +295,8 @@ class PDFTranslator:
         self._args = args
         self.warmup = None
         self.account_pools = None
+        self._event_lock = threading.Lock()
+        self._event_until = 0.0
         host = getattr(args, 'host', '127.0.0.1')
         if host in ('127.0.0.1', '::1', 'localhost') and getattr(args, 'port', None):
             try:
@@ -433,22 +416,25 @@ class PDFTranslator:
         # 新增：提示音音频路由
         self.app.add_url_rule('/bo.mp3', 'notification_sound', self.notification_sound)
 
-    @staticmethod
-    def _local_pool_client():
+    def _local_pool_client(self):
         return (request.remote_addr in ('127.0.0.1', '::1')
-                and request.headers.get('Origin') in (None, 'null', 'chrome://zotero'))
+                and request.headers.get('Origin') in (None, 'chrome://zotero')
+                and self.account_pools is not None
+                and self.account_pools.accepts_client(request.headers.get('Authorization', '')))
 
     def pool_catalog(self):
         if not self._local_pool_client():
             return jsonify(status='error'), 403
-        if not self.account_pools:
-            return jsonify(status='error'), 404
-        return jsonify(status='ok', pools=self.account_pools.catalog()), 200, {'Cache-Control': 'no-store'}
+        enabled = pool_runtime_available(self._args, getattr(self, 'env_manager', None))
+        return jsonify(status='ok', pools=self.account_pools.catalog(), accountPool=enabled,
+                       multiAccountPool=enabled, layoutConcurrency=self.account_pools.layout_concurrency
+                       ), 200, {'Cache-Control': 'no-store'}
 
     def pool_completion(self, task_id):
         # A callback runs on this HTTP request's thread. Taking a PDF slot here
         # would deadlock when every slot is waiting for its model response.
         try:
+            deadline = queue_deadline(request.headers)
             if (not self.account_pools or request.remote_addr not in ('127.0.0.1', '::1')
                     or 'Origin' in request.headers):
                 raise Denied(401, 'invalid_job')
@@ -459,13 +445,20 @@ class PDFTranslator:
                 data = json.loads(request.get_data(cache=False))
             except (ValueError, RecursionError, ClientDisconnected):
                 raise Denied(400, 'invalid_model_request') from None
-            content = job.forward(data, request.headers.get('X-PDF2zh-Batch') == '1')
+            content = job.forward(data, request.headers.get('X-PDF2zh-Batch') == '1', deadline=deadline)
             return Response(content, mimetype='application/json')
         except Denied as exc:
-            headers = {'Retry-After': str(exc.delay)} if exc.delay is not None else {}
-            return jsonify(error={'code': exc.reason, 'message': exc.reason}), exc.status, headers
-        except (OSError, http.client.HTTPException, ValueError, TypeError):
-            return jsonify(error={'message': 'provider_unavailable'}), 502
+            status, reason, delay = exc.status, exc.reason, exc.delay
+        except (OSError, http.client.HTTPException, ValueError):
+            status, reason, delay = 502, 'provider_unavailable', None
+        except Exception:
+            status, reason, delay = 500, 'internal_error', None
+        # No URL, task id, headers, exception text or provider response in logs.
+        self.app.logger.warning('Pool callback status=%d reason=%s', status, reason)
+        headers = {'Retry-After': str(math.ceil(delay))} if delay is not None else {}
+        if reason in ('queue_timeout', 'job_cancelled'):
+            headers['x-should-retry'] = 'false'
+        return jsonify(error={'code': reason, 'message': reason}), status, headers
 
     ##################################################################
     # 健康检查端点 /health - 检查服务器状态
@@ -477,7 +470,6 @@ class PDFTranslator:
         state = warmup.state if warmup else 'on-demand'
         manager = None if state == 'preparing' else getattr(self, 'env_manager', None)
         failover, rpm = llm_features_for_runtime(self._args, manager)
-        pool_enabled = bool(getattr(self, 'account_pools', None) and pool_runtime_available(self._args, manager))
         return jsonify({
             'status': 'ok',
             'version': __version__,
@@ -491,9 +483,6 @@ class PDFTranslator:
             'supportsGlossaryUpload': True,
             'customServices': True,
             'maxConcurrentJobs': self._jobs.max_concurrent if hasattr(self, '_jobs') else 1,
-            'accountPool': pool_enabled,
-            'multiAccountPool': pool_enabled,
-            'layoutConcurrency': self.account_pools.layout_concurrency if getattr(self, 'account_pools', None) else None,
             'llmFailover': failover,
             'llmRpm': rpm,
             'llmFailoverServices': FAILOVER_SERVICES if failover else [],
@@ -529,17 +518,28 @@ class PDFTranslator:
         return task
 
     def _current_tasks(self):
-        return [self._with_pool_usage(task) for task in task_manager.get_active_tasks_list()]
+        tasks = task_manager.get_active_tasks_list()
+        if pools := getattr(self, 'account_pools', None):
+            usage = pools.active_snapshots(t['taskId'] for t in tasks if t.get('active'))
+            for task in tasks:
+                if task.get('taskId') in usage:
+                    task['poolUsage'] = usage[task['taskId']]
+        return tasks
+
+    def _event_frame(self):
+        # All subscribers share at most one snapshot and serialization per second.
+        with self._event_lock:
+            if time.monotonic() >= self._event_until:
+                data = {'type': 'tasks', 'data': self._current_tasks()}
+                self._event_data = f"data: {json.dumps(data)}\n\n"
+                self._event_until = time.monotonic() + 1
+            return self._event_data
 
     def events(self):
         def generate():
             while True:
                 try:
-                    tasks_data = {
-                        'type': 'tasks',
-                        'data': self._current_tasks()
-                    }
-                    yield f"data: {json.dumps(tasks_data)}\n\n"
+                    yield self._event_frame()
                     time.sleep(1)  # 每秒推送一次
                 except GeneratorExit:
                     break
@@ -753,8 +753,14 @@ class PDFTranslator:
         if plan:
             config.service = plan.name
             config.pool_plan = plan
-            config.layout_lock = str(Path(output_folder).resolve() / '.layout.lock')
-            config.layout_concurrency = self.account_pools.layout_concurrency
+            config.warnings.append('账号池使用独立配置，已忽略服务端 config.toml 中的自定义设置。')
+        if config.engine == pdf2zh_next:
+            state = Path(output_folder).resolve() / '.task-state'
+            state.mkdir(parents=True, exist_ok=True)
+            config.layout_state_dir = str(state)
+            if plan:
+                config.layout_lock = str(state / 'layout.lock')
+                config.layout_concurrency = self.account_pools.layout_concurrency
         # 插件未下发 API Key 时会静默复用 config 文件里的旧 Key，这里提前提示。
         config.detect_saved_credential_reuse(config_path.get(config.engine))
         if 'glossaryCsv' in data:
@@ -780,6 +786,13 @@ class PDFTranslator:
         else:
             config.job_files = _JobFiles(output_folder, file_name)
             if config.engine == pdf2zh_next:
+                library = plan.library if plan else data.get('layoutLibraryId')
+                # Cache only local jobs with an explicit library. The caller never supplies a path.
+                if (type(library) is int and 0 < library < 2**53 and not config.ignore_cache
+                        and request.remote_addr in ('127.0.0.1', '::1')
+                        and request.headers.get('Origin') in (None, 'chrome://zotero')
+                        and getattr(self._args, 'host', '127.0.0.1') in ('127.0.0.1', 'localhost', '::1')):
+                    config.layout_cache_key = f'{library}-{hashlib.sha256(decoded).hexdigest()}'
                 # Next opts into recovery only after the engine and its report succeed.
                 config.job_files.allow_recovery(())
             base = str(config.job_files.directory)
@@ -961,7 +974,11 @@ class PDFTranslator:
                     return jsonify({
                         'status': 'error', 'errorType': 'JobQueueFull',
                         'message': '翻译队列已满。请等待已提交的任务完成后重试。',
-                    }), 429
+                    }), 429, {'Retry-After': '10'}
+                # A replay bypasses process_request. Authenticate it before looking up its task.
+                data = request.get_json(silent=True) if translation else None
+                if isinstance(data, dict) and 'accountPool' in data and not self._local_pool_client():
+                    return jsonify(status='error', message='账号池需要本机授权，请重新检查连接。'), 403
                 if request_id and not re.fullmatch(r'[a-zA-Z0-9_-]{22,64}', request_id):
                     raise ValueError('无效的翻译请求编号。')
                 async_job = self._client_wants_async_job()
@@ -971,7 +988,8 @@ class PDFTranslator:
                     digest = hashlib.sha256(request.get_data()).hexdigest()
                     original = task_manager.claim_request(request_id, digest, task_id)
                     if original != task_id:
-                        return jsonify({'status': 'accepted', 'taskId': original}), 200
+                        existing = task_manager.get_task_record(original) or {}
+                        return jsonify(status='accepted', taskId=original, canCancel=bool(existing.get('canCancel'))), 200
 
                 start_time = datetime.now()
                 input_path, config = self.process_request(task_id if translation else None)
@@ -1091,7 +1109,7 @@ class PDFTranslator:
             # Decoding again would reinterpret literal names such as "%2F.pdf"
             # and break cross-platform downloads.
             filename = os.path.basename(filename or '')
-            if not filename or filename in {'.', '..'}:
+            if not filename.lower().endswith(('.pdf', '.glossary.csv')):
                 return jsonify({'status': 'error', 'message': 'Invalid path'}), 400
             base = os.path.abspath(output_folder)
             full = os.path.abspath(os.path.join(output_folder, filename))
@@ -1099,7 +1117,7 @@ class PDFTranslator:
             if os.path.commonpath([base, full]) != base:
                 return jsonify({'status': 'error', 'message': 'Invalid path'}), 400
 
-            if os.path.exists(full):
+            if os.path.isfile(full) and not os.path.islink(full):
                 # 如果 preview=true，则以内联方式返回（用于浏览器内预览）
                 is_preview = request.args.get('preview') == 'true'
                 return send_file(full, as_attachment=not is_preview)
@@ -1636,13 +1654,11 @@ class PDFTranslator:
         if self.warmup:
             self.warmup.start()
         try:
-            self.app.run(
-                host=host,
-                port=port,
-                debug=debug,
-                threaded=True,
-                request_handler=_QuietAccessHandler,
-            )
+            with self.account_pools.publish_client_token() if self.account_pools else nullcontext():
+                self.app.run(
+                    host=host, port=port, debug=debug, threaded=True,
+                    use_reloader=False, request_handler=_QuietAccessHandler,
+                )
         finally:
             clear_port_discovery()
             if self.warmup:
@@ -1700,7 +1716,7 @@ if __name__ == '__main__':
     parser.add_argument('--log-level', type=str.upper, choices=['DEBUG', 'INFO', 'WARNING', 'ERROR'], default='INFO')
     parser.add_argument('--log-file', default=None)
     args = parser.parse_args()
-    explicit_port = args.port is not None or pool_configured(config_folder, args.host)
+    explicit_port = args.port is not None
     if args.max_concurrent_jobs is None:
         args.max_concurrent_jobs = load_server_prefs(config_folder).get('max_concurrent_jobs', 1)
     try:
@@ -1759,7 +1775,10 @@ if __name__ == '__main__':
     elif port_action in ('fallback', 'ephemeral'):
         args.port = resolved_port
         print(f"⚠️ 默认端口 {port} 已被其他程序占用，已自动切换至空闲端口 {args.port}。")
-        print(f"使用默认地址的 YK 插件会自动查找本机服务。若连接失败，请在设置中填写 http://127.0.0.1:{args.port}。")
+        if pool_configured(config_folder, args.host):
+            print(f"账号池不会自动同步端口，请在 Zotero 设置中填写 http://127.0.0.1:{args.port}。")
+        else:
+            print(f"使用默认地址的 YK 插件会自动查找本机服务。若连接失败，请在设置中填写 http://127.0.0.1:{args.port}。")
     else:
         if args.reuse_running:
             print(f"端口 {port} 已被占用，没有可复用的 {__version__} 服务。请改用空闲端口并在 Zotero 中同步地址。")
@@ -1862,7 +1881,12 @@ if __name__ == '__main__':
         print("   1. 根据上述提示修复问题后重新启动")
         print("   2. 忽略警告继续运行（可能遇到错误）")
 
-        user_input = input("\n是否继续启动？(y/n): ").strip().lower()
+        if not sys.stdin or not sys.stdin.isatty():
+            parser.error('非交互启动检查未通过，请修复以上问题后重试。')
+        try:
+            user_input = input("\n是否继续启动？(y/n): ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            parser.error('已取消启动。')
         if user_input != 'y':
             print("👋 已取消启动，请修复问题后重试")
             sys.exit(0)

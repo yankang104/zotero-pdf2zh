@@ -13,6 +13,12 @@ from utils.error_catalog import (
 
 
 class ErrorCatalogTests(unittest.TestCase):
+    def test_pool_queue_timeout_explains_how_to_reduce_contention(self):
+        failure = classify_error_blob('Error code: 503 - queue_timeout')
+        self.assertEqual(failure['errorCode'], 'API_QUEUE_TIMEOUT')
+        self.assertIn('稍后重试', failure['hint'])
+        self.assertIn('减少', failure['hint'])
+
     def test_report_and_historical_codes_have_stable_descriptions(self):
         self.assertEqual(error_info("TRANSLATION_REPORT_INVALID"), {
             "errorCode": "TRANSLATION_REPORT_INVALID",

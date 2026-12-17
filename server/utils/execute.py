@@ -354,6 +354,27 @@ def scope_next_environment(env):
             del env[key]
 
 
+_POOL_ENV = frozenset("""
+    PATH PATHEXT SYSTEMROOT WINDIR COMSPEC SYSTEMDRIVE PROCESSOR_ARCHITECTURE NUMBER_OF_PROCESSORS
+    TEMP TMP TMPDIR HOME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA
+    PROGRAMFILES PROGRAMFILES(X86) COMMONPROGRAMFILES USERNAME USER LANG LANGUAGE LC_ALL LC_CTYPE TZ
+    VIRTUAL_ENV PYTHONPATH PYTHONUTF8 PYTHONIOENCODING PYTHONUNBUFFERED PYTHONDONTWRITEBYTECODE
+    PYTHONNOUSERSITE LD_LIBRARY_PATH DYLD_LIBRARY_PATH XDG_CACHE_HOME HF_HOME OMP_NUM_THREADS
+    OPENBLAS_NUM_THREADS MKL_NUM_THREADS FORCE_COLOR FORCE_TERMINAL TERM COLUMNS LINES
+""".split())
+
+
+def clean_job_environment(parent, extra, *, pooled=False):
+    env = {k: v for k, v in parent.items() if (not pooled or k.upper() in _POOL_ENV)
+           and not k.upper().startswith('ZOTERO_POOL_KEY_') and k.upper() not in {
+               'ZOTERO_PDF2ZH_JOB_DIR', 'ZOTERO_PDF2ZH_LAYOUT_LOCK', 'ZOTERO_PDF2ZH_LAYOUT_SLOTS',
+               'ZOTERO_PDF2ZH_LAYOUT_CACHE', 'ZOTERO_PDF2ZH_LAYOUT_STATE'}}
+    env.update(extra or {})
+    if pooled:
+        env['NO_PROXY'] = '127.0.0.1,localhost,::1'
+    return env
+
+
 def execute_with_progress(
     cmd, task_id, args, env_manager, extra_env=None, *, replace_api_config=False,
     translation_report=None, requires_rpm=False,
@@ -379,20 +400,9 @@ def execute_with_progress(
         # venv env is copied from os.environ and would undo COLUMNS/LINES.
         _apply_terminal_size_env(final_env, child_cols, child_rows)
 
-    for key in tuple(final_env):
-        if key.upper().startswith('ZOTERO_POOL_KEY_') or key in (
-            'ZOTERO_PDF2ZH_JOB_DIR', 'ZOTERO_PDF2ZH_LAYOUT_LOCK', 'ZOTERO_PDF2ZH_LAYOUT_SLOTS',
-        ):
-            del final_env[key]
-    if extra_env:
-        final_env.update(extra_env)
-    pooled = 'ZOTERO_PDF2ZH_JOB_DIR' in final_env
-    if pooled:
-        for key in tuple(final_env):
-            name = key.upper().replace('-', '_')
-            if (name.startswith(('OPENAI_', 'AZURE_OPENAI_', 'ANTHROPIC_', 'PDF2ZH_'))
-                    and name != 'PDF2ZH_WATERMARK_OUTPUT_MODE'):
-                del final_env[key]
+    pooled = '--pool-task-id' in cmd
+    delegated_next = final_env.get('ZOTERO_PDF2ZH_DELEGATED_NEXT') == '1'
+    final_env = clean_job_environment(final_env, extra_env, pooled=pooled)
 
     # DeepSeek V4 is special: the plugin stores the user's choice in generic
     # extraData, while pdf2zh_next 2.9+ exposes that choice as explicit CLI
@@ -400,7 +410,7 @@ def execute_with_progress(
     # flags before any translation/API request begins.
     delegated = (
         not args.enable_venv and cmd[0] == "pdf2zh_next"
-        and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
+        and delegated_next
     )
     if cmd[0] == "pdf2zh_next":
         scope_next_environment(final_env)
@@ -437,7 +447,14 @@ def execute_with_progress(
     if sys.platform != "win32":
         _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
     else:
-        _execute_with_pipes(final_cmd, final_env, task_id)
+        standby = vars(env_manager).get('next_standby') if args.enable_venv and env_manager else None
+        if standby is not None and cmd[0] == 'pdf2zh_next':
+            try:
+                _execute_with_pipes(final_cmd, final_env, task_id, standby=standby)
+            finally:
+                standby.refill()
+        else:
+            _execute_with_pipes(final_cmd, final_env, task_id)
     return report_requested
 
 
@@ -587,16 +604,18 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         )
 
 
-def _execute_with_pipes(final_cmd, final_env, task_id):
+def _execute_with_pipes(final_cmd, final_env, task_id, *, standby=None):
     """Capture both Windows child streams for progress and terminal diagnostics."""
     # The private render needs room for Rich's longest stage names and counts.
     # Cursor updates are consumed below, so the visible window can stay narrow.
     env = {**final_env, "COLUMNS": "160", "PYTHONIOENCODING": "utf-8", "TTY_INTERACTIVE": "1"}
     _check_cancelled(task_id)
-    process = subprocess.Popen(
-        final_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0,
-        start_new_session=os.name != 'nt',
-    )
+    process = standby.take(final_cmd, env) if standby is not None else None
+    if process is None:
+        process = subprocess.Popen(
+            final_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0,
+            start_new_session=os.name != 'nt',
+        )
     finished = threading.Event()
     report_lock = threading.Lock()
     last_progress = -1
@@ -637,10 +656,9 @@ def _execute_with_pipes(final_cmd, final_env, task_id):
             for line in _engine_lines(iter(lambda: pipe.read(4096), b"")):
                 handle(line, stream)
 
-    readers = [
-        threading.Thread(target=drain, args=(process.stdout, sys.stdout), daemon=True),
-        threading.Thread(target=drain, args=(process.stderr, sys.stderr), daemon=True),
-    ]
+    readers = [threading.Thread(target=drain, args=(process.stdout, sys.stdout), daemon=True)]
+    if process.stderr is not None:
+        readers.append(threading.Thread(target=drain, args=(process.stderr, sys.stderr), daemon=True))
     for reader in readers:
         reader.start()
     try:

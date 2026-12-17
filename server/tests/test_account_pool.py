@@ -2,6 +2,7 @@
 
 import json
 import socket
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -39,7 +40,8 @@ def test_release_keys_are_removed_before_children_and_only_prompt_in_terminal(mo
     assert resolve('ZOTERO_POOL_KEY_A') == 'offline-A'
     assert not resolve('ZOTERO_POOL_KEY_B')
     monkeypatch.setattr(server.sys, 'stdin', SimpleNamespace(isatty=lambda: True))
-    monkeypatch.setattr(server.getpass, 'getpass', lambda prompt: 'offline-B' if 'ZOTERO_POOL_KEY_B' in prompt else '')
+    import getpass
+    monkeypatch.setattr(getpass, 'getpass', lambda prompt: 'offline-B' if 'ZOTERO_POOL_KEY_B' in prompt else '')
     assert resolve('ZOTERO_POOL_KEY_B') == 'offline-B'
     assert env == {'OTHER': 'keep'}
 
@@ -146,13 +148,25 @@ def upstream():
             if prompt == 'hold':
                 entered.set()
                 release.wait(5)
-            code = {'auth': 401, 'slow': 429, 'quota': 429, 'balance': 429, 'bad': 400}.get(prompt, 200)
+            code = {'auth': 401, 'slow': 429, 'quota': 429, 'balance': 429, 'bad': 400, 'forbidden': 403, 'bad-key': 403, 'payment': 402}.get(prompt, 200)
             if prompt == 'limited-A' and self.headers['Authorization'] == 'Bearer offline-A':
                 code = 429
+            if prompt == 'unavailable':
+                code = 503
+            if prompt == 'disconnect':
+                return
+            if prompt == 'timeout':
+                release.wait(2)
+                return
             self.send_response(code)
             if code == 429:
                 self.send_header('Retry-After', '120' if prompt in ('slow', 'limited-A') else '3')
             self.end_headers()
+            if prompt in ('non-json', 'oversized'):
+                self.wfile.write(b'x' * (16 * 1024**2 + 1) if prompt == 'oversized' else b'not-json')
+                return
+            if prompt == 'limit':
+                prompt = str(body.get('max_tokens'))
             data = {'choices': [{'message': {'content': prompt}}], 'usage': {'total_tokens': 19}}
             if code != 200:
                 data = {
@@ -161,6 +175,8 @@ def upstream():
                         'message': 'secret-upstream-body',
                     }
                 }
+                if prompt == 'bad-key':
+                    data['error']['type'] = 'invalid_api_key'
                 if prompt == 'balance':
                     data['error']['message'] = 'Insufficient balance: secret-upstream-body'
             self.wfile.write(json.dumps(data).encode())
@@ -269,20 +285,25 @@ def test_multi_catalog_only_lists_public_descriptions_for_local_plugin(combined,
     import server
     monkeypatch.setattr(server, 'pool_runtime_available', lambda *_: True)
     client = service.app.test_client()
-    assert client.get('/health').json['multiAccountPool'] is True
+    assert 'multiAccountPool' not in client.get('/health').json
     path = '/api/account-pools'
     assert client.get(path, headers={'Origin': 'https://example.org'}).status_code == 403
     assert client.get(path, environ_base={'REMOTE_ADDR': '192.0.2.1'}).status_code == 403
-    reply = client.get(path, headers={'Origin': 'chrome://zotero'})
+    assert client.get(path).status_code == 403
+    headers = {'Authorization': 'Bearer ' + combined.client_token}
+    assert client.get(path, headers={**headers, 'Origin': 'null'}).status_code == 403
+    reply = client.get(path, headers={**headers, 'Origin': 'chrome://zotero'})
     assert reply.status_code == 200
-    assert reply.json['pools'][0] == {'id': 'one', 'model': 'same', 'allowBatchSplit': True, 'memberCount': 2}
-    assert all(set(p) == {'id', 'model', 'allowBatchSplit', 'memberCount'} for p in reply.json['pools'])
+    assert reply.json['multiAccountPool'] and reply.json['accountPool']
+    assert reply.json['pools'][0] == {'libraryIds': [7], 'id': 'one', 'model': 'same', 'allowBatchSplit': True, 'memberCount': 2}
+    assert all(set(p) == {'id', 'model', 'allowBatchSplit', 'memberCount', 'libraryIds'} for p in reply.json['pools'])
     assert 'offline-' not in reply.text and upstream[0] not in reply.text
 
 
 def test_multi_validation_is_atomic_and_never_broadens_library_access(combined, service, upstream):
     import base64
     client = service.app.test_client()
+    client.environ_base['HTTP_AUTHORIZATION'] = 'Bearer ' + combined.client_token
     for name, reason in [('private', '资料库'), ('fixed', '分流'), ('different', '模型'), ('unknown', '账号池')]:
         with pytest.raises(ValueError, match=reason):
             combined.select(multi('one', name))
@@ -435,6 +456,7 @@ def test_shared_limit_blocks_second_pdf_and_cancellation_does_not_free_the_first
                 waiting.result(0.15)
             second.cancel()
             assert waiting.result(2)[0] == 409
+            assert not manager.waiters and not second.usage
             assert [x[1] for x in seen] == ['hold']
         finally:
             release.set()
@@ -463,6 +485,92 @@ def test_shared_group_gives_every_waiting_pdf_a_turn_before_repeating(pools, ups
             release.set()
         assert all(f.result(3)[0] == 200 for f in replies)
         assert [r[1] for r in seen] == ['hold', 'b1', 'c1', 'a2', 'b2', 'a3']
+
+
+@pytest.mark.parametrize('header', ['X-PDF2zh-Read-Timeout', 'X-Stainless-Read-Timeout'])
+def test_queue_timeout_removes_waiter_without_late_send(pools, upstream, service, header):
+    _, seen, entered, release = upstream
+    manager = pools(rpm=10)
+    with job(manager, 'a') as a, job(manager, 'b') as b, ThreadPoolExecutor(2) as threads:
+        sending = threads.submit(post, a, 'hold')
+        try:
+            assert entered.wait(2)
+            waiting = threads.submit(
+                service.app.test_client().post, urlsplit(b.base_url).path + '/chat/completions',
+                headers={'Authorization': 'Bearer ' + b.token, header: '0.4'},
+                json={'model': 'same', 'messages': [{'role': 'user', 'content': 'expired'}]},
+            )
+            reply = waiting.result(2)
+            assert reply.status_code == 503 and reply.json['error']['code'] == 'queue_timeout'
+            assert reply.headers['Retry-After'] == '2' and reply.headers['x-should-retry'] == 'false'
+            assert not manager.waiters and not b.usage and len(b.primary.group.history) == 1
+        finally:
+            release.set()
+        assert sending.result(2)[0] == 200
+        assert post(b, 'next')[0] == 200
+        assert [r[1] for r in seen] == ['hold', 'next']
+
+
+def test_reassignment_shares_default_queue_deadline(combined, upstream, monkeypatch):
+    from utils import account_pool
+    clock = SimpleNamespace(monotonic=lambda: 1.0)
+    monkeypatch.setattr(account_pool, 'time', clock)
+    with combined.job(combined.select(multi('one', 'two')), 'paper') as lease:
+        send = lease.primary.send
+
+        def refused(body):
+            clock.monotonic = lambda: 61.0
+            return send(body)
+
+        monkeypatch.setattr(lease.primary, 'send', refused)
+        status, body = post(lease, 'limited-A', True)
+        assert status == 503 and b'queue_timeout' in body
+        assert len(upstream[1]) == 1 and not combined.waiters and not lease.reassignments
+
+
+@pytest.mark.parametrize('reason', ['rpm', 'rate-limit', 'probe', 'alternate-account', 'alternate-group'])
+def test_queue_wakes_as_soon_as_capacity_returns_before_deadline(pools, upstream, monkeypatch, reason):
+    from utils import account_pool
+    now = 100.0
+    manager = pools(shared=False, rpm=1)
+    monkeypatch.setattr(account_pool, 'time', SimpleNamespace(monotonic=lambda: now))
+
+    def advance(timeout):
+        nonlocal now
+        assert 0 < timeout <= 0.15 + 1e-9
+        now += timeout
+
+    monkeypatch.setattr(manager.changed, 'wait', advance)
+    with job(manager, 'paper', split=True) as lease:
+        group = lease.primary.group
+        if reason == 'rpm':
+            group.finish(group.reserve(now - 59.9, 10), 10)
+        elif reason == 'rate-limit':
+            group.resume = now + .1
+        elif reason.startswith('alternate'):
+            group.resume = now + 1
+            alternate = manager.accounts['B']
+            if reason == 'alternate-account':
+                alternate.disabled = now + .1
+            else:
+                alternate.group.exhausted = now + .1
+        else:
+            lease.primary.disabled = now
+            lease.primary.probe_retry.until = now + .1
+        lease.forward({'model': 'same', 'messages': [{'role': 'user', 'content': 'ok'}]},
+                      reason.startswith('alternate'), deadline=now + .15)
+        assert now == pytest.approx(100.1)
+        assert len(upstream[1]) == 1 and not manager.waiters
+
+
+@pytest.mark.parametrize('invalid', ['-1', '0', 'NaN', 'inf', 'invalid', '1000000'])
+def test_queue_headers_cannot_extend_budget(monkeypatch, invalid):
+    from utils import account_pool
+    monkeypatch.setattr(account_pool, 'time', SimpleNamespace(monotonic=lambda: 20.0))
+    headers = {'X-PDF2zh-Read-Timeout': invalid}
+    assert account_pool.queue_deadline(headers) == 80
+    headers['X-Stainless-Read-Timeout'] = '8'
+    assert account_pool.queue_deadline(headers) == pytest.approx(27.2)
 
 
 def test_document_binding_is_stable_and_parallel_across_independent_groups(pools, upstream):
@@ -564,13 +672,12 @@ def test_long_cooldown_returns_immediately_and_only_blocks_its_group(pools, upst
         assert [x[1] for x in upstream[1]] == ['slow', 'ok', 'split']
 
 
-def test_billing_message_exhausts_shared_group_without_echoing_details(pools, upstream):
+def test_billing_message_cannot_exhaust_shared_group_or_echo_details(pools, upstream):
     manager = pools()
     with job(manager, 'one') as first, job(manager, 'two') as second:
         status, detail = post(first, 'balance')
-        assert status == 429 and b'insufficient_quota' in detail and b'secret-upstream-body' not in detail
-        assert post(second, 'blocked')[0] == 429
-    assert len(upstream[1]) == 1
+        assert status == 429 and b'rate_limit_exceeded' in detail and b'secret-upstream-body' not in detail
+        assert not second.primary.group.exhausted
 
 
 def test_config_rejects_duplicate_keys_and_ambiguous_model_names(tmp_path, monkeypatch):
@@ -645,6 +752,8 @@ def test_translation_route_requires_local_pool_scope_and_stages_no_account_secre
     manager = server.task_manager
     monkeypatch.setenv('PDF2ZH_TERM_OPENAI_API_KEY', 'other-term-key')
     monkeypatch.setenv('PDF2ZH_DEEPSEEK_API_KEY', 'other-api-key')
+    for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'DEEPSEEK_API_KEY', 'GEMINI_API_KEY', 'DASHSCOPE_API_KEY'):
+        monkeypatch.setenv(name, 'must-not-inherit')
     source = tmp_path / 'config.toml'
     source.write_text(
         'term_openai = true\n[openai_detail]\nopenai_api_key="saved-secret"\n', encoding='utf-8'
@@ -660,13 +769,15 @@ def test_translation_route_requires_local_pool_scope_and_stages_no_account_secre
         'fileContent': base64.b64encode(b'fixture').decode(),
         'next_service': 'lab',
     }
+    assert client.post('/translate', json=data).status_code == 403
+    client.environ_base['HTTP_AUTHORIZATION'] = 'Bearer ' + service.account_pools.client_token
     for override in [
         {'llm_api': {}},
         {'llm_failover': True},
         {'accountPool': selection() | {'libraryId': 9}},
     ]:
         assert client.post('/translate', json=data | override).status_code == 400
-    assert client.post('/translate', json=data, environ_base={'REMOTE_ADDR': '192.0.2.23'}).status_code == 400
+    assert client.post('/translate', json=data, environ_base={'REMOTE_ADDR': '192.0.2.23'}).status_code == 403
     assert client.post('/crop', json=data).status_code == 400
     assert not upstream[1]
     assert client.get('/health').json['maxConcurrentJobs'] == 2
@@ -684,7 +795,12 @@ def test_translation_route_requires_local_pool_scope_and_stages_no_account_secre
         assert 'offline-A' not in str(settings) and 'offline-B' not in str(settings)
         assert not any(k.startswith('ZOTERO_POOL_KEY_') for k in env)
         assert 'PDF2ZH_TERM_OPENAI_API_KEY' not in env and 'PDF2ZH_DEEPSEEK_API_KEY' not in env
-        assert env['ZOTERO_PDF2ZH_JOB_DIR'] == str(path.parent)
+        assert 'ZOTERO_PDF2ZH_JOB_DIR' not in env
+        assert cmd[cmd.index('--pool-task-id') + 1] == task_id
+        assert task_id in path.parent.name
+        assert 'must-not-inherit' not in env.values()
+        assert env['NO_PROXY'] == '127.0.0.1,localhost,::1'
+        assert Path(env['ZOTERO_PDF2ZH_LAYOUT_LOCK']).parent == tmp_path / '.task-state'
         assert env['ZOTERO_PDF2ZH_LAYOUT_LOCK']
         assert env['ZOTERO_PDF2ZH_LAYOUT_SLOTS'] == '2'
         detail = settings['openaicompatible_detail']
@@ -708,9 +824,306 @@ def test_translation_route_requires_local_pool_scope_and_stages_no_account_secre
     assert len(captured) == 1 and not captured[0][1].exists()
     record = manager.get_task_record(captured[0][0])
     assert record['poolUsage']['accounts'] == {'A': {'requests': 1, 'tokens': 19}}
+    assert any('config.toml' in w for w in record['warnings'])
     assert record['poolUsage']['peakConcurrency'] == 1
     assert record['poolUsage']['splitBatches'] is False
     assert record['poolUsage']['bodyBatches'] == {}
     assert client.get('/api/history').json['history'][0]['poolUsage'] == record['poolUsage']
     assert 'offline-' not in str(record)
     assert len(upstream[1]) == 1
+
+
+def test_primary_prefers_shortest_cooldown_and_retry_waits(combined, upstream):
+    plan = combined.select(multi('one', 'two'))
+    a, _, c = plan.members
+    a.group.resume = time.monotonic() + 300
+    c.group.resume = time.monotonic() + 2
+    with combined.job(plan, 'shortest') as lease:
+        assert lease.primary is c
+    a.group.resume = 0
+    with combined.job(plan, 'retry') as lease:
+        c.group.resume = time.monotonic() + 0.3
+        assert post(lease, 'limited-A', True)[0] == 200
+        assert time.monotonic() >= c.group.resume
+        assert [r[0][-1] for r in upstream[1]] == ['A', 'C']
+
+
+@pytest.mark.parametrize('failure,status', [('auth', 401), ('bad-key', 403), ('payment', 429), ('quota', 429)])
+def test_circuit_recovers_with_one_probe(pools, upstream, failure, status, monkeypatch):
+    from utils import account_pool
+    clock = SimpleNamespace(monotonic=lambda: 1.0)
+    monkeypatch.setattr(account_pool, 'time', clock)
+    manager = pools()
+    manager.accounts['A'].group.concurrency = manager.accounts['A'].concurrency = 3
+    with job(manager, 'first') as lease, ThreadPoolExecutor(2) as threads:
+        assert post(lease, failure)[0] == status
+        assert post(lease, 'blocked')[0] in (401, 429)
+        assert len(upstream[1]) == 1
+        clock.monotonic = lambda: 10000.0
+        probe = threads.submit(post, lease, 'hold')
+        try:
+            assert upstream[2].wait(1)
+            other = threads.submit(post, lease, 'next')
+            with pytest.raises(TimeoutError):
+                other.result(.12)
+        finally:
+            upstream[3].set()
+        assert probe.result()[0] == other.result()[0] == 200
+        assert not lease.primary.disabled and not lease.primary.group.exhausted
+
+
+def test_permission_denial_is_not_bad_credentials(pools):
+    with job(pools(), 'first') as lease:
+        assert post(lease, 'forbidden')[0] == 403
+        assert post(lease, 'ok')[0] == 200
+
+
+@pytest.mark.parametrize('first', ['auth', 'quota'])
+@pytest.mark.parametrize('failure,status,delay', [
+    ('balance', 429, 3), ('slow', 429, 120), ('unavailable', 503, 5),
+    ('disconnect', 502, 5), ('non-json', 502, 5), ('forbidden', 403, 5),
+])
+def test_probe_temporary_failure_allows_early_recovery(pools, upstream, monkeypatch, first, failure, status, delay):
+    from utils import account_pool
+    clock = SimpleNamespace(monotonic=lambda: 1.0)
+    monkeypatch.setattr(account_pool, 'time', clock)
+    manager = pools()
+    with job(manager, 'paper') as lease:
+        account, group = lease.primary, lease.primary.group
+        assert post(lease, first)[0] in (401, 429)
+        clock.monotonic = lambda: 301.0
+        assert post(lease, failure)[0] == status
+        assert not (account.ready(301.0) and group.available(301.0, 1))
+        clock.monotonic = lambda: 301.0 + delay
+        assert account.ready(clock.monotonic()) and group.available(clock.monotonic(), 1)
+        assert post(lease, 'recovered')[0] == 200
+        assert not account.disabled and not group.exhausted and len(upstream[1]) == 3
+
+
+@pytest.mark.parametrize('first', ['auth', 'quota'])
+@pytest.mark.parametrize('again', ['bad-key', 'payment'])
+def test_probe_only_reopens_confirmed_failure_scope(pools, monkeypatch, first, again):
+    from utils import account_pool
+    clock = SimpleNamespace(monotonic=lambda: 1.0)
+    monkeypatch.setattr(account_pool, 'time', clock)
+    with job(pools(), 'paper') as lease:
+        assert post(lease, first)[0] in (401, 429)
+        clock.monotonic = lambda: 301.0
+        assert post(lease, again)[0] in (403, 429)
+        account = lease.primary
+        assert (account.disabled == 601.0) == (again == 'bad-key')
+        assert (account.group.exhausted == 601.0) == (again == 'payment')
+
+
+@pytest.mark.parametrize('first', ['auth', 'quota'])
+def test_transient_probe_backoff_is_bounded(pools, monkeypatch, first):
+    from utils import account_pool
+    now = 1.0
+    monkeypatch.setattr(account_pool, 'time', SimpleNamespace(monotonic=lambda: now))
+    manager = pools()
+    with job(manager, 'paper') as lease:
+        assert post(lease, first)[0] in (401, 429)
+        now += 300
+        account, group = lease.primary, lease.primary.group
+        for delay in (5, 10, 20, 40, 60, 60):
+            assert post(lease, 'unavailable')[0] == 503
+            assert not (account.ready(now + delay - .1) and group.available(now + delay - .1, 1))
+            now += delay
+            assert account.ready(now) and group.available(now, 1)
+        assert post(lease, 'ok')[0] == 200
+
+
+@pytest.mark.parametrize('failure', ['auth', 'quota'])
+def test_older_in_flight_success_cannot_clear_newer_refusal(pools, upstream, failure):
+    manager = pools(concurrency=2)
+    with job(manager, 'paper') as lease, ThreadPoolExecutor(1) as threads:
+        earlier = threads.submit(post, lease, 'hold')
+        try:
+            assert upstream[2].wait(2)
+            assert post(lease, failure)[0] in (401, 429)
+        finally:
+            upstream[3].set()
+        assert earlier.result(2)[0] == 200
+        assert post(lease, 'blocked')[0] == (401 if failure == 'auth' else 429)
+        assert len(upstream[1]) == 2
+
+
+@pytest.mark.parametrize('first', ['auth', 'quota'])
+def test_transient_probe_keeps_single_probe_and_allows_new_job(pools, upstream, monkeypatch, first):
+    from utils import account_pool
+    now = 1.0
+    monkeypatch.setattr(account_pool, 'time', SimpleNamespace(monotonic=lambda: now))
+    manager = pools(concurrency=3)
+    with job(manager, 'paper') as lease, ThreadPoolExecutor(2) as threads:
+        assert post(lease, first)[0] in (401, 429)
+        now += 300
+        assert post(lease, 'unavailable')[0] == 503
+        with job(manager, 'second') as second:
+            if first == 'auth':
+                assert second.primary.name == 'B' and post(second, 'unaffected')[0] == 200
+            else:
+                assert second.primary.group is lease.primary.group
+        now += 5
+        probe = threads.submit(post, lease, 'hold')
+        try:
+            assert upstream[2].wait(2)
+            other = threads.submit(post, lease, 'wait')
+            with pytest.raises(TimeoutError):
+                other.result(.12)
+        finally:
+            upstream[3].set()
+        assert probe.result(2)[0] == other.result(2)[0] == 200
+        assert not lease.primary.probe_retry.backoff and not lease.primary.group.probe_retry.backoff
+
+
+@pytest.mark.parametrize('ms', ['NaN', 'invalid', 'inf', ''])
+def test_invalid_retry_milliseconds_preserve_seconds(ms):
+    from utils.account_pool import _retry_after
+    assert _retry_after({'retry-after-ms': ms, 'Retry-After': '5'}) == 5
+
+
+@pytest.mark.parametrize('suffix', ['/路径', '/a b', '/a\tb', '/a\n', '/\x7f', '/bad%zz'])
+def test_load_rejects_invalid_endpoint_path(tmp_path, suffix):
+    sample = Path(__file__).resolve().parents[1] / 'config' / 'account_pools.json.example'
+    config = json.loads(sample.read_text(encoding='utf-8'))
+    config['accounts']['A']['baseUrl'] = 'https://example.org' + suffix
+    (tmp_path / 'account_pools.json').write_text(json.dumps(config))
+    with pytest.raises(ValueError):
+        AccountPools.load(tmp_path, key_resolver=lambda name: name)
+
+
+def test_tpm_reserves_and_sends_lowest_output_limit(combined, upstream):
+    plan = combined.select(multi('one', 'two'))
+    for member in plan.members:
+        member.group.tpm = 2300
+    with combined.job(plan, 'limit') as lease:
+        status, body = post(lease, 'limit', True)
+        assert status == 200 and json.loads(body)['choices'][0]['message']['content'] == '2048'
+        assert lease.primary.group.tokens == 19
+        assert post(lease, '长' * 1000, True)[0] == 400
+        assert len(upstream[1]) == 1
+
+
+@pytest.mark.parametrize('failure', ['disconnect', 'timeout', 'non-json', 'oversized'])
+def test_uncertain_response_never_reassigned(combined, upstream, failure, monkeypatch):
+    from utils import account_pool
+    if failure == 'timeout':
+        client = account_pool.http.client.HTTPConnection
+        monkeypatch.setattr(account_pool.http.client, 'HTTPConnection',
+                            lambda host, port, **kwargs: client(host, port, timeout=.15))
+    with combined.job(combined.select(multi('one', 'two')), 'test') as lease:
+        status, body = post(lease, failure, True)
+        assert status == 502 and json.loads(body)['error']['code']
+        assert len(upstream[1]) == 1 and not lease.primary.group.active
+
+
+@pytest.mark.parametrize('raw', [b'NaN', b'1e999', b'{}', b'null', b'[]'])
+def test_callback_rejects_malformed_prompt_before_forwarding(pools, service, upstream, raw):
+    with job(pools(), 'one') as lease:
+        response = service.app.test_client().post(urlsplit(lease.base_url).path + '/chat/completions',
+            headers={'Authorization': 'Bearer ' + lease.token},
+            data=b'{"model":"same","messages":[{"role":"user","content":' + raw + b'}]}')
+        assert response.status_code == 400 and response.json['error']['code'] == 'invalid_model_request'
+        assert not upstream[1]
+
+
+def test_local_client_token_rotates_and_cleans_up_only_its_own_file(pools, tmp_path):
+    import stat
+    one, two = pools(), pools()
+    assert one.client_token != two.client_token
+    with one.publish_client_token(tmp_path) as first:
+        assert first.read_text() == one.client_token
+        if __import__('os').name != 'nt':
+            assert stat.S_IMODE(first.stat().st_mode) == 0o600
+        first.write_text(two.client_token)
+    assert first.read_text() == two.client_token
+    with two.publish_client_token(tmp_path) as second:
+        assert second == first
+    assert not second.exists()
+
+
+def test_private_files_are_not_downloadable(service, tmp_path):
+    client = service.app.test_client()
+    for name in ('.layout.lock', 'task.sqlite3', 'other.csv', 'log.txt', 'config.toml'):
+        (tmp_path / name).write_text('private')
+        assert client.get('/translatedFile/' + name).status_code in (400, 404)
+    for name in ('paper.PDF', 'paper.glossary.csv'):
+        (tmp_path / name).write_text('ok')
+        with client.get('/translatedFile/' + name) as response:
+            assert response.status_code == 200
+
+
+def test_standalone_keeps_normal_proxy_and_removes_stale_job(monkeypatch):
+    from utils import next_engine
+    monkeypatch.setenv('ZOTERO_PDF2ZH_JOB_DIR', 'stale')
+    monkeypatch.setenv('ZOTERO_POOL_KEY_A', 'private')
+    monkeypatch.setenv('HTTPS_PROXY', 'normal-proxy')
+    captured = {}
+    monkeypatch.setattr(next_engine.subprocess, 'run', lambda *a, **kw: captured.update(kw['env']))
+    monkeypatch.setattr(next_engine.subprocess, 'CREATE_NO_WINDOW', 0, raising=False)
+    next_engine._run_standalone(['pdf2zh_next'], SimpleNamespace(winexe_path='fake.exe', winexe_attach_console=False), {}, False)
+    assert captured['HTTPS_PROXY'] == 'normal-proxy'
+    assert 'ZOTERO_PDF2ZH_JOB_DIR' not in captured and 'ZOTERO_POOL_KEY_A' not in captured
+
+
+def test_sse_shares_a_snapshot_between_subscribers(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr(service, '_current_tasks', lambda: calls.append(1) or [])
+    with service.app.test_client() as client:
+        with client.get('/events', buffered=False) as a, client.get('/events', buffered=False) as b:
+            assert next(a.response) == next(b.response)
+            assert len(calls) == 1
+
+
+@pytest.mark.parametrize('field,value', [
+    ('layoutConcurrency', 3), ('quotaGroups.shared.rpm', True), ('quotaGroups.shared.tpm', -1),
+    ('accounts.A.apiKeyEnv', 'OTHER'), ('accounts.A.quotaGroupId', 'missing'),
+    ('accounts.A.concurrency', 257), ('accounts.A.baseUrl', 'http://example.org/v1'),
+    ('accounts.A.baseUrl', 'https://example.org/v1?query=private'), ('accounts.A.unexpected', 'private'),
+    ('pools.lab.libraryIds', [False]), ('pools.lab.accounts', ['A', 'A']), ('pools.lab.accounts', ['missing']),
+    ('pools.lab.allowBatchSplit', 'true'), ('pools.lab.maxOutputTokens', 0), ('pools.lab.model', ' '),
+])
+def test_configuration_rejects_invalid_fields_without_echoing_values(tmp_path, field, value):
+    sample = Path(__file__).resolve().parents[1] / 'config' / 'account_pools.json.example'
+    raw = json.loads(sample.read_text(encoding='utf-8'))
+    *parents, name = field.split('.')
+    obj = raw
+    for part in parents:
+        obj = obj[part]
+    obj[name] = value
+    (tmp_path / 'account_pools.json').write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match='account_pools.json') as caught:
+        AccountPools.load(tmp_path, key_resolver=lambda name: 'private-' + name)
+    assert 'private' not in str(caught.value)
+
+
+@pytest.mark.parametrize('failure', [KeyError, RecursionError])
+def test_callback_unexpected_failures_are_json_and_redacted(pools, service, monkeypatch, failure):
+    from unittest.mock import Mock
+    warning = Mock()
+    monkeypatch.setattr(service.app.logger, 'warning', warning)
+    with job(pools(), 'sensitive-task') as lease:
+        monkeypatch.setattr(lease, 'forward', Mock(side_effect=failure('private-detail')))
+        status, body = post(lease, 'private-text')
+        assert status == 500 and json.loads(body)['error']['code'] == 'internal_error'
+        warning.assert_called_once_with('Pool callback status=%d reason=%s', 500, 'internal_error')
+        for value in ('private-detail', 'private-text', lease.token, lease.task_id):
+            assert value not in str(warning.call_args) + body.decode()
+
+
+@pytest.mark.parametrize('failure', [EOFError, KeyboardInterrupt, OSError, 'warning'])
+def test_hidden_input_failure_never_falls_back_to_plain_text(monkeypatch, failure):
+    import getpass
+    import sys
+    import warnings
+    import server
+
+    def hidden(prompt):
+        if failure == 'warning':
+            warnings.warn('cannot hide input', getpass.GetPassWarning)
+            pytest.fail('continued with visible input')
+        raise failure()
+
+    monkeypatch.setattr(sys, 'stdin', SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(getpass, 'getpass', hidden)
+    assert server.take_pool_keys({})('ZOTERO_POOL_KEY_A') == ''

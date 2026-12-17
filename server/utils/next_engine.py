@@ -14,7 +14,7 @@ from utils.deepseek_thinking import FLASH_PATCH_FLAG, is_deepseek_flash_model
 from utils.error_catalog import error_info
 from utils.failover import watch_failover
 from utils.execute import (
-    NATIVE_API_PROTOCOL_FLAG, execute_with_progress, prepare_llm_api_runtime, scope_next_environment,
+    NATIVE_API_PROTOCOL_FLAG, clean_job_environment, execute_with_progress, prepare_llm_api_runtime, scope_next_environment,
 )
 from utils.glossary_upload import temporary_glossary
 from utils.table_mode import validate_table_runtime
@@ -68,7 +68,7 @@ def _run_standalone(cmd, args, watermark_env, replace_api_config):
     cmd = [args.winexe_path, *cmd[1:]]
     cmd = [os.path.normpath(arg) if os.path.isfile(arg) or os.path.isdir(arg) else arg for arg in cmd]
     cwd = os.path.dirname(args.winexe_path)
-    env = {**os.environ, **watermark_env}
+    env = clean_job_environment(os.environ, watermark_env)
     scope_next_environment(env)
     prepare_llm_api_runtime(cmd, env, cwd=cwd, replace_api_config=replace_api_config)
     if args.winexe_attach_console:
@@ -99,9 +99,14 @@ def run_next(input_path, config, plan, task_id, *, args, manager, job_output, co
         if getattr(config, 'pool_plan', None):
             if winexe:
                 raise ValueError('账号池需要配套的本地 Next Python 引擎。')
-            watermark_env.update(ZOTERO_PDF2ZH_JOB_DIR=str(Path(runtime_config).parent),
-                                 ZOTERO_PDF2ZH_LAYOUT_LOCK=config.layout_lock,
+            cmd.extend(['--pool-task-id', task_id])
+        if getattr(config, 'layout_lock', None):
+            watermark_env.update(ZOTERO_PDF2ZH_LAYOUT_LOCK=config.layout_lock,
                                  ZOTERO_PDF2ZH_LAYOUT_SLOTS=str(config.layout_concurrency))
+        if not winexe and getattr(config, 'layout_state_dir', None):
+            watermark_env['ZOTERO_PDF2ZH_LAYOUT_STATE'] = config.layout_state_dir
+            if getattr(config, 'layout_cache_key', None):
+                watermark_env['ZOTERO_PDF2ZH_LAYOUT_CACHE'] = config.layout_cache_key
         report_path = Path(job_output) / "translation-report.json" if report else None
         quality = None
         if winexe:

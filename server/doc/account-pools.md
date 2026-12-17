@@ -1,6 +1,10 @@
 # Next 本机并行翻译和账号池
 
-适用于 YK 4.2.12 的插件和配套服务端。账号池默认关闭，仅支持本机运行的 Next 和兼容 Chat Completions 的账号。**平时只翻一篇，把「并行任务」设为 1，就可以同时指定多个独立账号池处理这篇论文的正文。** 所有池共用本机服务地址 `http://127.0.0.1:8891`。清空池 ID 会恢复原来的单服务和主备设置。
+账号池默认关闭，仅支持本机运行的 Next 和兼容 Chat Completions 的账号。**只翻一篇时，把「并行任务」设为 1，仍可用多个池并行翻译正文。** 清空插件中的池 ID 即可恢复普通服务和主备设置。
+
+> **适用版本为 YK 4.2.13。** 请同时升级插件和服务端。启动器会安装配套的 Next 和 BabelDOC。4.2.12 使用旧的本机认证协议，混装会导致账号池无法连接。[查看 4.2.12 配置指南](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md)
+
+文中 `server/` 指实际启动的服务端目录。解压版使用解压出的 `server/`，源码版使用仓库中的 `server/`。同一台电脑有多份服务时，只编辑正在使用的那份 `server/config/account_pools.json`。
 
 ## 单篇怎么并行
 
@@ -27,21 +31,34 @@
 
 2. **配置账号。** 在解压后的 `server/config` 中，将[六池六账号模板](../config/account_pools.six-pools.json.example)、[三池六账号模板](../config/account_pools.multi.json.example)或[单池模板](../config/account_pools.json.example)复制为 `account_pools.json`。已有配置时只需编辑原文件，保留原账号和额度组。替换所有示例服务地址、模型名、资料库编号和限额，删除不用的账号及其引用。多池模板默认六个账号共用一组额度，每账号 1 路，合计 6 路。仅在服务商确认额度独立时分设额度组。多池模板已将各池 `allowBatchSplit` 设为 `true`，单池模板默认关闭。保留 `layoutConcurrency` 为 `1`。`apiKeyEnv` 填变量名，启动时再输入密钥。修改文件后需重启服务。
 
-3. **启动本机服务。** 等旧任务完成并退出旧服务，双击 `server/Start-Server-Windows.cmd`。修改配置后需退出并重启。默认端口是 `8891`，也可沿用自己的 `launcher-port.txt`。若该端口被其他程序占用，请先处理冲突。无需为各个账号池分别启动服务。
+3. **启动本机服务。** 等旧任务完成并退出旧服务，双击 `server/Start-Server-Windows.cmd`。修改配置后需退出并重启。默认端口是 `8891`，也可沿用自己的 `launcher-port.txt`。未指定端口时可自动换到空闲端口，显式指定端口仍须确保可用。账号池模式下插件不会自动同步端口，请按启动窗口显示的实际地址填写。无需为各个账号池分别启动服务。
 
    按 `ZOTERO_POOL_KEY_A`、`ZOTERO_POOL_KEY_B` 等变量名提示输入密钥，输入时不回显。也可事先在启动终端中设置对应环境变量。服务只在内存中保留密钥，不修改父终端。非交互式启动必须预设变量。不要把真实密钥放在命令行参数、JSON、截图或聊天里。等窗口显示翻译环境已就绪，翻译期间保持窗口开启。
 
 4. **连接插件。** 从 Zotero 的「工具 → 插件 → 从文件安装插件」选择同一版本的 `zotero-pdf-2-zh.xpi`。选 `pdf2zh_next`，服务地址填 `http://127.0.0.1:8891`。在「进阶设置 → LLM API 配置管理」点「读取账号池」，勾选所需的池，也可手填 `pool1, pool2, pool3`，支持中文逗号。勾选「允许所选池内的多个账号共同翻译一篇论文的正文」，再点「检查连接」。多选不会自动开启分流。切换服务地址会清除旧服务的列表，保留输入框里的选择，请重新读取并核对。
 
-5. **验证单篇。** 选择已获授权的原文 PDF 发起翻译。打开[本机任务页](http://127.0.0.1:8891/)，查看「账号池」下的分组。开始时可能只有主账号有请求。正文阶段看各池的「正文」批数、在途请求和整篇峰值。结束后在「翻译历史」展开本篇，再核对 Zotero 条目和 PDF。连接检查确认本机服务能力，已读取的列表可提示模型和分流冲突，提交时服务端会再次校验全部池及资料库权限。
+5. **验证单篇。** 选择已获授权的原文 PDF 发起翻译。打开[本机任务页](http://127.0.0.1:8891/)，查看「账号池」下的分组。开始时可能只有主账号有请求。正文阶段看各池的「正文」批数、在途请求和整篇峰值。结束后在「翻译历史」展开本篇，再核对 Zotero 条目和 PDF。检查连接时会核对当前可识别的资料库，批量提交时会在读取 PDF 内容前逐一核对所有附件的资料库、所选池、模型和分流权限。服务端收到请求后再次校验。
 
-可在另一个 PowerShell 窗口查看服务能力。按以上方式启动，预期 `accountPool` 和 `multiAccountPool` 均为 `True`，`maxConcurrentJobs` 和 `layoutConcurrency` 均为 `1`。
+## 连接检查与本机授权
+
+`/health` 只提供通用状态、版本、并行篇数等信息。请在插件中点击「读取账号池」和「检查连接」。若提示授权失败，请检查服务端是否成功加载配置、端口是否一致、两端是否由同一系统用户运行。
+
+每次启动启用账号池的服务时，都会生成新的随机令牌，并原子写入当前用户主目录的 `.zotero-pdf2zh/pool-<端口>.token`。正常退出会清理本次令牌。插件只在访问本机账号池目录和提交池任务时，通过 `Authorization` 请求头发送该令牌。目录和提交拒绝 `Origin: null`，仅接受回环来源且 Origin 缺省或为 `chrome://zotero` 的已授权请求。不要分享令牌文件或把它写入偏好、请求正文或日志。能读取该用户文件的其他进程也能使用令牌。
+
+以下 PowerShell 命令可在同一用户下核对能力。把端口改成启动窗口显示的值。命令只输出能力和池目录，不打印令牌。
 
 ```powershell
-Invoke-RestMethod 'http://127.0.0.1:8891/health' | Select-Object accountPool, multiAccountPool, maxConcurrentJobs, layoutConcurrency
+$port = 8891
+$uri = "http://127.0.0.1:$port/api/account-pools"
+$tokenPath = Join-Path $HOME ".zotero-pdf2zh/pool-$port.token"
+$catalog = Invoke-RestMethod -Uri $uri -MaximumRedirection 0 -Headers @{
+    Authorization = 'Bearer ' + (Get-Content -LiteralPath $tokenPath -Raw).Trim()
+}
+$catalog | Select-Object accountPool, multiAccountPool, layoutConcurrency
+$catalog.pools | Select-Object id, model, memberCount, allowBatchSplit, libraryIds
 ```
 
-本机 `GET /api/account-pools` 仅返回池 ID、模型、成员数和分流许可。插件提交单池时沿用 `accountPool.id`。多池时使用下面的请求片段，`ids` 与 `id` 只能选其一。旧服务缺少 `multiAccountPool` 能力时，插件在读取 PDF 前停止多池任务。
+配套引擎就绪后，`accountPool`、`multiAccountPool` 应为 `True`。目录不返回账号密钥或上游地址。单池请求使用 `accountPool.id`，多池请求使用 `ids`，两者只能选其一。下面是多池请求片段。
 
 ```json
 {
@@ -61,7 +78,7 @@ Invoke-RestMethod 'http://127.0.0.1:8891/health' | Select-Object accountPool, mu
 - 「并行任务」在网页调整后立即用于服务端队列，并保存至 `config/server_prefs.json`。调小上限不会中断已运行的任务。插件在每批提交前读取一次篇数，提高上限后请在下一批观察效果。未配置账号池时插件按一篇提交。
 - 启动器沿用任务页保存的篇数，首次默认为 1。一次需要翻译四篇时，可在任务页把「并行任务」改为 4，然后在 Zotero 里提交这四篇。
 
-- 顶层 `layoutConcurrency` 限制同时进行本地版面识别的论文数，支持 1 或 2，省略时为 1。设为 2 只影响多篇识别。本机四篇测试中双路识别更慢且占用更多内存，建议保持 1。单篇翻译与草排重叠无需改这个值。
+- 顶层 `layoutConcurrency` 只限制账号池任务同时进行本地版面推理的论文数，支持 1 或 2，省略时为 1。设为 2 只影响多篇识别。本机四篇测试中双路识别更慢且占用更多内存，建议保持 1。单篇翻译与草排重叠无需改这个值。池任务共用 `translated/.task-state/layout.lock`，第二个槽使用 `.1` 后缀。池任务每篇复用一次加载的模型，加载时不占推理槽。普通 Next 任务仍可使用版面缓存和预热，不占池的推理槽。混合运行时总推理并发可能超过池上限，CPU 和内存峰值也可能上升。下载接口只提供 PDF 和 `.glossary.csv`。
 
 ## 按实际额度选择配置
 
@@ -78,7 +95,7 @@ Invoke-RestMethod 'http://127.0.0.1:8891/health' | Select-Object accountPool, mu
 ## 配置字段和限制
 
 - 账号 ID、池 ID、额度组 ID 允许 1 至 64 个英文字母、数字、下划线或连字符。池 ID 可能出现在任务历史和附件标题中，请勿用敏感信息命名。密钥变量使用 `ZOTERO_POOL_KEY_` 前缀，后缀只用大写英文字母、数字和下划线。
-- `baseUrl` 填兼容 Chat Completions 的 API 根地址，保留服务商要求的版本路径。服务端追加 `/chat/completions`，使用 Bearer 鉴权和非流式请求。远端要求 HTTPS，本机模拟接口可以使用回环 HTTP。请勿填网页地址、完整补全路径、用户名、查询参数或密钥。该模式不接受独立的术语引擎、其他协议或旧服务商参数。
+- `baseUrl` 填兼容 Chat Completions 的 API 根地址，保留服务商要求的版本路径。服务端追加 `/chat/completions`，使用 Bearer 鉴权和非流式请求。远端要求 HTTPS，本机模拟接口可以使用回环 HTTP。路径须为可打印的 ASCII，非 ASCII 字符应先按 URL 规则编码。请勿填网页地址、完整补全路径、用户名、查询参数或密钥。该模式不接受独立的术语引擎、其他协议或旧服务商参数。
 - 每个池固定一个 `model`，多选时模型名必须完全相同。请确认所有成员确实提供相同模型版本，并允许处理正文、提示词和相关术语。仅模型名一致无法验证不同服务商的实际模型实现。多池使用所有已设置的 `maxOutputTokens` 中的最小值。分流只分配正文批次，探测、术语提取和单段补译仍使用该篇绑定的主账号。
 - `concurrency` 是同时在途的请求数，范围为 1 至 256。组的值必填，账号省略则继承组上限。`rpm` 和 `tpm` 为可选正整数，按滚动 60 秒统计。启用 `tpm` 时须填写 `maxOutputTokens`，实际请求也会携带对应的 `max_tokens`，模型需要支持该参数。插件的 QPS 和工作线程数还会分别限制每篇的发送速度。
 - 每次请求先按序列化请求体的 UTF-8 字节数加 `maxOutputTokens` 预留额度。服务返回 `usage.total_tokens` 后按报告值修正，缺少用量时保留预留。单次预留大于所有可用组的 TPM 时请求失败。预留是估算，可能导致额外等待，账单以服务商为准。
@@ -87,13 +104,30 @@ Invoke-RestMethod 'http://127.0.0.1:8891/health' | Select-Object accountPool, mu
 
 **适用范围是可信的本机单用户桌面。** 资料库编号由插件提供，用于减少误发。本机其他进程仍可能访问任务接口、输出文件和服务设置。多人或不同保密级别使用时，请分开操作系统用户、服务实例和有访问限制的工作目录，避免共享本机服务或将它暴露到网络。
 
-- **凭据与文件。** 服务端通过同一监听端口的 `/internal/pool/<任务编号>/v1` 和随机临时令牌识别每篇，任务结束后注销。每篇独立运行 Next，子进程只拿到本篇临时凭据。每篇有独立输入、配置、工作目录、译文缓存、报告和产物路径。完成或正常取消时清理临时目录。池模式不继承旧 `config.toml` 的自定义设置，插件明确下发的翻译和排版选项仍生效。译文、选择保存的术语表、日志和任务历史可能保留在磁盘。
+- **凭据与文件。** 服务端通过同一监听端口的 `/internal/pool/<任务编号>/v1` 和随机临时令牌识别每篇，任务结束后注销。每篇独立运行 Next，子进程只拿到本篇临时凭据。每篇有独立输入、配置、工作目录、译文缓存、报告和产物路径。完成或正常取消时清理临时目录。池模式不继承旧 `config.toml` 的自定义设置，其中的自定义字体、缓存等设置不会继承，会在任务警告中明确说明。插件明确下发的翻译和排版选项仍生效。译文、选择保存的术语表、日志和任务历史可能保留在磁盘。
+- **任务隔离。** 服务端用 `--pool-task-id` 传入任务编号。Next 校验绝对配置路径、临时目录和回环回调地址中的任务编号。旧 `ZOTERO_PDF2ZH_JOB_DIR` 不会开启池模式。池进程按白名单继承环境，移除厂商密钥和代理变量，对回环地址设置 `NO_PROXY`。本地模型客户端忽略环境代理，普通任务仍沿用其原有代理配置。
 - **网络。** 账号、批次和 PDF 都共用一个 HTTP 服务端口。Windows 上 Python 的 `asyncio` 可能通过短暂的本机连接唤醒事件循环，向模型发起的出站请求也会使用系统分配的源端口。无需额外配置服务端口。
 - **并行与取消。** 同组内有多篇等待时，优先服务最久未获额度且当前能发送请求的论文。取消只停止对应任务和待发请求，已发请求仍可能计费。任务详情 `poolUsage.accounts` 记录各账号的请求次数和收尾时已经收到的 token 数，迟到的返回值可能未计入记录。
-- **限流与失败。** 收到 429 时只冷却对应组，遵守 `Retry-After`。所有可用组都需等待超过 60 秒时，网关直接返回限流信息。401 或 403 停用对应账号，402 或明确的余额耗尽信息暂停整个组。默认绑定模式不会把同一篇自动改发到其他账号。检查凭据、余额和真实剩余额度后再重启。重启会重置本机内存中的窗口、冷却和停用状态。
-- **多池正文重分配。** 当服务明确拒绝正文请求时，网关可将该批次转给所选池内其他符合条件的账号。鉴权失败跳过当前账号，限流或余额不足跳过整个额度组。每批在一次网关处理期间最多尝试每个可用账号一次，每次尝试均计入额度。没有合适账号时返回错误。网关不因超时、普通参数错误或未知错误额外转发。Next 原有重试仍可能生效。主账号不可用时，固定使用它的步骤可能失败。
+- **排队和取消。** 可恢复的异步翻译遇到 `429 JobQueueFull` 时，插件按 `Retry-After` 重试，缺失时逐步退避。首次上传与排队重试共用 10 分钟预算。断线后最多另留 30 秒核对提交结果，同一请求编号重放会返回原任务和取消能力。任务受理后的翻译时长另计。Next 通过子进程和取消管道执行，连续 30 分钟无进展时终止等待。多篇同时断线时，每批只自动弹一次连接错误，可逐篇查看详情。
+- **账号池排队超时。** 单个模型请求从到达网关起，首次分配账号和跨池重分配共用最多 60 秒。引擎传入更短的读取超时时，网关会缩短等待，并为回传错误预留读取时长的 10%（最多 1 秒）。到期后，网关移除待发请求，返回 `503 queue_timeout`、`Retry-After: 2` 和 `x-should-retry: false`。Next 不会自动重试这次排队。这样可以避免账号繁忙时一直等待或重复提交。请稍后重试，或减少同时翻译的论文数量。这个上限只管分配账号，整篇翻译可以超过 60 秒。已发给服务商的请求仍可能计费。
+- **限流与恢复。** 普通 429 只冷却对应组，优先读取 `retry-after-ms`，再读取 `Retry-After`。所有可用组均需等超过 60 秒时，网关返回限流信息。优先选择剩余冷却最短的账号。401 或有明确凭据错误码的 403 暂停该账号，普通权限 403 不停用账号。402 或结构化额度耗尽错误暂停整个组。仅在错误消息里出现余额相关文字不会触发停用。
+- **恢复探测。** 暂停 5 分钟后，有请求时只放行一次探测。成功后恢复正常并发。再次明确鉴权失败或额度耗尽时，只对相应账号或组重新暂停 5 分钟。探测遇到普通 429 时遵守服务商的限流时间，遇到网络异常、5xx 或无效响应时依次等待 5、10、20、40、60 秒，之后每次最多等待 60 秒。等待结束后仍只放行一次探测。
+- **分流和重分配。** 单池开启分流后，多个成员可轮流处理不同批次。某一批被拒绝时，单池网关不会把该批转给另一账号。只有同时选择多个池，正文批次遇到明确的 401、403、限流或欠费时，才可在已授权范围内重分配。鉴权或权限拒绝跳过当前账号，限流或余额不足跳过整个额度组。每批在一次网关处理期间最多尝试每个可用账号一次，每次均计入额度。短暂冷却可等待，无可用候选时返回错误。网关不会因超时、普通参数错误或未知错误额外转发。Next 原有重试仍可能生效。探测、术语、单段补译始终绑定主账号，主账号不可用时这些步骤可能失败。
 - **回退。** 等在途任务结束，清空插件中的池 ID，即可继续使用原服务或主备设置。若希望彻底停用账号池，停止服务，将 `config/account_pools.json` 改名备份，再重新启动。保留旧版服务目录和译文，便于回退。
+
+## 服务端传给 Next 的环境变量
+
+以下变量由服务端按任务设置，无需手动配置。
+
+| 变量 | 用途 |
+| --- | --- |
+| `ZOTERO_PDF2ZH_LAYOUT_STATE` | 版面状态目录，普通任务与池任务均可使用。 |
+| `ZOTERO_PDF2ZH_LAYOUT_CACHE` | 资料库编号与原文摘要组成的缓存标识。跳过缓存时不传。 |
+| `ZOTERO_PDF2ZH_LAYOUT_LOCK` | 池任务的版面推理锁文件路径。 |
+| `ZOTERO_PDF2ZH_LAYOUT_SLOTS` | 池任务可同时推理的论文数，只取 `1` 或 `2`。 |
 
 ## English quick start
 
-Use the matching YK 4.2.12 plugin and Server. Copy `config/account_pools.multi.json.example` (three pools) or `config/account_pools.six-pools.json.example` (six pools) to `config/account_pools.json`. Set authorized API base URLs, library IDs, a common model and actual quota limits. Keep shared billing limits in one group. Enable `allowBatchSplit` in each selected pool. Start `Start-Server-Windows.cmd` and enter keys at the hidden prompts, or set the indicated environment variables before starting. Install `zotero-pdf-2-zh.xpi`, choose Next and use the displayed loopback URL (default `http://127.0.0.1:8891`). Load and select pools in the advanced API settings. Allow body splitting and check the connection. All selected accounts may receive document content and incur charges. Probes, terminology and individual repairs stay on the primary account. See Tasks and Translation History for per-pool counts and peak concurrency. Parallel Jobs controls PDF count (1–8). Keep it and `layoutConcurrency` at 1 for one PDF. Use only on a trusted single-user desktop. Clear the pool IDs to return to your usual service.
+Use a matching plugin, Server, Next and BabelDOC. Version 4.2.13 requires a per-user token and an authenticated pool catalog. The 4.2.12 packages use the original protocol. Copy `config/account_pools.multi.json.example` (three pools) or `config/account_pools.six-pools.json.example` (six pools) to `config/account_pools.json`. Set authorized API base URLs, library IDs, a common model and actual quota limits. Keep shared billing limits in one group. Enable `allowBatchSplit` in each selected pool. Start `Start-Server-Windows.cmd` and enter keys at the hidden prompts, or set the indicated environment variables before starting. Install `zotero-pdf-2-zh.xpi`, choose Next and use the displayed loopback URL (default `http://127.0.0.1:8891`). Load and select pools in the advanced API settings. Allow body splitting and check the connection. All selected accounts may receive document content and incur charges. Probes, terminology and individual repairs stay on the primary account. See Tasks and Translation History for per-pool counts and peak concurrency. Parallel Jobs controls PDF count (1–8). Keep it and `layoutConcurrency` at 1 for one PDF. Only multi-pool jobs can reassign a refused body batch. Use only on a trusted single-user desktop. Clear the pool IDs to return to your usual service.
+
+Each model request can wait up to 60 seconds for an account across all selected pools. A shorter read timeout reduces that wait. A `503 queue_timeout` response includes `x-should-retry: false`. Next stops waiting without automatically retrying. Try again later or translate fewer papers at once.

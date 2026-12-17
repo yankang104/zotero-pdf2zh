@@ -1,14 +1,13 @@
 """Interactive launch for the paired, local development checkout."""
 
 import argparse
-import getpass
 import json
 import os
 import runpy
 import sys
 from pathlib import Path
 
-from utils.account_pool import AccountPools
+from utils.account_pool import AccountPools, take_pool_keys
 from utils.execute import pool_runtime_available
 from utils.port_discovery import is_port_available
 from utils.server_prefs import clamp_max_concurrent_jobs, load_server_prefs
@@ -57,16 +56,15 @@ def main():
     print(f'POOL_CONFIG_OK  http://127.0.0.1:{args.port}  jobs={jobs}  layout={pools.layout_concurrency}', flush=True)
     if args.check_only:
         return
-    for name in names:
-        key = saved.pop(name, '')
-        if not key and not sys.stdin.isatty():
-            parser.error(f'请在交互式终端输入 {name}。')
-        os.environ[name] = key or getpass.getpass(f'{name} (hidden): ')
-    saved.clear()
+    resolve = take_pool_keys(saved)
+    resolved = {name: resolve(name) for name in names}
+    if not all(resolved.values()):
+        parser.error('无法安全读取密钥，请在支持隐藏输入的终端重试或预设密钥变量。')
     try:
-        AccountPools.load(folder)
+        AccountPools.load(folder, key_resolver=resolved.get)
     except ValueError as error:
         parser.error(str(error))
+    os.environ.update(resolved)
     sys.argv = ['server.py', '--host', '127.0.0.1', '--port', str(args.port), '--max-concurrent-jobs', str(jobs),
                 '--enable_venv', 'False', '--update-mode', 'off']
     # Keep the normal CLI startup and handle credentials in this process only.

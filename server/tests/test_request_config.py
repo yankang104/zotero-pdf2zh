@@ -662,6 +662,25 @@ parser.parse_args()
         self.assertTrue(supports_translation_report(launcher, env))
         self.assertFalse((model.parents[1] / 'full-engine-was-started').exists())
 
+    def test_pool_probe_checks_constructor_and_rechecks_when_engine_changes(self):
+        from utils.environment_lifecycle import supports_account_pool
+        launcher, env, model = self.next_launcher_fixture()
+        model.with_name('model.py').write_text('class BasicSettings:\n    translation_report: str | None = None\n')
+        model.with_name('main.py').write_text('flag = "--pool-task-id"')
+        (model.parents[1] / 'pool_runtime.py').touch()
+        babel = Path(self.directory, 'babeldoc')
+        config = babel / 'format/pdf/translation_config.py'
+        config.parent.mkdir(parents=True)
+        (babel / '__init__.py').touch()
+        (babel / 'rust_layout_service.py').write_text('supports_layout_permit = True')
+        (babel / 'rust_translation_service.py').write_text('marks_body_batches = True')
+        for args, supported in [('body_cache', False), ('body_cache, working_dir', False),
+                                ('body_cache, working_dir, doc_layout_model', True)]:
+            config.write_text(f'class TranslationConfig:\n    def __init__(self, *, {args}): pass\n')
+            self.assertEqual(supports_account_pool(launcher, env), supported, args)
+        model.with_name('main.py').write_text('flag = None')
+        self.assertFalse(supports_account_pool(launcher, env))
+
     def test_next_uses_job_settings_over_environment_and_saved_values(self):
         from utils import execute
         import server
