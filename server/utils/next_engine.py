@@ -96,6 +96,12 @@ def run_next(input_path, config, plan, task_id, *, args, manager, job_output, co
         cmd, watermark_env = _command(
             input_path, config, plan, job_output, runtime_config, glossary_path, winexe
         )
+        if getattr(config, 'pool_plan', None):
+            if winexe:
+                raise ValueError('账号池需要配套的本地 Next Python 引擎。')
+            watermark_env.update(ZOTERO_PDF2ZH_JOB_DIR=str(Path(runtime_config).parent),
+                                 ZOTERO_PDF2ZH_LAYOUT_LOCK=config.layout_lock,
+                                 ZOTERO_PDF2ZH_LAYOUT_SLOTS=str(config.layout_concurrency))
         report_path = Path(job_output) / "translation-report.json" if report else None
         quality = None
         if winexe:

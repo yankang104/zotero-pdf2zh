@@ -12,6 +12,7 @@ import * as wenyi from "../src/modules/wenyiConfig.ts";
 import * as attachmentUtils from "../src/modules/pdf2zhAttachmentUtils.ts";
 import * as errorCatalog from "../src/modules/errorCatalog.ts";
 import * as serverErrors from "../src/modules/pdf2zhServerErrors.ts";
+import * as poolSelection from "../src/modules/pdf2zhPool.ts";
 
 // Execute the actual helper with Zotero/UI and network boundaries replaced.
 // This verifies that guidance is wired into translation, not only a formatter.
@@ -181,6 +182,7 @@ function harness(
         "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhTypes": pdfTypes.exports,
         "./pdf2zhServerErrors": serverErrors,
+        "./pdf2zhPool": poolSelection,
         axios: {
             default: {
                 post: async (url: string, data: unknown) => {
@@ -2956,4 +2958,373 @@ test("derived attachments preserve the original service for an already translate
         endpoint: "crop",
     });
     assert.equal(service, "azure-openai");
+});
+
+test("pool batch keeps two PDFs active, preserves attachment ownership and omits saved keys", async () => {
+    const waits: Array<() => void> = [];
+    const requests: any[] = [];
+    const imported: number[] = [];
+    const fixture = harness(
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                version: "test",
+                accountPool: true,
+                maxConcurrentJobs: 2,
+            },
+        }),
+        async ({ body, redirect }) => {
+            const data = JSON.parse(String(body));
+            requests.push({ ...data, redirect });
+            await new Promise<void>((resolve) => waits.push(resolve));
+            return {
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify({
+                        status: "success",
+                        source: data.fileContent,
+                    }),
+            };
+        },
+        undefined,
+        {
+            engine: "pdf2zh_next",
+            next_service: "openai",
+            new_serverip: "http://localhost:8890",
+            accountPoolId: "lab",
+            poolBatchSplit: true,
+            llmFailover: true,
+        },
+    );
+    const { helper, selectedItems, apis } = fixture;
+    helper.getServerConfig = fixture.readServerConfig;
+    for (const item of selectedItems) Object.assign(item, { libraryID: 7 });
+    apis.set("entry", {
+        activate: true,
+        service: "openai",
+        apiKey: "do-not-copy",
+        model: "saved",
+    });
+    helper.prepareFileData = async (item: any) => ({
+        fileName: "same.pdf",
+        base64: String(item.id),
+    });
+    helper.handleResponse = async (response: any, item: any) => {
+        assert.equal(response.source, String(item.id));
+        imported.push(item.id);
+    };
+    const pending = helper.processWorker("mono");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(waits.length, 2);
+    assert.equal(requests[0].redirect, "error");
+    assert.deepEqual(requests[0].accountPool, {
+        id: "lab",
+        libraryId: 7,
+        splitBatches: true,
+    });
+    assert.doesNotMatch(
+        JSON.stringify(requests),
+        /do-not-copy|llm_api|llm_fallbacks|llm_failover/,
+    );
+    waits[1]();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(waits.length, 3);
+    waits[2]();
+    waits[0]();
+    await pending;
+    assert.deepEqual(imported, [2, 3, 1]);
+});
+
+test("pool batches follow 1–8 server slots, refill in completion order and default safely", async () => {
+    for (const [reported, expected] of [
+        [4, 4],
+        [8, 8],
+        [3, 3],
+        [1, 1],
+        [undefined, 1],
+        [0, 1],
+        [1.5, 1],
+        [999, 8],
+    ] as const) {
+        const run = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    status: "ok",
+                    version: "test",
+                    accountPool: true,
+                    maxConcurrentJobs: reported,
+                },
+            }),
+            undefined,
+            undefined,
+            {
+                engine: "pdf2zh_next",
+                new_serverip: "http://127.0.0.1:18891",
+                accountPoolId: "lab",
+            },
+        );
+        run.helper.getServerConfig = run.readServerConfig;
+        run.selectedItems.splice(
+            0,
+            3,
+            ...Array.from({ length: 10 }, (_, i) => ({
+                id: i + 1,
+                libraryID: 7,
+            })),
+        );
+        const waiting: Array<() => void> = [];
+        const started: number[] = [];
+        run.helper.processSingleFile = async (task: any) => {
+            started.push(task.item.id);
+            await new Promise<void>((resolve) => waiting.push(resolve));
+            return "succeeded";
+        };
+        const pending = run.helper.processWorker("mono");
+        for (let remaining = 10; remaining; remaining--) {
+            await new Promise((resolve) => setImmediate(resolve));
+            assert.equal(
+                waiting.length,
+                Math.min(remaining, expected),
+                `server slots ${reported}`,
+            );
+            waiting.pop()!();
+        }
+        await pending;
+        assert.deepEqual(started, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    }
+});
+
+test("multi-pool selection preserves order, library and one task per PDF without saved providers", async () => {
+    const requests: any[] = [];
+    const run = harness(
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                version: "test",
+                accountPool: true,
+                multiAccountPool: true,
+            },
+        }),
+        async ({ body, redirect }) => {
+            requests.push({ ...JSON.parse(String(body)), redirect });
+            return {
+                ok: true,
+                status: 200,
+                text: async () => JSON.stringify({ status: "success" }),
+            };
+        },
+        undefined,
+        {
+            engine: "pdf2zh_next",
+            new_serverip: "http://127.0.0.1:18891",
+            accountPoolId: " blue， red,green ",
+            poolBatchSplit: true,
+            llmFailover: true,
+            next_service: "openai",
+        },
+    );
+    run.helper.getServerConfig = run.readServerConfig;
+    run.selectedItems.splice(1);
+    Object.assign(run.selectedItems[0], { libraryID: 12 });
+    run.apis.set("entry", {
+        activate: true,
+        service: "openai",
+        apiKey: "never-copy",
+    });
+    await run.helper.processWorker("mono");
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].accountPool, {
+        ids: ["blue", "red", "green"],
+        libraryId: 12,
+        splitBatches: true,
+    });
+    assert.equal(requests[0].next_service, "blue+red+green");
+    assert.equal(requests[0].redirect, "error");
+    assert.doesNotMatch(
+        JSON.stringify(requests),
+        /never-copy|llm_api|llm_failover|llm_fallbacks/,
+    );
+});
+
+test("ambiguous multi-pool input, disabled splitting and legacy servers stop before a PDF is read", async () => {
+    for (const [ids, split, modern] of [
+        ["a,b", false, true],
+        ["a,b", true, false],
+        ["a,,b", true, true],
+        ["a,a", true, true],
+        ["a,b/", true, true],
+        [",", true, true],
+    ] as const) {
+        const run = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    status: "ok",
+                    version: "test",
+                    accountPool: true,
+                    multiAccountPool: modern,
+                },
+            }),
+            undefined,
+            undefined,
+            {
+                engine: "pdf2zh_next",
+                new_serverip: "http://127.0.0.1:18891",
+                accountPoolId: ids,
+                poolBatchSplit: split,
+            },
+        );
+        run.helper.getServerConfig = run.readServerConfig;
+        for (const item of run.selectedItems)
+            Object.assign(item, { libraryID: 7 });
+        await run.helper.processWorker("mono");
+        assert.equal(run.calls.files, 0, ids);
+        assert.equal(run.calls.posts, 0, ids);
+        assert.match(run.alerts.join(" "), /operation-error-pool/, ids);
+    }
+});
+
+test("pool preflight only checks the configured loopback service and never discovers another port", async () => {
+    for (const address of [
+        "https://other.example.org",
+        "http://localhost:8891/subpath",
+        "http://user@127.0.0.1:8891",
+        "http://127.0.0.1:8891",
+    ]) {
+        const fixture = harness(
+            async () => {
+                throw new Error("offline");
+            },
+            undefined,
+            undefined,
+            {
+                new_serverip: address,
+                engine: "pdf2zh_next",
+                accountPoolId: "lab",
+            },
+        );
+        fixture.helper.getServerConfig = fixture.readServerConfig;
+        await fixture.helper.processWorker("mono");
+        const local = address === "http://127.0.0.1:8891";
+        assert.equal(fixture.calls.health, local ? 1 : 0, address);
+        assert.equal(fixture.calls.files, 0);
+        assert.equal(fixture.saved.size, 0);
+        if (!local) {
+            assert.throws(
+                () =>
+                    fixture.buildPdfRequest(
+                        {
+                            config: {
+                                ...fixture.readServerConfig("mono"),
+                                accountPool: {
+                                    id: "lab",
+                                    libraryId: 1,
+                                    splitBatches: false,
+                                },
+                            },
+                            fileData: {
+                                fileName: "same.pdf",
+                                base64: "private",
+                            },
+                            translatesPdf: true,
+                            providers: [],
+                        },
+                        { accountPool: true },
+                    ),
+                /operation-error-pool-server/,
+            );
+        }
+    }
+});
+
+test("a pool never falls back to the selected provider on an older server", async () => {
+    const { buildPdfRequest, helper } = harness(async () => ({}));
+    assert.throws(
+        () =>
+            buildPdfRequest(
+                {
+                    config: {
+                        ...helper.getServerConfig(),
+                        accountPool: {
+                            id: "lab",
+                            libraryId: 1,
+                            splitBatches: false,
+                        },
+                    },
+                    fileData: { fileName: "same.pdf", base64: "private" },
+                    translatesPdf: true,
+                    providers: [],
+                },
+                {},
+            ),
+        /operation-error-pool-server/,
+    );
+});
+
+test("parallel imports for the same parent wait for each other even after failure", async () => {
+    const { helper } = harness(async () => ({}));
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    helper.sendRequest = async () => ({ status: "success" });
+    helper.handleResponse = async (_: unknown, item: any) => {
+        order.push(`start${item.id}`);
+        if (item.id === 1) {
+            await gate;
+            throw new Error("failed import");
+        }
+        order.push(`done${item.id}`);
+    };
+    const run = (id: number) =>
+        helper.processSingleFile({
+            fileName: "same.pdf",
+            item: { id, parentItemID: 12 },
+            config: helper.getServerConfig(),
+            endpoint: "translate",
+        });
+    const both = Promise.allSettled([run(1), run(2)]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(order, ["start1"]);
+    release();
+    assert.deepEqual(
+        (await both).map((r) => r.status),
+        ["rejected", "fulfilled"],
+    );
+    assert.deepEqual(order, ["start1", "start2", "done2"]);
+});
+
+test("only an explicit local queue-full response retries the same submission", async () => {
+    const uploads: RequestInit[] = [];
+    const { helper } = harness(
+        async () => ({}),
+        async (options) => {
+            uploads.push(options);
+            return uploads.length === 1
+                ? {
+                      ok: false,
+                      status: 429,
+                      text: async () =>
+                          ' {"errorType":"JobQueueFull","message":"busy"}',
+                  }
+                : {
+                      ok: true,
+                      status: 200,
+                      text: async () => '{"status":"success"}',
+                  };
+        },
+    );
+    await helper.sendRequest(
+        { fileName: "a.pdf", base64: "test" },
+        { ...helper.getServerConfig(), recoverableJobs: true },
+        "translate",
+    );
+    assert.equal(uploads.length, 2);
+    assert.deepEqual(uploads[0].headers, uploads[1].headers);
+    assert.equal(uploads[0].body, uploads[1].body);
 });

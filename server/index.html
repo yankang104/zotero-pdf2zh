@@ -611,6 +611,16 @@
       .task-info-item, .history-summary > div { min-width: 0; }
       .task-info-label, .history-time, .help-link-list .link-desc, .file-type-tag .ft-desc { color: var(--muted); font-size: 12px; }
       .task-info-value { color: var(--ink); font-size: 14px; font-weight: 650; }
+      .pool-usage { margin: 12px 0; padding: 11px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .pool-usage header, .pool-usage section { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+      .pool-usage header { justify-content: space-between; font-weight: 700; }
+      .pool-usage section { margin-top: 7px; color: var(--muted); }
+      .pool-usage section strong { min-width: 6em; color: var(--ink); }
+      .pool-usage .busy { color: #00616a; font-weight: 700; }
+      .pool-usage .pool-group { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--rule); }
+      .pool-group .pool-summary { display: flex; gap: 5px 16px; align-items: baseline; flex-wrap: wrap; color: var(--ink); }
+      .pool-group .pool-summary b { min-width: 6em; }
+      .pool-group .shared { color: var(--muted); font-size: 12px; }
       .task-message, .notice-banner { border: 1px solid #e3c841; border-radius: 7px; background: #fff9cc; color: #584518; }
       .task-message.error { border-color: #f29bb5; }
       .task-message.success { border-color: #8dd9af; }
@@ -794,8 +804,8 @@
             <h3>&#128161; <span data-i18n="helpTips">使用提示</span></h3>
             <ul class="help-link-list">
               <li>
-                <strong data-i18n="tipQueueTitle">支持自定义并行任务数（默认排队执行）</strong>
-                <div class="link-desc" data-i18n="tipQueueDesc">可在「翻译任务」页随时切换最大并行数（1 到 8）。超过上限的任务会自动排队。遇到服务限流时可调低并行数。</div>
+                <strong data-i18n="tipQueueTitle">按篇数设置并行任务</strong>
+                <div class="link-desc" data-i18n="tipQueueDesc">「翻译任务」页可选 1～8 篇，多出的任务排队。只翻译一篇时可选 1，篇内仍能并行发送多个请求。账号池任务会显示各账号的正文批次和请求数。</div>
               </li>
               <li>
                 <strong data-i18n="tipKeepOpenTitle">翻译期间请勿关闭服务器终端窗口</strong>
@@ -931,8 +941,8 @@
           linkIssuesDesc: "报告 YK 版问题或提出建议",
           linkDocsTitle: "官方文档",
           linkDocsDesc: "使用教程、常见问题、配置说明",
-          tipQueueTitle: "支持自定义并行任务数（默认排队执行）",
-          tipQueueDesc: "可在「翻译任务」页随时切换最大并行数（1 到 8）。超过上限的任务会自动排队。遇到服务限流时可调低并行数。",
+          tipQueueTitle: "按篇数设置并行任务",
+          tipQueueDesc: "「翻译任务」页可选 1～8 篇，多出的任务排队。只翻译一篇时可选 1，篇内仍能并行发送多个请求。账号池任务会显示各账号的正文批次和请求数。",
           tipKeepOpenTitle: "翻译期间请勿关闭服务器终端窗口",
           tipKeepOpenDesc: "关闭终端会中断正在进行的翻译任务",
           tipDoctorTitle: "报错排障只需复制脱敏报告",
@@ -1048,8 +1058,8 @@
           linkIssuesDesc: "Report a YK issue or suggest a feature",
           linkDocsTitle: "Documentation",
           linkDocsDesc: "Setup guide, FAQ, and configuration",
-          tipQueueTitle: "Configurable Parallel Jobs (Queued by Default)",
-          tipQueueDesc: "Adjust max parallel jobs (1–8) anytime in the Tasks tab. Default 1 helps avoid API 429 rate limits. Extra jobs queue automatically.",
+          tipQueueTitle: "Choose how many PDFs run at once",
+          tipQueueDesc: "Select 1–8 PDFs in Tasks. Extra jobs queue automatically. Even with 1 PDF, multiple requests can run together. Pool jobs show body batches and requests by account.",
           tipKeepOpenTitle: "Keep the Server Terminal Open",
           tipKeepOpenDesc: "Closing the terminal interrupts active translation jobs",
           tipDoctorTitle: "One-Click Redacted Diagnostic Report",
@@ -1353,6 +1363,55 @@
           : `${p.service} · ${p.requests} requests, ${p.failures} failed, ${p.tokens} tokens`)
           + (p.reason ? ` (${label[p.reason] || p.reason})` : ''));
         return `<div class="config-display" style="margin:8px 0;overflow-wrap:anywhere"><strong>${escapeHtml(title)}</strong><br>${[...history,...usage].map(s => escapeHtml(s)).join('<br>')}</div>`;
+      }
+      function renderPoolUsage(task) {
+        const pool = task.poolUsage;
+        if (!pool?.accounts) return "";
+        const zh = currentLang === "zh";
+        const groups = Array.isArray(pool.pools) && pool.pools.length > 1 ? pool.pools : null;
+        const labels = [groups ? (zh ? `${groups.length} 个账号池` : `${groups.length} pools`)
+          : (zh ? `账号池 ${pool.id}` : `Pool ${pool.id}`)];
+        if (typeof pool.splitBatches === "boolean") {
+          labels.push(pool.splitBatches ? (zh ? "正文分流" : "Body splitting") : (zh ? "整篇固定账号" : "One account per PDF"));
+        }
+        if (pool.primary) labels.push(zh ? `主账号 ${pool.primary}` : `Primary ${pool.primary}`);
+        const metrics = [];
+        if (task.active && pool.inFlight) {
+          const total = Object.values(pool.inFlight).reduce((sum, n) => sum + n, 0);
+          metrics.push(zh ? `当前并发 ${total}` : `${total} in flight`);
+        }
+        if (Number.isInteger(pool.peakConcurrency)) {
+          metrics.push(zh ? `峰值 ${pool.peakConcurrency}` : `Peak ${pool.peakConcurrency}`);
+        }
+        if (Number.isInteger(pool.reassignments) && pool.reassignments > 0) {
+          metrics.push(zh ? `重分配 ${pool.reassignments} 次` : `${pool.reassignments} reassigned`);
+        }
+        const accountRow = (name) => {
+          if (!Object.hasOwn(pool.accounts, name)) return "";
+          const counts = pool.accounts[name];
+          const fields = [zh ? `请求 ${counts.requests} 次` : `${counts.requests} requests`];
+          if (pool.bodyBatches) {
+            const batches = pool.bodyBatches[name] ?? 0;
+            fields.push(zh ? `正文 ${batches} 批` : `${batches} body batches`);
+          }
+          if (counts.tokens) fields.push(`${counts.tokens} tokens`);
+          const busy = task.active && pool.inFlight?.[name];
+          const active = busy ? `<span class="busy">${escapeHtml(zh ? `${busy} 个请求进行中` : `${busy} in flight`)}</span>` : "";
+          return `<section><strong>${escapeHtml(name)}</strong>${fields.map(s => `<span>${escapeHtml(s)}</span>`).join("")}${active}</section>`;
+        };
+        const rows = groups ? groups.map(group => {
+          const names = group.accounts.filter(name => Object.hasOwn(pool.accounts, name));
+          const sum = fn => names.reduce((n, name) => n + (fn(name) || 0), 0);
+          const requests = sum(name => pool.accounts[name].requests);
+          const batches = sum(name => pool.bodyBatches?.[name]);
+          const tokens = sum(name => pool.accounts[name].tokens);
+          const fields = [zh ? `请求 ${requests} 次` : `${requests} requests`, zh ? `正文 ${batches} 批` : `${batches} body batches`];
+          if (tokens) fields.push(`${tokens} tokens`);
+          const shared = group.sharedAccounts?.join(", ");
+          const note = shared ? (zh ? `共享账号 ${shared} 已计入先选的池` : `Shared accounts ${shared} counted in an earlier pool`) : "";
+          return `<div class="pool-group"><div class="pool-summary"><b>${escapeHtml(group.id)}</b>${fields.map(text => `<span>${escapeHtml(text)}</span>`).join("")}${note ? `<span class="shared">${escapeHtml(note)}</span>` : ""}</div>${names.map(accountRow).join("")}</div>`;
+        }) : Object.keys(pool.accounts).map(accountRow);
+        return `<div class="pool-usage"><header><span>${escapeHtml(labels.join(" · "))}</span><span>${escapeHtml(metrics.join(" · "))}</span></header>${rows.join("")}</div>`;
       }
       function coverageText(task) {
         const q = task.quality;
@@ -1684,7 +1743,7 @@
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblModel"))}</div><div class="task-info-value" title="${escapeHtml(task.modelName||'-')}">${escapeHtml(task.modelName||t("defaultModel"))}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblDuration"))}</div><div class="task-info-value">${elapsed}</div></div>
               </div>
-              ${msgHtml}${renderFailover(task)}${renderCoverage(task)}
+              ${msgHtml}${renderPoolUsage(task)}${renderFailover(task)}${renderCoverage(task)}
               <div class="task-drawer-links">
                 ${task.config ? `<span class="task-config-toggle" onclick="toggleTaskConfig(this,'${safeTaskId}')">${escapeHtml(isCfgExpanded ? t("hideCfg") : t("showCfg"))}</span>` : ''}
                 <button class="action-btn" onclick="copyTaskReport(this,'${safeTaskId}')">${escapeHtml(t("copyTaskLog"))}</button>
@@ -1780,7 +1839,7 @@
             <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>
             <div class="history-details">
               <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(item.service||"-")}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(item.modelName||t("defaultModel"))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
-              ${renderFailover(item)}${renderCoverage(item)}${cfgSection}${filesHtml}${errorHtml}${logSection}
+              ${renderPoolUsage(item)}${renderFailover(item)}${renderCoverage(item)}${cfgSection}${filesHtml}${errorHtml}${logSection}
             </div>
           </div>`;
         }).join("");

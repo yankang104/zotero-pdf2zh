@@ -4,6 +4,7 @@ import { version as pluginVersion } from "../../package.json";
 import type { ProviderSnapshot } from "./pdf2zhFailover";
 import { getActiveProvider, getProviderCandidates } from "./llmApiPreferences";
 import { buildPdfRequest, checkProviders } from "./pdf2zhRequest";
+import { poolIds, poolIssue, poolSelection } from "./pdf2zhPool";
 import { sourcePages } from "./errorCatalog";
 import { FileProcessor } from "./pdf2zhFileProcessor";
 import { tableModeFromPref } from "./pdf2zhTableMode";
@@ -73,6 +74,7 @@ interface AttachmentRequest {
 }
 
 export class PDF2zhHelperFactory {
+    private static readonly imports = new Map<number, Promise<void>>();
     private static readonly RETRY_DELAY = 2000; // 2秒
     // 下载/补拉附件可以多试几次：文件往往已经在 translated 目录里了。
     private static readonly DOWNLOAD_MAX_RETRIES = 3;
@@ -114,7 +116,15 @@ export class PDF2zhHelperFactory {
                 tasks.push({
                     fileName,
                     item: attachment,
-                    config: { ...config },
+                    config: {
+                        ...config,
+                        ...(config.accountPool && {
+                            accountPool: {
+                                ...config.accountPool,
+                                libraryId: attachment.libraryID,
+                            },
+                        }),
+                    },
                     endpoint,
                 });
             } catch (error) {
@@ -134,6 +144,7 @@ export class PDF2zhHelperFactory {
                 requestHealth,
                 {
                     preferredVersion: pluginVersion,
+                    requireLocalPool: Boolean(config.accountPool),
                     probeGet: (url) => requestHealth(url, 1500),
                     readDiscoveryPort: readLocalPortDiscoveryFile,
                 },
@@ -145,6 +156,22 @@ export class PDF2zhHelperFactory {
                 setPref("new_serverip", health.serverUrl);
             }
             config.serverUrl = health.serverUrl;
+            if (
+                config.accountPool?.ids &&
+                health.capabilities.multiAccountPool !== true
+            ) {
+                throw new FileProcessingError(
+                    getString("operation-error-pool-upgrade"),
+                );
+            }
+            if (
+                config.accountPool &&
+                health.capabilities.accountPool !== true
+            ) {
+                throw new FileProcessingError(
+                    getString("operation-error-pool-server"),
+                );
+            }
             checkProviders(config.failoverPlan, health.capabilities);
             // 主来源: 选择文件时已存入设置的术语内容(翻译时零磁盘读取)。
             // 路径 pref 只作旧版本升级兼容的兜底(老用户还没重新选择过)。
@@ -207,6 +234,9 @@ export class PDF2zhHelperFactory {
                 (task, report) => this.processSingleFile(task, report),
                 (update) => progress.updateFile(update),
                 (index) => progress.startFile(index),
+                config.accountPool
+                    ? tasks[0].config.serverCapabilities?.maxConcurrentJobs
+                    : 1,
             );
             progress.complete(result);
         } catch (error) {
@@ -318,6 +348,7 @@ export class PDF2zhHelperFactory {
         config: ServerConfig,
     ): ProviderSnapshot[] | null {
         if (config.engine !== "pdf2zh_next") return null;
+        if (config.accountPool) return [];
         if (getPref("llmFailover") !== true) {
             const selected = getActiveProvider(config.next_service);
             return selected ? [selected] : [];
@@ -394,7 +425,21 @@ export class PDF2zhHelperFactory {
                     : [],
             );
         }
-        await this.handleResponse(response, item, config, preservedService);
+        // The same parent can occur in several selections or concurrent batches.
+        const parent = item.parentItemID || item.id;
+        const previous = this.imports.get(parent) ?? Promise.resolve();
+        const current = previous
+            .catch(() => {})
+            .then(() =>
+                this.handleResponse(response, item, config, preservedService),
+            );
+        this.imports.set(parent, current);
+        try {
+            await current;
+        } finally {
+            if (this.imports.get(parent) === current)
+                this.imports.delete(parent);
+        }
         const detail = formatFailover(response.failover, true);
         if (response.quality?.outcome === "partial") {
             onProgress?.({
@@ -1006,6 +1051,15 @@ export class PDF2zhHelperFactory {
                 getPref("onlyIncludeTranslatedPage")?.toString() || "",
         };
         if (engine === "pdf2zh_next") {
+            const pool = getPref("accountPoolId");
+            if (typeof pool === "string" && pool.trim()) {
+                const ids = poolIds(pool);
+                const split = getPref("poolBatchSplit") === true;
+                const issue = poolIssue(ids, split);
+                if (issue) throw new FileProcessingError(getString(issue));
+                config.accountPool = poolSelection(ids, split);
+                config.next_service = ids.join("+");
+            }
             const typography = getPref("typography");
             if (typeof typography === "string" && typography.trim()) {
                 config.typography = typography.trim();

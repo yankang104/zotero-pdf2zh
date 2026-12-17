@@ -93,6 +93,7 @@ class NextCapabilities:
     translation_report: bool | None
     failover: bool = False
     rpm: bool = False
+    account_pool: bool = False
 
 
 _FAILED_PROBE = NextCapabilities(NativeApiCapability.PROBE_FAILED, None)
@@ -502,10 +503,12 @@ def _next_source_paths(python, flags, script_path, env, cwd, *, prepend=None):
         python.parent.parent / "pyvenv.cfg", package / "__main__.py",
         *_next_config_paths(package), package / 'config' / 'model.py',
         package / 'translator' / 'failover.py', package / 'translator' / 'utils.py',
+        package / 'pool_runtime.py',
     }
     translation_config = Path(babeldoc).parent / "format/pdf/translation_config.py" if babeldoc else None
     if translation_config:
         watched.add(translation_config)
+        watched.update(Path(babeldoc).parent / name for name in ('rust_layout_service.py', 'rust_translation_service.py'))
     for item in search_path:
         root = Path(item or cwd)
         watched.add(root / "babeldoc")
@@ -568,6 +571,10 @@ def supports_llm_failover(prefix, env) -> bool:
     return _probe_next_runtime(prefix, env).failover
 
 
+def supports_account_pool(prefix, env) -> bool:
+    return _probe_next_runtime(prefix, env).account_pool
+
+
 def supports_llm_rpm(prefix, env) -> bool:
     return _probe_next_runtime(prefix, env).rpm
 
@@ -618,6 +625,7 @@ def _probe_next_runtime(
             report = False
             failover = False
             rpm = False
+            account_pool = False
             if python is not None:
                 prepend = None
                 python_flags = arguments[:-2]
@@ -641,6 +649,13 @@ def _probe_next_runtime(
                 fields = _next_model_fields(package)
                 rpm = fields.get(('TranslationSettings', 'rpm')) == 'int'
                 report = _has_quality_protocol(fields, translation_config)
+                if report and (package / 'pool_runtime.py').is_file():
+                    babel = translation_config.parents[2]
+                    account_pool = all(
+                        path.is_file() and marker in path.read_text(encoding='utf-8')
+                        for path, marker in ((babel / 'rust_layout_service.py', 'supports_layout_permit = True'),
+                                             (babel / 'rust_translation_service.py', 'marks_body_batches = True'))
+                    )
                 failover = (report and (package / 'translator/failover.py').is_file()
                             and (package / 'translator/utils.py').is_file()
                             and ('BasicSettings', 'llm_failover_file') in fields
@@ -657,7 +672,7 @@ def _probe_next_runtime(
 
         if source_stamps != tuple(map(_file_stamp, paths)):
             return _FAILED_PROBE
-        capability = NextCapabilities(capability, report, failover, rpm)
+        capability = NextCapabilities(capability, report, failover, rpm, account_pool)
         if capability.native_api is not NativeApiCapability.PROBE_FAILED:
             _NATIVE_API_PROBES[key] = (expires, paths, source_stamps, capability)
             _NATIVE_API_PROBES.move_to_end(key)

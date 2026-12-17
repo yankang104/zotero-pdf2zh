@@ -530,7 +530,8 @@ class Config:
             if self.engine == pdf2zh_next:
                 # Send the legacy watermark preference in the child environment.
                 # A runtime which dropped that field must not see it in its TOML.
-                settings = toml.load(str(source_file))
+                # Pool jobs start clean, including term engines and saved credentials.
+                settings = {} if getattr(self, 'pool_plan', None) else toml.load(str(source_file))
                 pdf = settings.get('pdf', {})
                 pdf.pop('watermark_output_mode', None)
                 settings.get('basic', {}).pop('translation_report', None)

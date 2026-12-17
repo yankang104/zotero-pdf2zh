@@ -113,6 +113,13 @@ class TaskManager:
             if task is not None and task.get("state") == "running":
                 task.update(updates)
 
+    def record_pool_usage(self, task_id, usage):
+        # Preserve sent requests during cancellation without reopening a task for progress updates.
+        with self.lock:
+            task = self.active_tasks.get(task_id)
+            if task and task.get('state') in ('running', 'cancelling'):
+                task['poolUsage'] = deepcopy(usage)
+
     def get_task(self, task_id):
         with self.lock:
             self._expire_active()
@@ -135,7 +142,16 @@ class TaskManager:
             if not task or task.get('finished'):
                 return
             if task.get('state') != 'cancelling':
-                self._stoppers[task_id] = stopper
+                previous = self._stoppers.get(task_id)
+                if previous is None:
+                    self._stoppers[task_id] = stopper
+                else:
+                    def stop_all():
+                        try:
+                            previous()
+                        finally:
+                            stopper()
+                    self._stoppers[task_id] = stop_all
                 return
         # Cancellation raced with process creation.
         stopper()

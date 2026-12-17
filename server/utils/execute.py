@@ -21,6 +21,7 @@ from utils.environment_lifecycle import (
     managed_python_env,
     probe_native_api_runtime,
     supports_llm_failover,
+    supports_account_pool,
     supports_llm_rpm,
     supports_translation_report,
 )
@@ -69,6 +70,11 @@ def _llm_runtime(args, env_manager=None):
             return None
 
     return _native_api_invocation_prefix(command), env, cwd
+
+
+def pool_runtime_available(args, env_manager=None):
+    runtime = _llm_runtime(args, env_manager)
+    return bool(runtime and runtime[2] is None and supports_account_pool(*runtime[:2]))
 
 
 def llm_features_for_runtime(args, env_manager=None) -> tuple[bool, bool]:
@@ -373,8 +379,20 @@ def execute_with_progress(
         # venv env is copied from os.environ and would undo COLUMNS/LINES.
         _apply_terminal_size_env(final_env, child_cols, child_rows)
 
+    for key in tuple(final_env):
+        if key.upper().startswith('ZOTERO_POOL_KEY_') or key in (
+            'ZOTERO_PDF2ZH_JOB_DIR', 'ZOTERO_PDF2ZH_LAYOUT_LOCK', 'ZOTERO_PDF2ZH_LAYOUT_SLOTS',
+        ):
+            del final_env[key]
     if extra_env:
         final_env.update(extra_env)
+    pooled = 'ZOTERO_PDF2ZH_JOB_DIR' in final_env
+    if pooled:
+        for key in tuple(final_env):
+            name = key.upper().replace('-', '_')
+            if (name.startswith(('OPENAI_', 'AZURE_OPENAI_', 'ANTHROPIC_', 'PDF2ZH_'))
+                    and name != 'PDF2ZH_WATERMARK_OUTPUT_MODE'):
+                del final_env[key]
 
     # DeepSeek V4 is special: the plugin stores the user's choice in generic
     # extraData, while pdf2zh_next 2.9+ exposes that choice as explicit CLI
@@ -387,6 +405,8 @@ def execute_with_progress(
     if cmd[0] == "pdf2zh_next":
         scope_next_environment(final_env)
     report_requested = False
+    if delegated and pooled:
+        raise ValueError('账号池需要配套的本地 Next Python 引擎。')
     if delegated and requires_rpm:
         raise ValueError('当前外部引擎无法验证 RPM 限流能力，请使用配套的 Next Python 引擎。')
     if delegated and '--llm-failover-file' in final_cmd:
@@ -397,6 +417,8 @@ def execute_with_progress(
     else:
         final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
         final_cmd = prepare_table_runtime_command(final_cmd)
+        if pooled and not supports_account_pool(_native_api_invocation_prefix(final_cmd), final_env):
+            raise ValueError('账号池需要配套的 Next 和 BabelDOC 版本。')
         if requires_rpm and not supports_llm_rpm(_native_api_invocation_prefix(final_cmd), final_env):
             raise ValueError('当前引擎不支持 RPM 限流，请升级配套的 Next 引擎。')
         if '--llm-failover-file' in final_cmd:

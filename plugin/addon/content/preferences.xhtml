@@ -1088,6 +1088,50 @@
                 />
                 <vbox class="pdf2x-config" style="display: none">
                     <hbox align="center">
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-accountPoolId"
+                            data-l10n-id="pref-account-pool"
+                        />
+                        <html:input
+                            type="text"
+                            class="pool-selection"
+                            id="zotero-prefpane-__addonRef__-accountPoolId"
+                            preference="extensions.zotero.__addonRef__.accountPoolId"
+                            spellcheck="false"
+                            aria-describedby="zotero-prefpane-__addonRef__-poolSelectionStatus"
+                        />
+                        <html:button
+                            type="button"
+                            id="zotero-prefpane-__addonRef__-loadAccountPools"
+                            data-l10n-id="pref-account-pool-load"
+                        />
+                    </hbox>
+                    <html:div
+                        id="zotero-prefpane-__addonRef__-accountPoolChoices"
+                        class="pool-choices"
+                        role="group"
+                        aria-labelledby="zotero-prefpane-__addonRef__-loadAccountPools"
+                    />
+                    <html:div
+                        id="zotero-prefpane-__addonRef__-poolSelectionStatus"
+                        class="pref-note pool-selection-status"
+                        aria-live="polite"
+                    />
+                    <hbox align="center">
+                        <checkbox
+                            id="zotero-prefpane-__addonRef__-poolBatchSplit"
+                            preference="extensions.zotero.__addonRef__.poolBatchSplit"
+                        />
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-poolBatchSplit"
+                            data-l10n-id="pref-account-split"
+                        />
+                    </hbox>
+                    <html:p
+                        class="pref-note"
+                        data-l10n-id="pref-account-pool-note"
+                    />
+                    <hbox align="center">
                         <checkbox
                             id="zotero-prefpane-__addonRef__-llmFailover"
                         />

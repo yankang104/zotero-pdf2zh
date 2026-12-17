@@ -28,12 +28,19 @@ import {
 import { getString } from "../utils/locale";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import {
+    isPoolCatalog,
+    poolIds,
+    poolIssue,
+    type PoolDescription,
+} from "./pdf2zhPool";
+import {
     ServerRequestError,
     errorMessage,
     formatServerRequestError,
     discoverLocalServerHealth,
     readLocalPortDiscoveryFile,
     normalizeServerAddress,
+    isLoopbackServer,
     showActionableErrorDialog,
 } from "./pdf2zhServerErrors";
 
@@ -198,12 +205,129 @@ function bindTypographyEditor(doc: Document) {
     load();
 }
 
+function bindPoolPicker(
+    doc: Document,
+    prefix: string,
+    address: HTMLInputElement,
+    input: HTMLInputElement,
+) {
+    const button = doc.getElementById(
+        prefix + "loadAccountPools",
+    ) as HTMLButtonElement | null;
+    const choices = doc.getElementById(prefix + "accountPoolChoices");
+    const status = doc.getElementById(prefix + "poolSelectionStatus");
+    const split = doc.getElementById(
+        prefix + "poolBatchSplit",
+    ) as XUL.Checkbox | null;
+    if (!button || !choices || !status || !split) return;
+    // Zotero may bind preference values after this pane's load handler.
+    input.value = String(getPref("accountPoolId") || "");
+    split.checked = getPref("poolBatchSplit") === true;
+    const checks = new Map<string, HTMLInputElement>();
+    let catalog: PoolDescription[] | undefined;
+    let generation = 0;
+    const sync = () => {
+        const ids = poolIds(input.value);
+        for (const [id, check] of checks) check.checked = ids.includes(id);
+        const issue = poolIssue(ids, split.checked, catalog);
+        status.dataset.error = String(Boolean(issue));
+        status.textContent = issue
+            ? getString(issue)
+            : ids.length || catalog
+              ? getString("operation-pool-selected", {
+                    args: { count: ids.length },
+                })
+              : "";
+    };
+    const clear = () => {
+        generation++;
+        catalog = undefined;
+        checks.clear();
+        choices.replaceChildren();
+        button.disabled = false;
+        sync();
+    };
+    input.addEventListener("input", sync);
+    split.addEventListener("command", sync);
+    address.addEventListener("input", clear);
+    button.addEventListener("click", async () => {
+        clear();
+        const current = generation;
+        const raw = address.value;
+        button.disabled = true;
+        status.dataset.error = "false";
+        status.textContent = prefText("pending");
+        try {
+            const url = normalizeServerAddress(raw);
+            if (!isLoopbackServer(url)) throw new Error();
+            const { data } = await axios.get(`${url}/api/account-pools`, {
+                timeout: 5000,
+                headers: { "Cache-Control": "no-cache" },
+            });
+            if (current !== generation || raw !== address.value) return;
+            if (data?.status !== "ok" || !isPoolCatalog(data.pools))
+                throw new Error();
+            const items: PoolDescription[] = data.pools;
+            catalog = items;
+            const ns = "http://www.w3.org/1999/xhtml";
+            for (const item of items) {
+                const label = doc.createElementNS(ns, "label");
+                const check = doc.createElementNS(
+                    ns,
+                    "input",
+                ) as HTMLInputElement;
+                check.type = "checkbox";
+                check.value = item.id;
+                const name = doc.createElementNS(ns, "strong");
+                name.textContent = item.id;
+                const detail = doc.createElementNS(ns, "small");
+                detail.textContent =
+                    getString("operation-pool-detail", {
+                        args: { model: item.model, count: item.memberCount },
+                    }) +
+                    (item.allowBatchSplit
+                        ? ""
+                        : " · " + getString("operation-pool-fixed"));
+                check.addEventListener("change", () => {
+                    const ids = new Set(poolIds(input.value).filter(Boolean));
+                    if (check.checked) ids.add(item.id);
+                    else ids.delete(item.id);
+                    input.value = [...ids].join(", ");
+                    const event = doc.createEvent("Event");
+                    event.initEvent("input", true, false);
+                    input.dispatchEvent(event);
+                });
+                checks.set(item.id, check);
+                label.append(check, name, detail);
+                choices.append(label);
+            }
+            sync();
+        } catch {
+            if (current !== generation || raw !== address.value) return;
+            status.dataset.error = "true";
+            status.textContent = getString("operation-error-pool-catalog");
+        } finally {
+            if (current === generation) button.disabled = false;
+        }
+    });
+    sync();
+    return clear;
+}
+
 function bindPrefEvents() {
     const { window } = addon.data.prefs ?? {};
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
     bindTypographyEditor(doc);
+    const pool = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-accountPoolId`,
+    ) as HTMLInputElement | null;
+    pool?.addEventListener("input", () => {
+        setPref("accountPoolId", pool.value);
+        updateFailoverPreview(doc);
+        updateServiceConfigHint();
+    });
     const failover = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-llmFailover`,
     ) as XUL.Checkbox | null;
@@ -473,6 +597,10 @@ function bindPrefEvents() {
     const check = doc.getElementById(
         prefix + "checkConnection",
     ) as HTMLButtonElement | null;
+    const resetPicker =
+        pool && address
+            ? bindPoolPicker(doc, prefix, address, pool)
+            : undefined;
     for (const id of [
         "ykProject",
         "pluginDownload",
@@ -511,11 +639,16 @@ function bindPrefEvents() {
                 }
                 Zotero.launchURL(url + "/");
             });
-        address.addEventListener("input", () => {
+        const resetConnection = () => {
             generation++;
             status.textContent = "";
             delete status.dataset.state;
-        });
+        };
+        address.addEventListener("input", resetConnection);
+        pool?.addEventListener("input", resetConnection);
+        doc
+            .getElementById(prefix + "poolBatchSplit")
+            ?.addEventListener("command", resetConnection);
         check.addEventListener("click", async () => {
             const url = address.value;
             const request = ++generation;
@@ -529,6 +662,7 @@ function bindPrefEvents() {
                     if (result?.autoSynced) {
                         address.value = result.serverUrl;
                         setPref("new_serverip", result.serverUrl);
+                        resetPicker?.();
                     }
                     const state = result ? "connected" : "failed";
                     status.dataset.state = state;
@@ -904,13 +1038,34 @@ function updateLLMApiTableUI(
     });
 }
 
+function poolSelected() {
+    const id = getPref("accountPoolId");
+    return (
+        getPref("engine") === "pdf2zh_next" &&
+        typeof id === "string" &&
+        Boolean(id.trim())
+    );
+}
+
 function updateFailoverPreview(doc: Document) {
+    const pooled = poolSelected();
+    const prefix = `zotero-prefpane-${config.addonRef}-`;
+    const failover = doc.getElementById(
+        prefix + "llmFailover",
+    ) as XUL.Checkbox | null;
+    const split = doc.getElementById(
+        prefix + "poolBatchSplit",
+    ) as XUL.Checkbox | null;
+    if (failover) failover.disabled = pooled;
+    if (split) split.disabled = !pooled;
     const preview = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-llmFailoverPreview`,
     );
     if (!preview) return;
     preview.hidden =
-        getPref("engine") !== "pdf2zh_next" || getPref("llmFailover") !== true;
+        pooled ||
+        getPref("engine") !== "pdf2zh_next" ||
+        getPref("llmFailover") !== true;
     if (preview.hidden) return;
     const { primary, backups, excluded } = failoverCandidates(
         String(getPref("next_service") || ""),
@@ -940,6 +1095,13 @@ function updateServiceConfigHint() {
     ) as HTMLElement | null;
     if (!hint) return;
     const engine = String(getPref("engine") || "pdf2zh_next");
+    if (
+        engine === "pdf2zh_next" &&
+        String(getPref("accountPoolId") || "").trim()
+    ) {
+        hint.style.display = "none";
+        return;
+    }
     const service =
         engine === "wenyi"
             ? "deepseek"
@@ -1406,11 +1568,23 @@ async function checkServerConnection(
                 headers: { "Cache-Control": "no-cache" },
                 validateStatus: () => true,
             });
+        const pooled = poolSelected();
         const result = await discoverLocalServerHealth(serverUrl, get, {
+            requireLocalPool: pooled,
             preferredVersion: pluginVersion,
             probeGet: (url) => get(url, 1_500),
             readDiscoveryPort: readLocalPortDiscoveryFile,
         });
+        if (pooled && result.capabilities.accountPool !== true) {
+            throw new Error(getString("operation-error-pool-server"));
+        }
+        if (pooled) {
+            const ids = poolIds(String(getPref("accountPoolId")));
+            const issue = poolIssue(ids, getPref("poolBatchSplit") === true);
+            if (issue) throw new Error(getString(issue));
+            if (ids.length > 1 && result.capabilities.multiAccountPool !== true)
+                throw new Error(getString("operation-error-pool-upgrade"));
+        }
         if (!isCurrent()) {
             progressWindow.close();
             return null;

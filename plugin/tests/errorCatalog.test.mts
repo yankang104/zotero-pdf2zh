@@ -153,10 +153,35 @@ test("an older Server's wrapped HTTP 502 overload gets a cache-aware hint", () =
     assert.ok(out.endsWith(raw));
 });
 
+test("wrapped upstream 502 is actionable without exposing the engine tail", () => {
+    const raw =
+        "翻译结果不完整。缺少文件：paper.pdf。\n[引擎错误]\n" +
+        "Error details: Error code: 502 - Upstream request\n failed private-body";
+    assert.equal(classifyErrorFromText(raw).errorCode, "API_UPSTREAM_FAILED");
+    const out = presentableError(raw, { errorFingerprint: "fdcb33f2" });
+    assert.match(out, /上游.*502/);
+    assert.match(out, /跳过翻译缓存/);
+    assert.doesNotMatch(out, /过载|缺少文件|private-body/);
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    globals.Zotero = { locale: "en-US" };
+    try {
+        const en = presentableError("private-body", {
+            errorCode: "API_UPSTREAM_FAILED",
+        });
+        assert.match(en, /upstream.*502/i);
+        assert.doesNotMatch(en, /private-body/);
+    } finally {
+        globals.Zotero = original;
+    }
+});
+
 test("unknown errors keep original text", () => {
     for (const raw of [
         "some brand new failure",
         "HTTP 502 Bad Gateway",
+        "Upstream request failed",
+        "Error code: 400 - Upstream request failed",
         "Our servers are currently overloaded. Please try again later.",
     ]) {
         assert.equal(presentableError(raw), raw);

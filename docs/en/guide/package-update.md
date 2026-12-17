@@ -4,7 +4,7 @@
 
 Follow the [installation guide](./installation.md). Install the XPI, extract all of `server.zip` and double-click `server/Start-Server-Windows.cmd`. Stay online until you see **翻译环境已就绪** (ready). Use the same launcher next time. The commands below are for maintainers of custom environments.
 
-The launcher prepares Python 3.12 and Server dependencies from `requirements.txt`, then uses `config/venv.json.example` to install YK Next `2.10.2+yk.7`, BabelDOC `0.8.2+yk.5` and PyMuPDF `1.28.2`. Both engine wheels are downloaded from their YK GitHub releases and checked against SHA-256 hashes. Fonts and layout models are cached in the user profile. If a download is interrupted, restore connectivity and restart from the same folder. Legacy `pdf2zh` and Wenyi use separate environments on demand.
+The launcher prepares Python 3.12 and Server dependencies from `requirements.txt`, then uses `config/venv.json.example` to install YK Next `2.10.2+yk.8`, BabelDOC `0.8.2+yk.6` and PyMuPDF `1.28.2`. Both engine wheels are downloaded from their YK GitHub releases and checked against SHA-256 hashes. Fonts and layout models are cached in the user profile. If a download is interrupted, restore connectivity and restart from the same folder. Legacy `pdf2zh` and Wenyi use separate environments on demand.
 
 The desktop launcher selects uv. When running the Server manually, `--env_tool=auto` can reuse an existing uv or Conda environment. macOS and Linux require Rust, Cargo and native build tools for BabelDOC.
 
@@ -165,7 +165,7 @@ Explicit DeepSeek V4 controls require the actual `pdf2zh_next` runtime to suppor
 --deepseek-reasoning-effort
 ```
 
-New environments use `pdf2zh_next==2.10.2+yk.7`; the minimum version check for DeepSeek thinking controls remains 2.9.0. Capability detection reads the installed distribution's settings/CLI source statically instead of starting the heavyweight `pdf2zh_next --help` path.
+New environments use `pdf2zh_next==2.10.2+yk.8`; the minimum version check for DeepSeek thinking controls remains 2.9.0. Capability detection reads the installed distribution's settings/CLI source statically instead of starting the heavyweight `pdf2zh_next --help` path.
 
 Existing users who decline the environment update can continue using other capabilities supported by their old environment. New DeepSeek V4 configurations default to thinking disabled; saved choices are preserved. Both enabling and disabling thinking require a capable runtime (`pdf2zh_next >= 2.9.0`). Unsupported runtimes stop before an API call and show an update message, because omitting the control parameters uses the provider's default of enabled thinking.
 
@@ -195,7 +195,7 @@ Zotero PDF2zh does not automatically rewrite, repack, or rasterize every user PD
 
 ## Server updates
 
-Desktop launchers use `--update-mode=off`, so they skip source updates and online notices at startup. To upgrade, finish active jobs and stop the old Server. Install the XPI and extract the ZIP from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest) into a new folder. Keep previous settings and translations. Users of YK 4.2.4 through 4.2.6 need to install the XPI manually once. Docker users should rebuild from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.11/docker2).
+Desktop launchers use `--update-mode=off`, so they skip source updates and online notices at startup. To upgrade, finish active jobs and stop the old Server. Install the XPI and extract the ZIP from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest) into a new folder. Keep previous settings and translations. Users of YK 4.2.4 through 4.2.6 need to install the XPI manually once. Docker users should rebuild from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.12/docker2).
 
 ## Project notices
 

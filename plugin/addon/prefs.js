@@ -13,6 +13,8 @@ pref("__prefsPrefix__.service", "bing");
 pref("__prefsPrefix__.serviceSelect", "bing");
 pref("__prefsPrefix__.next_service", "siliconflowfree");
 pref("__prefsPrefix__.next_serviceSelect", "siliconflowfree");
+pref("__prefsPrefix__.accountPoolId", "");
+pref("__prefsPrefix__.poolBatchSplit", false);
 pref("__prefsPrefix__.llmFailover", false);
 pref("__prefsPrefix__.llmFailoverConsent", false);
 

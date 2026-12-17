@@ -165,12 +165,22 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
     let consent = false;
     const preview = { textContent: "", hidden: false };
     const toggle = {
+        disabled: false,
         checked: false,
         addEventListener(event: string, listener: () => void) {
             if (event === "command") listeners.set("failover", listener);
         },
     };
+    const pool = {
+        value: "",
+        addEventListener(event: string, listener: () => void) {
+            if (event === "input") listeners.set("pool", listener);
+        },
+    };
+    const split = { disabled: false };
     const controls: Record<string, object> = {
+        accountPoolId: pool,
+        poolBatchSplit: split,
         service,
         serviceSelect,
         next_service: nextService,
@@ -312,6 +322,11 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
         preview,
         confirmations,
         toggle,
+        split,
+        setPool(id: string) {
+            pool.value = id;
+            listeners.get("pool")?.();
+        },
         setFailover(enabled: boolean, agree = true) {
             consent = agree;
             toggle.checked = enabled;
@@ -432,6 +447,22 @@ test("preferences save, reopen and clear an individual RPM while keeping other e
         deepSeekApi,
         { ...gatewayApi, key: saved[1].key },
     ]);
+});
+
+test("pool overrides the provider reminder and failover without losing the previous preference", () => {
+    const ui = preferences("pdf2zh_next");
+    ui.setFailover(true);
+    ui.setPool("lab");
+    assert.equal(ui.toggle.disabled, true);
+    assert.equal(ui.preview.hidden, true);
+    assert.equal(ui.split.disabled, false);
+    assert.equal(ui.hint.style.display, "none");
+    ui.setPool("");
+    assert.equal(ui.toggle.disabled, false);
+    assert.equal(ui.preview.hidden, false);
+    assert.equal(ui.prefs.llmFailover, true);
+    assert.equal(ui.split.disabled, true);
+    assert.equal(ui.hint.style.display, "block");
 });
 
 test("failover requires consent only on the first successful enable", () => {

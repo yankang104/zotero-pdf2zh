@@ -126,6 +126,9 @@ export interface ServerCapabilities {
     nextPreparation?: unknown;
     customServices?: unknown;
     llmRpm?: unknown;
+    accountPool?: unknown;
+    multiAccountPool?: unknown;
+    maxConcurrentJobs?: unknown;
     llmFailover?: unknown;
     llmFailoverServices?: unknown;
     llmApiProtocols?: unknown;
@@ -266,6 +269,19 @@ export async function readLocalPortDiscoveryFile(): Promise<number | null> {
     return port;
 }
 
+export function isLoopbackServer(value: string) {
+    const URLConstructor =
+        typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
+    const configured = new URLConstructor(normalizeServerAddress(value));
+    return (
+        configured.protocol === "http:" &&
+        configured.pathname === "/" &&
+        !configured.username &&
+        !configured.password &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(configured.hostname)
+    );
+}
+
 export async function discoverLocalServerHealth(
     value: string,
     get: HealthTransport,
@@ -274,18 +290,26 @@ export async function discoverLocalServerHealth(
         probeGet?: HealthTransport;
         readDiscoveryPort?: () => Promise<number | null>;
         portPool?: readonly number[];
+        requireLocalPool?: boolean;
     } = {},
 ) {
     const address = normalizeServerAddress(value);
     const URLConstructor =
         typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
     const configured = new URLConstructor(address);
-    const local =
-        configured.protocol === "http:" &&
-        configured.pathname === "/" &&
-        !configured.username &&
-        !configured.password &&
-        ["localhost", "127.0.0.1", "[::1]"].includes(configured.hostname);
+    const local = isLoopbackServer(address);
+    if (options.requireLocalPool) {
+        if (!local) {
+            throw new ServerRequestError(
+                "invalid-address",
+                address,
+                "check",
+                "",
+            );
+        }
+        const health = await probeServerHealth(address, get);
+        return { ...health, autoSynced: false };
+    }
     let primary: Awaited<ReturnType<typeof probeServerHealth>> | undefined;
     let primaryError: ServerRequestError | undefined;
     try {

@@ -30,7 +30,13 @@ export interface WenyiOptions {
     };
 }
 
+export type AccountPoolSelection = (
+    | { id: string; ids?: never }
+    | { ids: string[]; id?: never }
+) & { libraryId?: number; splitBatches: boolean };
+
 export interface ServerConfig {
+    accountPool?: AccountPoolSelection;
     // Next batch snapshot, including the selected provider when failover is off.
     failoverPlan?: import("./pdf2zhFailover").ProviderSnapshot[] | null;
     glossaryCsv?: string;

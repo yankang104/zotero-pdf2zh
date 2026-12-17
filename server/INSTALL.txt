@@ -1,4 +1,4 @@
-Zotero PDF2zh (YK) 4.2.11 · Windows x64
+Zotero PDF2zh (YK) 4.2.12 · Windows x64
 
 1. 打开 Zotero，进入「工具 → 插件」，点齿轮，选「从文件安装插件」。
    选中 zotero-pdf-2-zh.xpi，按提示完成安装。XPI 不用解压。
@@ -8,6 +8,9 @@ Zotero PDF2zh (YK) 4.2.11 · Windows x64
 
 3. 回到 Zotero，展开文献条目，右键原文 PDF 附件。
    选择「Zotero PDF2zh (YK) → 翻译为双语对照 PDF」。完成后在原条目下打开译文。
+
+可选功能「单篇多池并行」默认关闭。请先阅读 doc/account-pools.md，再按实际授权和额度配置。
+同一篇只需一个服务端口。请勿把真实密钥写入模板或发给他人。
 
 下次使用只需双击同一个启动文件。可为它创建桌面快捷方式，请将原文件留在原目录。
 
@@ -19,7 +22,7 @@ Zotero PDF2zh (YK) 4.2.11 · Windows x64
 若连接失败，在「设置 → PDF2zh → 服务连接」填写启动窗口显示的地址，点击「检查连接」。
 仍有问题请提供版本和第一条脱敏错误，切勿公开密钥、配置或私人文献。
 
-安装说明与其他平台  https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.11/docs/zh/guide/installation.md
+安装说明与其他平台  https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/docs/zh/guide/installation.md
 问题反馈  https://github.com/yankang104/zotero-pdf2zh/issues
 YK 版由 yankang104 维护，基于 guaguastandup/zotero-pdf2zh，沿用 GNU AGPLv3。
-源码  https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.11
+源码  https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.12

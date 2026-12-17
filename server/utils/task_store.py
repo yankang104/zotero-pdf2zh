@@ -19,7 +19,7 @@ class TaskStore:
     _FIELDS = (
         "taskId", "fileName", "engine", "service", "modelName",
         "startTime", "endTime", "active", "finished", "state", "status",
-        "progress", "fileList", "filePaths", "outputDir", "quality", "errorCode", "failover", "rateLimit",
+        "progress", "fileList", "filePaths", "outputDir", "quality", "errorCode", "failover", "rateLimit", "poolUsage",
     )
 
     def __init__(self, path):

@@ -211,6 +211,16 @@ const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
             "Try again later with “Skip translation cache” turned off to reuse cached translations.",
         ],
     },
+    API_UPSTREAM_FAILED: {
+        zh: [
+            "翻译服务的上游请求失败（HTTP 502），翻译未完成。",
+            "请稍后重试，保持「跳过翻译缓存」关闭。若仍失败，请测试当前模型的连接或切换翻译服务。",
+        ],
+        en: [
+            "The translation service reported an upstream request failure (HTTP 502). Translation stopped.",
+            "Try again later with “Skip translation cache” turned off. If the error persists, test the current model connection or switch providers.",
+        ],
+    },
     LEGACY_TENCENT_SDK_INCOMPATIBLE: {
         zh: [
             "旧版 pdf2zh 的腾讯云翻译 SDK 不兼容。",
@@ -288,6 +298,13 @@ const RULES: Rule[] = [
         code: "API_PROVIDER_OVERLOADED",
         test: (l) =>
             /\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*502\s*-\s*our\s+servers\s+are\s+currently\s+overloaded\b/.test(
+                l,
+            ),
+    },
+    {
+        code: "API_UPSTREAM_FAILED",
+        test: (l) =>
+            /\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*502\s*-\s*upstream\s+request\s+failed\b/.test(
                 l,
             ),
     },
@@ -474,8 +491,8 @@ export function presentableError(
     // Never append a provider body, engine command or untrusted server text.
     if (code === "API_RATE_LIMIT")
         return rateLimitCopy(raw, data?.rateLimit).join("\n\n");
-    if (code === "API_QUOTA_EXCEEDED")
-        return COPY.API_QUOTA_EXCEEDED[en ? "en" : "zh"].join("\n\n");
+    if (code === "API_QUOTA_EXCEEDED" || code === "API_UPSTREAM_FAILED")
+        return COPY[code][en ? "en" : "zh"].join("\n\n");
     let [title, action] = knownCopy?.[en ? "en" : "zh"] ?? [
         serverMessage,
         serverHint,
@@ -484,7 +501,8 @@ export function presentableError(
         const classified = classifyErrorFromText(raw);
         if (
             classified.errorCode === "API_RATE_LIMIT" ||
-            classified.errorCode === "API_QUOTA_EXCEEDED"
+            classified.errorCode === "API_QUOTA_EXCEEDED" ||
+            classified.errorCode === "API_UPSTREAM_FAILED"
         ) {
             return [classified.userMessage, classified.hint].join("\n\n");
         }

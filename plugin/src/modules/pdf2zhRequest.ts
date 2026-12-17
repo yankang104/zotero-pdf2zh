@@ -7,6 +7,7 @@ import {
 } from "./pdf2zhDeepSeekFlash";
 import {
     FileProcessingError,
+    isLoopbackServer,
     type ServerCapabilities,
 } from "./pdf2zhServerErrors";
 import { supportsTableMode } from "./pdf2zhTableMode";
@@ -79,12 +80,34 @@ export function buildPdfRequest(
         ...requestConfig,
         asyncJob: true,
     };
-    const resolved = translatesPdf
-        ? providers.map((api) => ({
-              ...api,
-              apiUrl: resolveApiBaseUrl(api, "translation"),
-          }))
-        : providers;
+    if (config.accountPool) {
+        if (
+            !isLoopbackServer(config.serverUrl) ||
+            (capabilities && capabilities.accountPool !== true) ||
+            config.engine !== "pdf2zh_next" ||
+            !translatesPdf ||
+            !Number.isSafeInteger(config.accountPool.libraryId) ||
+            (config.accountPool.libraryId ?? 0) < 1
+        ) {
+            throw new FileProcessingError(
+                getString("operation-error-pool-server"),
+            );
+        }
+        if (!capabilities) return null;
+        if (config.accountPool.ids && capabilities.multiAccountPool !== true) {
+            throw new FileProcessingError(
+                getString("operation-error-pool-upgrade"),
+            );
+        }
+    }
+    const resolved = config.accountPool
+        ? []
+        : translatesPdf
+          ? providers.map((api) => ({
+                ...api,
+                apiUrl: resolveApiBaseUrl(api, "translation"),
+            }))
+          : providers;
     const [provider] = resolved;
     const plan =
         config.engine === "pdf2zh_next" &&

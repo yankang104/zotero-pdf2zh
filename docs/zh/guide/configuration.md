@@ -2,7 +2,11 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文适用于 YK v4.2.11。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+本文适用于 YK v4.2.12。可用功能以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+
+## 单篇多池并行
+
+账号池默认关闭。使用配套的本机 Next 服务时，可按[配置指南](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md)设置账号、模型和共享额度。重启服务后，在「进阶设置 → LLM API 配置管理」中读取账号池，勾选需要的池并开启正文分流。只翻一篇时，「并行任务」保持 1，按实际额度设置「最大并发数」。所有参与账号都可能收到正文并产生费用。
 
 ## 模型和监控
 

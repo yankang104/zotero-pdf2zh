@@ -1,0 +1,116 @@
+{
+  "layoutConcurrency": 1,
+  "quotaGroups": {
+    "shared": {
+      "concurrency": 6,
+      "rpm": 60,
+      "tpm": 120000
+    }
+  },
+  "accounts": {
+    "A": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_A",
+      "quotaGroupId": "shared",
+      "concurrency": 1
+    },
+    "B": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_B",
+      "quotaGroupId": "shared",
+      "concurrency": 1
+    },
+    "C": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_C",
+      "quotaGroupId": "shared",
+      "concurrency": 1
+    },
+    "D": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_D",
+      "quotaGroupId": "shared",
+      "concurrency": 1
+    },
+    "E": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_E",
+      "quotaGroupId": "shared",
+      "concurrency": 1
+    },
+    "F": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_F",
+      "quotaGroupId": "shared",
+      "concurrency": 1
+    }
+  },
+  "pools": {
+    "pool1": {
+      "libraryIds": [
+        1
+      ],
+      "accounts": [
+        "A"
+      ],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": true
+    },
+    "pool2": {
+      "libraryIds": [
+        1
+      ],
+      "accounts": [
+        "B"
+      ],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": true
+    },
+    "pool3": {
+      "libraryIds": [
+        1
+      ],
+      "accounts": [
+        "C"
+      ],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": true
+    },
+    "pool4": {
+      "libraryIds": [
+        1
+      ],
+      "accounts": [
+        "D"
+      ],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": true
+    },
+    "pool5": {
+      "libraryIds": [
+        1
+      ],
+      "accounts": [
+        "E"
+      ],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": true
+    },
+    "pool6": {
+      "libraryIds": [
+        1
+      ],
+      "accounts": [
+        "F"
+      ],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": true
+    }
+  }
+}

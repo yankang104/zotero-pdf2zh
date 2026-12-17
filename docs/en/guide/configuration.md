@@ -1,6 +1,10 @@
 # Configuration
 
-This page covers YK v4.2.11. See [Installation](./installation.md) for matching plugin and Server packages.
+This page covers YK v4.2.12. See [Installation](./installation.md) for matching plugin and Server packages.
+
+## Multiple account pools for a single PDF
+
+Account pools are off by default. Follow the [local Next setup guide](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md#english-quick-start) to set the model, library permissions and shared quotas. Restart the Server, load pools in the advanced API settings, select the pools and enable body splitting. Keep Parallel Jobs at 1 for one PDF. Every selected account may receive document content and incur charges.
 
 ## Models and task monitoring
 

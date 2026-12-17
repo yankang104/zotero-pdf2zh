@@ -1,0 +1,33 @@
+{
+  "layoutConcurrency": 1,
+  "quotaGroups": {
+    "shared": {
+      "concurrency": 8,
+      "rpm": 60,
+      "tpm": 120000
+    }
+  },
+  "accounts": {
+    "A": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_A",
+      "quotaGroupId": "shared",
+      "concurrency": 4
+    },
+    "B": {
+      "baseUrl": "https://api.example.com/v1",
+      "apiKeyEnv": "ZOTERO_POOL_KEY_B",
+      "quotaGroupId": "shared",
+      "concurrency": 4
+    }
+  },
+  "pools": {
+    "lab": {
+      "libraryIds": [1],
+      "accounts": ["A", "B"],
+      "model": "replace-with-authorized-model",
+      "maxOutputTokens": 4096,
+      "allowBatchSplit": false
+    }
+  }
+}

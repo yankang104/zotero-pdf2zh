@@ -493,6 +493,50 @@
 .pdf2zh-journal .journal-body hbox > checkbox + label {
     flex: 1 1 0;
 }
+.pdf2zh-journal .pool-selection {
+    flex: 1 1 12em;
+    min-width: 0;
+}
+.pdf2zh-journal .pool-choices:not(:empty) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+    gap: 7px;
+    margin: 6px 0;
+    max-height: 17em;
+    overflow-y: auto;
+}
+.pdf2zh-journal .pool-choices label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 9px;
+    padding: 8px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.pdf2zh-journal .pool-choices label:has(:checked) {
+    background: var(--sheet);
+    border-color: var(--link);
+}
+.pdf2zh-journal .journal-body .pool-choices input[type="checkbox"] {
+    grid-row: span 2;
+    min-height: 0;
+    width: 1.1em;
+    height: 1.1em;
+    padding: 0;
+    accent-color: var(--link);
+}
+.pdf2zh-journal .pool-choices small {
+    color: var(--muted);
+}
+.pdf2zh-journal .pool-selection-status[data-error="true"] {
+    color: var(--negative);
+}
+.pdf2zh-journal .pool-selection-status:empty {
+    display: none;
+}
 .pdf2zh-journal .journal-body hbox > hbox {
     flex: 1 1 245px;
 }

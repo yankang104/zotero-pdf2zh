@@ -171,6 +171,16 @@ class ErrorCatalogTests(unittest.TestCase):
         )
         self.assertEqual(result["errorCode"], "API_PROVIDER_OVERLOADED")
 
+    def test_upstream_failure_in_wrapped_missing_output_error(self):
+        result = classify_error_blob(
+            '翻译结果不完整。缺少文件：paper.no_watermark.zh-CN.mono.pdf。\n'
+            '[引擎错误]\nERROR:pdf2zh_next.high_level:Error type: BabeldocError\n'
+            'Error details: Error code: 502 - Upstream request\n   failed high_level.py:769'
+        )
+        self.assertEqual(result['errorCode'], 'API_UPSTREAM_FAILED')
+        self.assertIn('502', result['userMessage'])
+        self.assertIn('跳过翻译缓存', result['hint'])
+
     def test_unrelated_errors_remain_unknown(self):
         for message in (
             "BabelDOC raised an exception",
@@ -178,6 +188,8 @@ class ErrorCatalogTests(unittest.TestCase):
             "There are 429 figures in the PDF",
             "Connection timed out",
             "HTTP 502 Bad Gateway",
+            "Upstream request failed",
+            "Error code: 400 - Upstream request failed",
             "Our servers are currently overloaded. Please try again later.",
             "HTTP 403 Forbidden: You do not have access to this model.",
             "openai.PermissionDeniedError: Model access denied.",

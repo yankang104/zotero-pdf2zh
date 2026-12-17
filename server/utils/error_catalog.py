@@ -191,6 +191,15 @@ ERROR_RULES: list[dict] = [
         ),
     ),
     _rule(
+        "API_UPSTREAM_FAILED",
+        "翻译服务的上游请求失败（HTTP 502），翻译未完成。",
+        "请稍后重试，保持「跳过翻译缓存」关闭。若仍失败，请测试当前模型的连接或切换翻译服务。",
+        lambda t, l: bool(re.search(
+            r"\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*502\s*-\s*"
+            r"upstream\s+request\s+failed\b", l,
+        )),
+    ),
+    _rule(
         "API_MODEL_NOT_FOUND",
         "所填写的模型名称不存在，或当前账号无权调用该模型。",
         "请在「LLM API 配置」中核对模型名称拼写（可在编辑弹窗点击「获取模型列表」或「测试连接」验证）。",

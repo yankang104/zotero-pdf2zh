@@ -155,3 +155,7 @@ pref-wenyi-annotation-alignment-description = Attempt to align annotation and li
 pref-rename-template-fields = { $title } full title · { $prefix } title prefix · { $short } short title · { $author } author · { $year } year · { $service } service · { $type } output type. { $count } takes 5 words.
 
 pref-service-config-hint = Add and activate an API key under Advanced → LLM API configuration. Ignore this reminder if configured on the server.
+pref-account-pool = Local API pool IDs
+pref-account-pool-load = Load pools
+pref-account-split = Allow accounts in the selected pools to translate body batches of one PDF
+pref-account-pool-note = Select pools or enter comma-separated IDs. Multiple pools require body splitting, the same model and library access in every pool. Shared accounts count once. Each account may receive text and incur charges. Splitting works with Parallel Jobs set to 1. Leave blank to use the providers below. Pools override failover.

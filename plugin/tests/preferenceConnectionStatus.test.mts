@@ -4,19 +4,23 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import * as errors from "../src/modules/pdf2zhServerErrors.ts";
+import * as pools from "../src/modules/pdf2zhPool.ts";
 
 const source = fs.readFileSync(
     new URL("../src/modules/preferenceScript.ts", import.meta.url),
     "utf8",
 );
-const script = ts.transpileModule(source + "\nexport { bindPrefEvents };", {
-    compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
+const script = ts.transpileModule(
+    source + "\nexport { bindPrefEvents, bindPoolPicker };",
+    {
+        compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+        },
     },
-}).outputText;
+).outputText;
 
-function setup(discoveryPort?: number) {
+function setup(discoveryPort?: number, pool = "", split = true) {
     const handlers: Record<string, () => Promise<void>> = {};
     const events = {
         addEventListener(name: string, fn: () => Promise<void>) {
@@ -44,7 +48,15 @@ function setup(discoveryPort?: number) {
     };
     const request = Promise.withResolvers<unknown>();
     const context = {
-        exports: {} as { bindPrefEvents(): void },
+        exports: {} as {
+            bindPrefEvents(): void;
+            bindPoolPicker(
+                doc: object,
+                prefix: string,
+                address: object,
+                input: object,
+            ): void;
+        },
         addon: {
             data: {
                 prefs: {
@@ -77,9 +89,17 @@ function setup(discoveryPort?: number) {
             if (name === "../../package.json")
                 return { config: { addonRef: "test" } };
             if (name === "./pdf2zhServerErrors") return errors;
+            if (name === "./pdf2zhPool") return pools;
             if (name === "../utils/prefs")
                 return {
-                    getPref: () => address.value,
+                    getPref: (key: string) =>
+                        key === "engine"
+                            ? "pdf2zh_next"
+                            : key === "accountPoolId"
+                              ? pool
+                              : key === "poolBatchSplit"
+                                ? split
+                                : address.value,
                     setPref: (_key: string, url: string) => saved.push(url),
                 };
             if (name === "../utils/locale")
@@ -110,6 +130,7 @@ function setup(discoveryPort?: number) {
     vm.runInNewContext(script, context);
     context.exports.bindPrefEvents();
     return {
+        bindPoolPicker: context.exports.bindPoolPicker,
         handlers,
         address,
         button,
@@ -121,6 +142,51 @@ function setup(discoveryPort?: number) {
         timers,
     };
 }
+
+test("the picker shows saved pools before Zotero binds its fields and discards a stale catalog", async () => {
+    for (const split of [true, false]) {
+        const { bindPoolPicker, request } = setup(
+            undefined,
+            "work,home",
+            split,
+        );
+        const element = () => {
+            const listeners: Record<string, () => Promise<void>> = {};
+            return {
+                listeners,
+                value: "",
+                textContent: "",
+                dataset: {},
+                checked: false,
+                addEventListener(key: string, fn: () => Promise<void>) {
+                    listeners[key] = fn;
+                },
+                replaceChildren() {},
+            };
+        };
+        const address = element();
+        address.value = "http://127.0.0.1:18891";
+        const input = element();
+        const fields = {
+            loadAccountPools: element(),
+            accountPoolChoices: element(),
+            poolSelectionStatus: element(),
+            poolBatchSplit: element(),
+        };
+        const doc = { getElementById: (id: keyof typeof fields) => fields[id] };
+        bindPoolPicker(doc, "", address, input);
+        const expected = split
+            ? "operation-pool-selected"
+            : "operation-error-pool-split";
+        assert.equal(fields.poolSelectionStatus.textContent, expected);
+        const pending = fields.loadAccountPools.listeners.click();
+        address.value = "http://localhost:18891";
+        address.listeners.input();
+        request.resolve({ data: { status: "error" } });
+        await pending;
+        assert.equal(fields.poolSelectionStatus.textContent, expected);
+    }
+});
 
 test("only a verified health response shows connected, and editing the address clears it", async () => {
     const { handlers, status, button, address, request } = setup();
@@ -172,6 +238,32 @@ test("verified discovery writes the new local address once and reports synchroni
     assert.deepEqual(saved, ["http://localhost:8894"]);
     timers.forEach((fn) => fn());
     assert.match(alerts[0], /operation-server-port-synced/);
+});
+
+test("checking a pool does not adopt a different port or report a non-pool server as connected", async () => {
+    for (const online of [false, true]) {
+        const { handlers, status, request, saved } = setup(8894, "lab");
+        const pending = handlers.click();
+        if (online)
+            request.resolve({
+                status: 200,
+                data: { status: "ok", version: "4.1" },
+            });
+        else request.reject(new Error("offline"));
+        await pending;
+        assert.equal(status.textContent, "连接失败");
+        assert.deepEqual(saved, []);
+    }
+});
+
+test("a server limited to one pool cannot pass a multi-pool connection check", async () => {
+    const { handlers, status, request } = setup(undefined, "work,home");
+    request.resolve({
+        status: 200,
+        data: { status: "ok", version: "4.2.11", accountPool: true },
+    });
+    await handlers.click();
+    assert.equal(status.textContent, "连接失败");
 });
 
 test("editing during discovery suppresses both the stale write and the synchronization alert", async () => {

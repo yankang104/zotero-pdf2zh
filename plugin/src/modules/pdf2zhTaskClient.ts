@@ -237,6 +237,7 @@ export async function submitTask(
     // Every replay uses the same ID and the same serialized request.
     const options: RequestInit = {
         method: "POST",
+        ...(body.accountPool ? { redirect: "error" as const } : {}),
         headers: {
             "Content-Type": "application/json",
             "X-PDF2zh-Protocol": "accepted",
@@ -246,12 +247,19 @@ export async function submitTask(
         body: JSON.stringify(body),
         cache: "no-store",
     };
-    const { response, text } = await postTask(
-        serverUrl,
-        endpoint,
-        options,
-        Boolean(requestId),
-    );
+    const upload = () =>
+        postTask(serverUrl, endpoint, options, Boolean(requestId));
+    let { response, text } = await upload();
+    for (const delay of SUBMIT_RETRY_DELAYS_MS) {
+        if (!requestId || response.status !== 429) break;
+        try {
+            if (parseTaskPayload(text).errorType !== "JobQueueFull") break;
+        } catch {
+            break;
+        }
+        await Zotero.Promise.delay(delay);
+        ({ response, text } = await upload());
+    }
     const httpError = new ServerRequestError(
         "http",
         serverUrl,

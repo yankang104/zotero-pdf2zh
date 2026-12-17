@@ -155,3 +155,7 @@ pref-wenyi-annotation-alignment-description = 尝试对齐注释和链接的位�
 pref-rename-template-fields = { $title } 完整标题 · { $prefix } 标题前缀 · { $short } 短标题 · { $author } 作者 · { $year } 年份 · { $service } 服务 · { $type } 输出类型。{ $count } 取前 5 词。
 
 pref-service-config-hint = 请在「进阶设置」的「LLM API 配置管理」中填写并激活 API Key。服务器已配置时可忽略。
+pref-account-pool = 本地 API 账号池 ID
+pref-account-pool-load = 读取账号池
+pref-account-split = 允许所选池内的多个账号共同翻译一篇论文的正文
+pref-account-pool-note = 勾选账号池，或用逗号分隔多个 ID。多选时须开启正文分流，所有池须使用同一模型并获资料库授权。共享账号只计算一次。多个账号会收到正文，可能分别计费。「并行任务」设为 1 也能分流。留空沿用下方服务设置，使用账号池时忽略主备设置。

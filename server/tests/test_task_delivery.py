@@ -249,6 +249,21 @@ class TaskDeliveryTests(TestCase):
             self.assertNotIn("private-command", str(record))
             self.assertNotIn("private-body", str(record))
 
+    def test_upstream_failure_survives_restart_without_missing_file_noise(self):
+        self.use_next_runtime(None, error=RuntimeError(
+            '翻译结果不完整。缺少文件：paper.pdf。\n[引擎错误]\n'
+            'Error code: 502 - Upstream request failed private-body'
+        ))
+        task_id = self.submit().json['taskId']
+        self.wait_for_cleanup(1)
+        for record in (self.client.get(f'/api/tasks/{task_id}').json['task'],
+                       self.restart_record(task_id)):
+            self.assertEqual(record['state'], 'failed')
+            self.assertEqual(record['result']['errorCode'], 'API_UPSTREAM_FAILED')
+            self.assertIn('502', record['error'])
+            self.assertNotIn('private-body', str(record))
+            self.assertNotIn('缺少文件', str(record))
+
     def test_quota_response_does_not_repeat_provider_body(self):
         self.use_next_runtime(None, error=RuntimeError("HTTP 429: insufficient_quota private-body"))
         response = self.submit(asynchronous=False).json

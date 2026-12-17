@@ -42,6 +42,7 @@ export class FileProcessor {
         runFile: RunFile,
         onProgress?: (update: JobProgressUpdate) => void,
         isSkipped?: (index: number) => boolean,
+        concurrency: unknown = 1,
     ): Promise<BatchResult> {
         this.emit("batchStarted", { totalTasks: tasks.length });
         const result = {
@@ -52,7 +53,8 @@ export class FileProcessor {
             cancelled: 0,
         };
         let disconnected = false;
-        for (let index = 0; index < tasks.length; index++) {
+        let cursor = 0;
+        const processFile = async (index: number) => {
             const task = tasks[index];
             const report: ReportProgress = (update) => {
                 onProgress?.({
@@ -70,14 +72,14 @@ export class FileProcessor {
                     fileName: task.fileName,
                     endpoint: task.endpoint,
                 });
-                continue;
+                return;
             }
             try {
                 const outcome = await runFile(task, report);
                 result[outcome]++;
             } catch (error) {
                 if (!(error instanceof FileProcessingError)) throw error;
-                disconnected = isConnectionFailure(error, true);
+                disconnected ||= isConnectionFailure(error, true);
                 result.failed++;
                 report({
                     phase: "file-failed",
@@ -86,6 +88,26 @@ export class FileProcessor {
                     error,
                 });
             }
+        };
+        const worker = async () => {
+            while (cursor < tasks.length) {
+                try {
+                    await processFile(cursor++);
+                } catch (error) {
+                    cursor = tasks.length;
+                    throw error;
+                }
+            }
+        };
+        const slots =
+            typeof concurrency === "number" && Number.isInteger(concurrency)
+                ? Math.max(1, Math.min(8, concurrency))
+                : 1;
+        const workers = await Promise.allSettled(
+            Array.from({ length: Math.min(tasks.length, slots) }, worker),
+        );
+        for (const outcome of workers) {
+            if (outcome.status === "rejected") throw outcome.reason;
         }
         this.emit("batchCompleted", result);
         return result;

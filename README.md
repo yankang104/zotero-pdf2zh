@@ -2,9 +2,9 @@
 
 在 Zotero 里右键原文 PDF，生成**左右双语对照**或**单语译文**。新 PDF 保存在原文献条目下，原文和译文可以分别打开。由 [yankang104](https://github.com/yankang104) 独立维护。
 
-**YK 4.2.11**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.11/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [English](i18n/README.en.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues)
+**YK 4.2.12**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.12/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.12/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [English](i18n/README.en.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues)
 
-**4.2.11 论文翻译与排版**　改进图注和引言首字的处理，按编号分开参考文献，并为能明确定位的图表和文献引用补充跳转。默认英文提示词会引导模型结合学科语境选择术语。详见[更新说明](docs/releases/v4.2.11.md)。
+**4.2.12 单篇多池并行**　可在 Next 中指定多个账号池共同翻译一篇论文，所有账号共用一个本机端口。译文按段落标识归位，任务页可查看各池进度。默认关闭，需同步更新服务端。[配置账号池](server/doc/account-pools.md) · [更新说明](docs/releases/v4.2.12.md)
 
 ## Windows x64 快速开始
 
@@ -51,7 +51,7 @@
 | 连接成功但翻译失败 | 看终端第一条错误。下载失败请查网络和磁盘空间，模型报错请查已激活的配置、权限和额度。 |
 | 从其他版本切换 | YK 有独立的插件 ID 和更新通道。首次切换需手动安装 YK 的 XPI 和 Server。升级前保留旧目录及配置。 |
 
-[macOS、Linux 和升级步骤](docs/zh/guide/installation.md) · [Docker 部署](docs/zh/guide/docker.md) · [设置字段](docs/zh/guide/settings-reference.md) · [故障排查](docs/zh/guide/faq/index.md) · [4.2.11 更新说明](docs/releases/v4.2.11.md)
+[macOS、Linux 和升级步骤](docs/zh/guide/installation.md) · [Docker 部署](docs/zh/guide/docker.md) · [设置字段](docs/zh/guide/settings-reference.md) · [故障排查](docs/zh/guide/faq/index.md) · [4.2.12 更新说明](docs/releases/v4.2.12.md)
 
 [English](i18n/README.en.md) · [日本語](i18n/README.ja.md) · [한국어](i18n/README.ko.md) · [Français](i18n/README.fr.md) · [Italiano](i18n/README.it.md)
 
@@ -59,6 +59,6 @@
 
 [yankang104](https://github.com/yankang104) 维护 YK 版的插件、Server 和配套引擎 [PDFMathTranslate-next](https://github.com/yankang104/PDFMathTranslate-next) 与 [BabelDOC](https://github.com/yankang104/BabelDOC)。YK 版支持自定义模型接口、服务切换、翻译进度查看和双语附件管理。开发与打包见[维护指南](docs/fork-development.md)。
 
-YK 与上游采用独立的版本号和发布节奏。4.2.11 沿用 YK 的插件标识，更新了配套翻译引擎。启动流程参考了上游 4.3.0。
+YK 与上游采用独立的版本号和发布节奏。4.2.12 沿用 YK 的插件标识，更新了配套翻译引擎。启动流程参考了上游 4.3.0。
 
 本项目基于 [guaguastandup 的 Zotero PDF2zh](https://github.com/guaguastandup/zotero-pdf2zh)，沿用 [GNU AGPLv3](LICENSE)。感谢[上游贡献者](https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors)、[PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate)、[PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)、[BabelDOC](https://github.com/funstory-ai/BabelDOC) 和 [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) 的开发者。

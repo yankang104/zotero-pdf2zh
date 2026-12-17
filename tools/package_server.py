@@ -16,13 +16,16 @@ ROOT_FILES = {'server.py', 'requirements.txt', 'INSTALL.txt', 'index.html', 'fav
 UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-macOS.command', 'Start-Server-Linux.desktop'}
 LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
-EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
+EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example',
+            'account_pools.json.example', 'account_pools.multi.json.example', 'account_pools.six-pools.json.example'}
 RELEASE_UTILS = {
+    'account_pool.py',
     'asset_warmup.py', 'doctor_service.py', 'engine_sources.py', 'failover.py', 'legacy_engine.py',
     'log_tee.py', 'logging_setup.py', 'next_engine.py', 'port_discovery.py',
     'server_prefs.py', 'table_native.py', 'translation_outputs.py',
 }
-REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/INSTALL.txt', 'server/index.html'} | {
+REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/INSTALL.txt', 'server/index.html',
+            'server/doc/account-pools.md'} | {
     'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS} | {
     'server/utils/' + name for name in RELEASE_UTILS}
 
@@ -36,6 +39,8 @@ def allowed(name):
         return False
     if len(parts) == 2:
         return parts[1] in ROOT_FILES
+    if parts[1] == 'doc':
+        return name == 'server/doc/account-pools.md'
     if parts[1] == 'config':
         return len(parts) == 3 and parts[2] in EXAMPLES
     if parts[1] == 'utils':

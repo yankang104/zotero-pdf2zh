@@ -2,6 +2,8 @@
 # guaguastandup
 # zotero-pdf2zh
 import os
+import getpass
+import warnings
 from flask import Flask, request, jsonify, send_file, Response, g
 from werkzeug.exceptions import ClientDisconnected, RequestEntityTooLarge
 from werkzeug.serving import WSGIRequestHandler
@@ -46,6 +48,8 @@ from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
 from utils.task_manager import TaskRequestConflict, task_manager
 from utils.job_queue import JobQueue
+from utils.account_pool import AccountPools, Denied, POOL_PREFIX
+from utils.execute import pool_runtime_available
 from utils.error_catalog import classify_error_blob, error_info, record_unknown_error
 from utils.doctor_service import run_server_doctor, task_diagnostic_report
 from utils.port_discovery import clear_port_discovery, resolve_server_port, write_port_discovery
@@ -125,7 +129,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.11"
+__version__ = "4.2.12"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -184,6 +188,7 @@ class _QuietAccessHandler(WSGIRequestHandler):
         '/events',
         '/health',
         '/favicon',
+        POOL_PREFIX,
     )
 
     def log_request(self, code='-', size='-'):
@@ -279,12 +284,44 @@ class _JobFiles:
             pass
 
 
+def pool_configured(folder, host):
+    return host in ('127.0.0.1', '::1', 'localhost') and (Path(folder) / 'account_pools.json').is_file()
+
+
+def take_pool_keys(env):
+    # Remove these before any environment checks or engine subprocesses run.
+    keys = {k: env.pop(k) for k in tuple(env) if k.upper().startswith('ZOTERO_POOL_KEY_')}
+
+    def resolve(name):
+        if keys.get(name):
+            return keys[name]
+        if not sys.stdin or not sys.stdin.isatty():
+            return ''
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', getpass.GetPassWarning)
+                return getpass.getpass(f'请输入 {name}（输入时不显示） / API key: ')
+        except (getpass.GetPassWarning, EOFError, OSError):
+            return ''
+
+    return resolve
+
+
 class PDFTranslator:
 
-    def __init__(self, args):
+    def __init__(self, args, *, pool_key_resolver=None):
         self.app = Flask(__name__)
         self._args = args
         self.warmup = None
+        self.account_pools = None
+        host = getattr(args, 'host', '127.0.0.1')
+        if host in ('127.0.0.1', '::1', 'localhost') and getattr(args, 'port', None):
+            try:
+                self.account_pools = AccountPools.load(
+                    config_folder, host=host, port=args.port, key_resolver=pool_key_resolver,
+                )
+            except ValueError as error:
+                logger.warning("账号池未启用。%s", error)
         self.app.config["MAX_CONTENT_LENGTH"] = getattr(args, "max_upload_mib", 256) * 1024**2
         self._jobs = JobQueue(
             getattr(args, "max_concurrent_jobs", 1),
@@ -353,6 +390,10 @@ class PDFTranslator:
         self.app.add_url_rule('/', 'index', self.index)
 
         self.app.add_url_rule('/translate', 'translate', self.translate, methods=['POST'])
+        self.app.add_url_rule(
+            POOL_PREFIX + '/<task_id>/v1/chat/completions', 'pool_completion',
+            self.pool_completion, methods=['POST'],
+        )
         self.app.add_url_rule('/crop', 'crop', self.crop, methods=['POST'])
         self.app.add_url_rule('/crop-compare', 'crop-compare', self.crop_compare, methods=['POST'])
         self.app.add_url_rule('/compare', 'compare', self.compare, methods=['POST'])
@@ -371,6 +412,7 @@ class PDFTranslator:
 
         # 新增：健康检查端点 - 用于检查服务器状态
         self.app.add_url_rule('/health', 'health', self.health_check)
+        self.app.add_url_rule('/api/account-pools', 'pool_catalog', self.pool_catalog)
         # 新增：SSE 端点 - 实时推送翻译进度给 index.html 前端
         self.app.add_url_rule('/events', 'events', self.events)
         # 新增：历史记录 API - 供 index.html 前端获取翻译历史
@@ -391,6 +433,40 @@ class PDFTranslator:
         # 新增：提示音音频路由
         self.app.add_url_rule('/bo.mp3', 'notification_sound', self.notification_sound)
 
+    @staticmethod
+    def _local_pool_client():
+        return (request.remote_addr in ('127.0.0.1', '::1')
+                and request.headers.get('Origin') in (None, 'null', 'chrome://zotero'))
+
+    def pool_catalog(self):
+        if not self._local_pool_client():
+            return jsonify(status='error'), 403
+        if not self.account_pools:
+            return jsonify(status='error'), 404
+        return jsonify(status='ok', pools=self.account_pools.catalog()), 200, {'Cache-Control': 'no-store'}
+
+    def pool_completion(self, task_id):
+        # A callback runs on this HTTP request's thread. Taking a PDF slot here
+        # would deadlock when every slot is waiting for its model response.
+        try:
+            if (not self.account_pools or request.remote_addr not in ('127.0.0.1', '::1')
+                    or 'Origin' in request.headers):
+                raise Denied(401, 'invalid_job')
+            job = self.account_pools.authenticate(task_id, request.headers.get('Authorization', ''))
+            if not 0 < (request.content_length or 0) <= 8 * 1024**2:
+                raise Denied(413, 'invalid_size')
+            try:
+                data = json.loads(request.get_data(cache=False))
+            except (ValueError, RecursionError, ClientDisconnected):
+                raise Denied(400, 'invalid_model_request') from None
+            content = job.forward(data, request.headers.get('X-PDF2zh-Batch') == '1')
+            return Response(content, mimetype='application/json')
+        except Denied as exc:
+            headers = {'Retry-After': str(exc.delay)} if exc.delay is not None else {}
+            return jsonify(error={'code': exc.reason, 'message': exc.reason}), exc.status, headers
+        except (OSError, http.client.HTTPException, ValueError, TypeError):
+            return jsonify(error={'message': 'provider_unavailable'}), 502
+
     ##################################################################
     # 健康检查端点 /health - 检查服务器状态
     # 返回JSON格式的服务器状态信息，包括状态码、版本号和消息
@@ -401,6 +477,7 @@ class PDFTranslator:
         state = warmup.state if warmup else 'on-demand'
         manager = None if state == 'preparing' else getattr(self, 'env_manager', None)
         failover, rpm = llm_features_for_runtime(self._args, manager)
+        pool_enabled = bool(getattr(self, 'account_pools', None) and pool_runtime_available(self._args, manager))
         return jsonify({
             'status': 'ok',
             'version': __version__,
@@ -413,6 +490,10 @@ class PDFTranslator:
             'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi'],  # Runtime validated per job.
             'supportsGlossaryUpload': True,
             'customServices': True,
+            'maxConcurrentJobs': self._jobs.max_concurrent if hasattr(self, '_jobs') else 1,
+            'accountPool': pool_enabled,
+            'multiAccountPool': pool_enabled,
+            'layoutConcurrency': self.account_pools.layout_concurrency if getattr(self, 'account_pools', None) else None,
             'llmFailover': failover,
             'llmRpm': rpm,
             'llmFailoverServices': FAILOVER_SERVICES if failover else [],
@@ -438,13 +519,25 @@ class PDFTranslator:
     # SSE (Server-Sent Events) 端点 /events - 实时推送翻译进度给前端
     # index.html 通过 EventSource('/events') 接收数据
     ##################################################################
+    def _with_pool_usage(self, task):
+        # Only enrich a copy on read. Never persist every single model request.
+        pools = getattr(self, 'account_pools', None)
+        if pools and task.get('active'):
+            usage = pools.active_usage(task['taskId'])
+            if usage is not None:
+                task['poolUsage'] = usage
+        return task
+
+    def _current_tasks(self):
+        return [self._with_pool_usage(task) for task in task_manager.get_active_tasks_list()]
+
     def events(self):
         def generate():
             while True:
                 try:
                     tasks_data = {
                         'type': 'tasks',
-                        'data': task_manager.get_active_tasks_list()
+                        'data': self._current_tasks()
                     }
                     yield f"data: {json.dumps(tasks_data)}\n\n"
                     time.sleep(1)  # 每秒推送一次
@@ -486,13 +579,13 @@ class PDFTranslator:
                         'message': '已取消' if state == 'cancelled' else '已请求取消'}), 200
 
     def get_tasks(self):
-        return jsonify({'status': 'success', 'tasks': task_manager.get_active_tasks_list()})
+        return jsonify({'status': 'success', 'tasks': self._current_tasks()})
 
     def get_task(self, task_id):
         task = task_manager.get_task_record(task_id)
         if task is None:
             return jsonify({'status': 'error', 'errorType': 'TaskNotFound'}), 404
-        return jsonify({'status': 'success', 'task': task})
+        return jsonify({'status': 'success', 'task': self._with_pool_usage(task)})
 
     ##################################################################
     # 配置信息 API /api/config - 供 index.html 前端显示当前服务配置
@@ -644,7 +737,24 @@ class PDFTranslator:
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             raise ValueError("Invalid JSON request")
+        plan = None
+        if 'accountPool' in data:
+            if (not task_id or not self.account_pools or not self._local_pool_client()
+                    or data.get('engine') != pdf2zh_next
+                    or any(key in data for key in ('llm_api', 'llm_failover', 'llm_fallbacks'))):
+                raise ValueError('仅本机 Next 翻译可使用已配置的账号池，请勿混用主备或单独凭据。')
+            plan = self.account_pools.select(data['accountPool'])
+            if not pool_runtime_available(self._args, getattr(self, 'env_manager', None)):
+                raise ValueError('账号池需要配套的本地 Next 和 BabelDOC 版本。')
+            # Only the task's route on this listener and a temporary token go to the child.
+            data = {**data, 'next_service': 'openaicompatible',
+                    'llm_api': {'configMode': 'replace', 'model': plan.model}}
         config = Config(data)
+        if plan:
+            config.service = plan.name
+            config.pool_plan = plan
+            config.layout_lock = str(Path(output_folder).resolve() / '.layout.lock')
+            config.layout_concurrency = self.account_pools.layout_concurrency
         # 插件未下发 API Key 时会静默复用 config 文件里的旧 Key，这里提前提示。
         config.detect_saved_credential_reuse(config_path.get(config.engine))
         if 'glossaryCsv' in data:
@@ -809,7 +919,14 @@ class PDFTranslator:
             with task_log_context(task_id), task_manager.bind_current_task(task_id):
                 if task_manager.start_task(task_id):
                     append_task_log(task_id, f"开始处理 {context}")
-                    payload = worker()
+                    if getattr(config, 'pool_plan', None):
+                        with self.account_pools.job(config.pool_plan, task_id) as lease:
+                            config.llm_api.update(apiUrl=lease.base_url, apiKey=lease.token)
+                            config.pool_lease = lease
+                            task_manager.register_stopper(task_id, lease.cancel)
+                            payload = worker()
+                    else:
+                        payload = worker()
                 else:
                     payload = {'status': 'cancelled'}
             if not payload or payload.get('status') not in {'success', 'error', 'cancelled'}:
@@ -1105,7 +1222,7 @@ class PDFTranslator:
             return {'status': 'error', 'ok': False, 'message': str(exc),
                     **exc.info, 'quality': exc.quality}
         classified = self._classify_exc(exc, task_id=task_id)
-        if classified['errorCode'] in ('API_RATE_LIMIT', 'API_QUOTA_EXCEEDED'):
+        if classified['errorCode'] in ('API_RATE_LIMIT', 'API_QUOTA_EXCEEDED', 'API_UPSTREAM_FAILED'):
             # The exception can include the engine command or a provider response.
             info = {'errorType': type(exc).__name__, 'message': classified['userMessage']}
         else:
@@ -1494,11 +1611,15 @@ class PDFTranslator:
     def translate_pdf_next(self, input_path, config, task_id=None, *, plan=None, report=True):
         if getattr(self, 'warmup', None):
             self.warmup.wait_for_startup(task_id)
-        result = run_next(
-            input_path, config, plan or plan_outputs(config), task_id, args=self._args,
-            manager=self.env_manager if self._args.enable_venv else None,
-            job_output=config.output_dir, config_file=config_path[pdf2zh_next], report=report,
-        )
+        try:
+            result = run_next(
+                input_path, config, plan or plan_outputs(config), task_id, args=self._args,
+                manager=self.env_manager if self._args.enable_venv else None,
+                job_output=config.output_dir, config_file=config_path[pdf2zh_next], report=report,
+            )
+        finally:
+            if lease := getattr(config, 'pool_lease', None):
+                task_manager.record_pool_usage(task_id, lease.snapshot())
         paths = [path for path in (result.mono, result.dual) if path]
         self._require_output_files(paths, task_id)
         if result.dual:
@@ -1549,6 +1670,7 @@ def str2bool(v):
         raise argparse.ArgumentTypeError('Boolean value expected.')
 
 if __name__ == '__main__':
+    pool_key_resolver = take_pool_keys(os.environ)
     parser = argparse.ArgumentParser()
     parser.add_argument('--host', type=str, default='127.0.0.1', help='Server bind host; use 0.0.0.0 only when remote access is intentionally required')
     parser.add_argument('--reuse-running', action='store_true', help='本机启动器仅复用同版本的 PDF2zh 服务')
@@ -1578,7 +1700,7 @@ if __name__ == '__main__':
     parser.add_argument('--log-level', type=str.upper, choices=['DEBUG', 'INFO', 'WARNING', 'ERROR'], default='INFO')
     parser.add_argument('--log-file', default=None)
     args = parser.parse_args()
-    explicit_port = args.port is not None
+    explicit_port = args.port is not None or pool_configured(config_folder, args.host)
     if args.max_concurrent_jobs is None:
         args.max_concurrent_jobs = load_server_prefs(config_folder).get('max_concurrent_jobs', 1)
     try:
@@ -1770,5 +1892,6 @@ if __name__ == '__main__':
     # 7. 配置迁移 + 正常启动。VirtualEnvManager 会在这里对已有用户
     #    每个 Server 版本最多询问一次是否安全更新翻译环境。
     prepare_path()
-    translator = PDFTranslator(args)
+    translator = PDFTranslator(args, pool_key_resolver=pool_key_resolver)
+    del pool_key_resolver
     translator.run(args.host, args.port, debug=args.debug)

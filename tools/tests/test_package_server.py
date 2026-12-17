@@ -20,8 +20,8 @@ class PackageTests(unittest.TestCase):
             wheel_dir = Path(directory) / "wheels"
             wheel_dir.mkdir()
             config = json.loads(original)
-            for name in ("pdf2zh_next-2.10.2+yk.7-py3-none-any.whl",
-                         "babeldoc-0.8.2+yk.5-cp312-cp312-win_amd64.whl"):
+            for name in ("pdf2zh_next-2.10.2+yk.8-py3-none-any.whl",
+                         "babeldoc-0.8.2+yk.6-cp312-cp312-win_amd64.whl"):
                 data = name.encode("ascii")
                 (wheel_dir / name).write_bytes(data)
                 config["pdf2zh_next"]["sha256"][name] = hashlib.sha256(data).hexdigest()
@@ -32,8 +32,8 @@ class PackageTests(unittest.TestCase):
             config = json.loads(contents["server/config/venv.json.example"])
             for tool in ("uv", "conda"):
                 pins = config["pdf2zh_next"][tool]["packages"]
-                self.assertIn("pdf2zh_next==2.10.2+yk.7", pins)
-                self.assertIn("BabelDOC==0.8.2+yk.5", pins)
+                self.assertIn("pdf2zh_next==2.10.2+yk.8", pins)
+                self.assertIn("BabelDOC==0.8.2+yk.6", pins)
                 self.assertNotIn("BabelDOC==0.7.1", pins)
             for engine in ("pdf2zh", "wenyi"):
                 self.assertEqual(config[engine], json.loads(original)[engine])
@@ -50,6 +50,7 @@ class PackageTests(unittest.TestCase):
             root = Path(directory)
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
             private = ['server/.env', 'server/.env.production', 'server/config/config.json',
+                       'server/config/account_pools.json', 'server/doc/private.md',
                        'server/config/config.toml', 'server/translated/private.pdf',
                        'server/utils/__pycache__/cache.pyc', 'server/wenyi-tasks/key.json',
                        'server/custom-config.yaml', 'server/tests/private.pdf',
@@ -78,6 +79,9 @@ class PackageTests(unittest.TestCase):
 
     def test_declared_release_files_are_packaged_without_staging(self):
         cases = (
+            {'server/utils/account_pool.py', 'server/doc/account-pools.md',
+             'server/config/account_pools.json.example', 'server/config/account_pools.multi.json.example',
+             'server/config/account_pools.six-pools.json.example'},
             {'server/utils/legacy_engine.py', 'server/utils/translation_outputs.py'},
             {'server/Start-Server-Linux.desktop', 'server/Start-Server-Windows.cmd',
              'server/Start-Server-macOS.command'},
