@@ -71,6 +71,7 @@ export function buildPdfRequest(
         recoverableJobs: _jobs,
         serverCapabilities: _caps,
         failoverPlan: _plan,
+        layoutLibraryId,
         tableMode,
         ...requestConfig
     } = config;
@@ -80,6 +81,16 @@ export function buildPdfRequest(
         ...requestConfig,
         asyncJob: true,
     };
+    if (
+        translatesPdf &&
+        config.engine === "pdf2zh_next" &&
+        !config.accountPool &&
+        isLoopbackServer(config.serverUrl) &&
+        Number.isSafeInteger(layoutLibraryId) &&
+        (layoutLibraryId ?? 0) > 0
+    ) {
+        requestBody.layoutLibraryId = layoutLibraryId;
+    }
     if (config.accountPool) {
         if (
             !isLoopbackServer(config.serverUrl) ||

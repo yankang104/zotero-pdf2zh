@@ -2,6 +2,9 @@ export type ServerRequestPhase = "check" | "submit" | "poll" | "download";
 type ServerErrorKind =
     | "missing-address"
     | "invalid-address"
+    | "pool-local"
+    | "pool-version"
+    | "pool-authorization"
     | "unreachable"
     | "timeout"
     | "unexpected-response"
@@ -282,6 +285,86 @@ export function isLoopbackServer(value: string) {
     );
 }
 
+export async function readPoolAuthorization(serverUrl: string) {
+    if (!isLoopbackServer(serverUrl))
+        throw new ServerRequestError("pool-local", serverUrl, "check", "");
+    const URLConstructor =
+        typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
+    const port = new URLConstructor(serverUrl).port || "80";
+    try {
+        const env = (globalThis as any).Services.env;
+        const home = env.get("USERPROFILE") || env.get("HOME");
+        if (!home) throw new Error();
+        const path = PathUtils.join(
+            home,
+            ".zotero-pdf2zh",
+            `pool-${port}.token`,
+        );
+        const token = await IOUtils.readUTF8(path);
+        if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error();
+        return `Bearer ${token}`;
+    } catch {
+        throw new ServerRequestError(
+            "pool-authorization",
+            serverUrl,
+            "check",
+            "",
+        );
+    }
+}
+
+export async function fetchPoolCatalog(serverUrl: string) {
+    const authorization = await readPoolAuthorization(serverUrl);
+    const transport = ztoolkit.getGlobal("window") as Window &
+        typeof globalThis;
+    const controller = new transport.AbortController();
+    const timer = transport.setTimeout(() => controller.abort(), 5000);
+    try {
+        return await withServerTransport(serverUrl, "check", async () => {
+            const response = await transport.fetch(
+                `${serverUrl}/api/account-pools`,
+                {
+                    headers: { Authorization: authorization },
+                    cache: "no-store",
+                    redirect: "error",
+                    signal: controller.signal,
+                },
+            );
+            if (!response.ok)
+                throw new ServerRequestError(
+                    response.status === 403 ? "pool-authorization" : "http",
+                    serverUrl,
+                    "check",
+                    "",
+                    response.status,
+                );
+            const data: unknown = await response.json();
+            if (
+                !data ||
+                typeof data !== "object" ||
+                !("status" in data) ||
+                data.status !== "ok" ||
+                !("pools" in data) ||
+                !("accountPool" in data) ||
+                !("multiAccountPool" in data)
+            )
+                throw new ServerRequestError(
+                    "unexpected-response",
+                    serverUrl,
+                    "check",
+                    "",
+                );
+            return {
+                pools: data.pools,
+                accountPool: data.accountPool === true,
+                multiAccountPool: data.multiAccountPool === true,
+            };
+        });
+    } finally {
+        transport.clearTimeout(timer);
+    }
+}
+
 export async function discoverLocalServerHealth(
     value: string,
     get: HealthTransport,
@@ -299,15 +382,20 @@ export async function discoverLocalServerHealth(
     const configured = new URLConstructor(address);
     const local = isLoopbackServer(address);
     if (options.requireLocalPool) {
-        if (!local) {
-            throw new ServerRequestError(
-                "invalid-address",
-                address,
-                "check",
-                "",
-            );
-        }
+        if (!local)
+            throw new ServerRequestError("pool-local", address, "check", "");
         const health = await probeServerHealth(address, get);
+        const version = /^(\d+)\.(\d+)\.(\d+)(?:\+.*)?$/.exec(health.version);
+        if (
+            !version ||
+            health.capabilities.edition !== "YK" ||
+            Number(version[1]) < 4 ||
+            (Number(version[1]) === 4 &&
+                (Number(version[2]) < 2 ||
+                    (Number(version[2]) === 2 && Number(version[3]) < 13)))
+        ) {
+            throw new ServerRequestError("pool-version", address, "check", "");
+        }
         return { ...health, autoSynced: false };
     }
     let primary: Awaited<ReturnType<typeof probeServerHealth>> | undefined;

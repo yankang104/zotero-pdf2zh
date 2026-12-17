@@ -38,6 +38,7 @@ import {
     errorMessage,
     formatServerRequestError,
     discoverLocalServerHealth,
+    fetchPoolCatalog,
     readLocalPortDiscoveryFile,
     normalizeServerAddress,
     isLoopbackServer,
@@ -260,13 +261,9 @@ function bindPoolPicker(
         try {
             const url = normalizeServerAddress(raw);
             if (!isLoopbackServer(url)) throw new Error();
-            const { data } = await axios.get(`${url}/api/account-pools`, {
-                timeout: 5000,
-                headers: { "Cache-Control": "no-cache" },
-            });
+            const data = await fetchPoolCatalog(url);
             if (current !== generation || raw !== address.value) return;
-            if (data?.status !== "ok" || !isPoolCatalog(data.pools))
-                throw new Error();
+            if (!isPoolCatalog(data.pools)) throw new Error();
             const items: PoolDescription[] = data.pools;
             catalog = items;
             const ns = "http://www.w3.org/1999/xhtml";
@@ -1575,14 +1572,21 @@ async function checkServerConnection(
             probeGet: (url) => get(url, 1_500),
             readDiscoveryPort: readLocalPortDiscoveryFile,
         });
-        if (pooled && result.capabilities.accountPool !== true) {
-            throw new Error(getString("operation-error-pool-server"));
-        }
         if (pooled) {
+            const data = await fetchPoolCatalog(result.serverUrl);
+            if (data.accountPool !== true || !isPoolCatalog(data.pools))
+                throw new Error(getString("operation-error-pool-server"));
             const ids = poolIds(String(getPref("accountPoolId")));
-            const issue = poolIssue(ids, getPref("poolBatchSplit") === true);
+            const library =
+                Zotero.getActiveZoteroPane()?.getSelectedLibraryID?.();
+            const issue = poolIssue(
+                ids,
+                getPref("poolBatchSplit") === true,
+                data.pools,
+                library || undefined,
+            );
             if (issue) throw new Error(getString(issue));
-            if (ids.length > 1 && result.capabilities.multiAccountPool !== true)
+            if (ids.length > 1 && data.multiAccountPool !== true)
                 throw new Error(getString("operation-error-pool-upgrade"));
         }
         if (!isCurrent()) {

@@ -6,7 +6,12 @@ import {
     poolIds,
 } from "../src/modules/pdf2zhPool.ts";
 
-const basic = { memberCount: 2, model: "same", allowBatchSplit: true };
+const basic = {
+    libraryIds: [7],
+    memberCount: 2,
+    model: "same",
+    allowBatchSplit: true,
+};
 const catalog = [
     { ...basic, id: "work" },
     { ...basic, id: "home" },

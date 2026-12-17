@@ -36,6 +36,7 @@ export type AccountPoolSelection = (
 ) & { libraryId?: number; splitBatches: boolean };
 
 export interface ServerConfig {
+    layoutLibraryId?: number;
     accountPool?: AccountPoolSelection;
     // Next batch snapshot, including the selected provider when failover is off.
     failoverPlan?: import("./pdf2zhFailover").ProviderSnapshot[] | null;

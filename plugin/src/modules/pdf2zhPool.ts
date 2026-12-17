@@ -4,6 +4,7 @@ export interface PoolDescription {
     id: string;
     model: string;
     memberCount: number;
+    libraryIds: number[];
     allowBatchSplit: boolean;
 }
 
@@ -18,6 +19,7 @@ export function poolIssue(
     ids: string[],
     split: boolean,
     catalog?: PoolDescription[],
+    libraryId?: number,
 ) {
     if (!ids.every(validId) || new Set(ids).size !== ids.length)
         return "operation-error-pool-ids";
@@ -29,6 +31,11 @@ export function poolIssue(
             return "operation-error-pool-permission";
         if (new Set(chosen.map((p) => p?.model)).size > 1)
             return "operation-error-pool-model";
+        if (
+            libraryId !== undefined &&
+            chosen.some((p) => !p?.libraryIds.includes(libraryId))
+        )
+            return "operation-error-pool-library";
     }
     return null;
 }
@@ -51,6 +58,11 @@ export function isPoolCatalog(value: unknown): value is PoolDescription[] {
                 validId(p?.id) &&
                 typeof p.model === "string" &&
                 p.model.trim() &&
+                Array.isArray(p.libraryIds) &&
+                p.libraryIds.length > 0 &&
+                p.libraryIds.every(
+                    (id: number) => Number.isSafeInteger(id) && id > 0,
+                ) &&
                 Number.isSafeInteger(p.memberCount) &&
                 p.memberCount > 0 &&
                 typeof p.allowBatchSplit === "boolean",

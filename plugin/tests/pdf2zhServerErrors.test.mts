@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { classifyErrorFromText } from "../src/modules/errorCatalog.ts";
 import {
     ServerRequestError,
     formatServerRequestError,
@@ -11,6 +12,12 @@ import {
 const text = (key: string, args?: Record<string, unknown>) =>
     `${key}${args ? ` ${JSON.stringify(args)}` : ""}`;
 const address = "http://localhost:8890";
+
+test("pool queue timeout is distinct from provider rate limits", () => {
+    const failure = classifyErrorFromText("Error code: 503 - queue_timeout");
+    assert.equal(failure.errorCode, "API_QUEUE_TIMEOUT");
+    assert.match(failure.hint, /稍后重试|try again later/i);
+});
 
 test("missing and malformed addresses fail before any request", async () => {
     let calls = 0;
@@ -283,4 +290,28 @@ test("the native error dialog can open the active Server doctor or copy full det
     showActionableErrorDialog(options);
     assert.deepEqual(opened, ["http://localhost:8893/#doctor"]);
     assert.deepEqual(copied, ["full details"]);
+});
+
+test("pool addresses and incompatible editions have actionable errors without port fallback", async () => {
+    const { discoverLocalServerHealth } = await import(
+        "../src/modules/pdf2zhServerErrors.ts"
+    );
+    for (const [url, version, edition, kind] of [
+        ["https://other.example.org", "4.2.12", "YK", "pool-local"],
+        [address, "4.2.11", "YK", "pool-version"],
+        [address, "4.2.12", "YK", "pool-version"],
+        [address, "4.2.13", "upstream", "pool-version"],
+    ]) {
+        await assert.rejects(
+            discoverLocalServerHealth(
+                url,
+                async () => ({
+                    status: 200,
+                    data: { status: "ok", version, edition },
+                }),
+                { requireLocalPool: true },
+            ),
+            (error: any) => error.kind === kind && error.serverUrl === url,
+        );
+    }
 });

@@ -4,7 +4,7 @@ import { version as pluginVersion } from "../../package.json";
 import type { ProviderSnapshot } from "./pdf2zhFailover";
 import { getActiveProvider, getProviderCandidates } from "./llmApiPreferences";
 import { buildPdfRequest, checkProviders } from "./pdf2zhRequest";
-import { poolIds, poolIssue, poolSelection } from "./pdf2zhPool";
+import { isPoolCatalog, poolIds, poolIssue, poolSelection } from "./pdf2zhPool";
 import { sourcePages } from "./errorCatalog";
 import { FileProcessor } from "./pdf2zhFileProcessor";
 import { tableModeFromPref } from "./pdf2zhTableMode";
@@ -38,6 +38,7 @@ import {
     ServerRequestError,
     errorMessage,
     fetchServerHealth,
+    fetchPoolCatalog,
     formatServerRequestError,
     discoverLocalServerHealth,
     readLocalPortDiscoveryFile,
@@ -118,6 +119,7 @@ export class PDF2zhHelperFactory {
                     item: attachment,
                     config: {
                         ...config,
+                        layoutLibraryId: attachment.libraryID,
                         ...(config.accountPool && {
                             accountPool: {
                                 ...config.accountPool,
@@ -156,21 +158,29 @@ export class PDF2zhHelperFactory {
                 setPref("new_serverip", health.serverUrl);
             }
             config.serverUrl = health.serverUrl;
-            if (
-                config.accountPool?.ids &&
-                health.capabilities.multiAccountPool !== true
-            ) {
-                throw new FileProcessingError(
-                    getString("operation-error-pool-upgrade"),
-                );
-            }
-            if (
-                config.accountPool &&
-                health.capabilities.accountPool !== true
-            ) {
-                throw new FileProcessingError(
-                    getString("operation-error-pool-server"),
-                );
+            if (config.accountPool) {
+                const data = await fetchPoolCatalog(health.serverUrl);
+                if (data.accountPool !== true || !isPoolCatalog(data.pools))
+                    throw new FileProcessingError(
+                        getString("operation-error-pool-server"),
+                    );
+                const ids = config.accountPool.ids ?? [config.accountPool.id];
+                if (ids.length > 1 && data.multiAccountPool !== true)
+                    throw new FileProcessingError(
+                        getString("operation-error-pool-upgrade"),
+                    );
+                for (const task of tasks) {
+                    const issue = poolIssue(
+                        ids,
+                        config.accountPool.splitBatches,
+                        data.pools,
+                        task.item.libraryID ?? 0,
+                    );
+                    if (issue) throw new FileProcessingError(getString(issue));
+                }
+                health.capabilities.accountPool = true;
+                health.capabilities.multiAccountPool =
+                    data.multiAccountPool === true;
             }
             checkProviders(config.failoverPlan, health.capabilities);
             // 主来源: 选择文件时已存入设置的术语内容(翻译时零磁盘读取)。
@@ -1119,6 +1129,7 @@ function panelElement<K extends keyof HTMLElementTagNameMap>(
 }
 
 class JobProgressPopup {
+    private connectionDialogShown = false;
     private readonly skipped = new Set<number>();
     private readonly finishedFiles = new Set<number>();
     private readonly total: number;
@@ -1331,12 +1342,12 @@ class JobProgressPopup {
                     fallbackAlert: ztoolkit.getGlobal("alert"),
                 });
             if (row) row.details = details;
-            if (
-                !row ||
-                this.total === 1 ||
-                isConnectionFailure(update.error, true)
-            )
-                details();
+            if (isConnectionFailure(update.error, true)) {
+                if (!this.connectionDialogShown) {
+                    this.connectionDialogShown = true;
+                    details();
+                }
+            } else if (!row || this.total === 1) details();
         }
         if (!row || !this.summary) return;
         row.element.setAttribute("data-phase", update.phase);

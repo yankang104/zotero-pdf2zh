@@ -24,6 +24,13 @@ export function sourcePages(pages: number[]): string {
 }
 
 const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
+    JOB_QUEUE_FULL: {
+        zh: ["翻译队列已满。", "请等正在翻译的论文完成后重试。"],
+        en: [
+            "The translation queue is full.",
+            "Wait for a running translation to finish and try again.",
+        ],
+    },
     PDF_UNREADABLE_TEXT: {
         zh: [
             "这份 PDF 的文字无法提取。",
@@ -72,6 +79,16 @@ const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
         en: [
             "Your translation provider account has insufficient balance or exhausted its quota.",
             "Check your billing/quota in the provider console, or switch to another translation service in settings.",
+        ],
+    },
+    API_QUEUE_TIMEOUT: {
+        zh: [
+            "账号池排队超时，未能及时分配到可用账号。",
+            "请稍后重试，或减少同时翻译的论文数量。",
+        ],
+        en: [
+            "The request timed out waiting for an available account in the pool.",
+            "Try again later or translate fewer papers at once.",
         ],
     },
     API_RATE_LIMIT: {
@@ -267,6 +284,10 @@ const RULES: Rule[] = [
             l.includes("账户余额不足") ||
             l.includes("账号已欠费") ||
             (l.includes("1113") && l.includes("余额")),
+    },
+    {
+        code: "API_QUEUE_TIMEOUT",
+        test: (lower) => lower.includes("queue_timeout"),
     },
     {
         code: "API_RATE_LIMIT",

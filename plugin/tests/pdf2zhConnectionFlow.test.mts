@@ -153,6 +153,7 @@ function harness(
     // The serialized preferences are independent of both runtime maps.
     const apis = new Map<string, any>();
     const notices: string[] = [];
+    const poolToken = "offline-token";
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
             getPref: (key: string) => {
@@ -181,7 +182,14 @@ function harness(
         },
         "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhTypes": pdfTypes.exports,
-        "./pdf2zhServerErrors": serverErrors,
+        "./pdf2zhServerErrors": {
+            ...serverErrors,
+            readPoolAuthorization: async () => `Bearer ${poolToken}`,
+            fetchPoolCatalog: async (url: string) => {
+                const response = (await get(`${url}/api/account-pools`)) as any;
+                return response.data;
+            },
+        },
         "./pdf2zhPool": poolSelection,
         axios: {
             default: {
@@ -2748,6 +2756,33 @@ test("local attachment fallback validates PDF bytes before importing into Zotero
     assert.deepEqual(localFile.removed, ["/tmp/test.pdf"]);
 });
 
+test("only local single-account Next translation sends an optional layout library ID", () => {
+    const { buildPdfRequest, helper, getActiveProvider } = failoverHarness();
+    function build(
+        serverUrl: string,
+        layoutLibraryId: number,
+        translatesPdf = true,
+    ) {
+        return buildPdfRequest({
+            fileData: { fileName: "paper.pdf", base64: "offline-fixture" },
+            config: {
+                ...helper.getServerConfig(),
+                engine: "pdf2zh_next",
+                serverUrl,
+                layoutLibraryId,
+                failoverPlan: null,
+            },
+            translatesPdf,
+            providers: [getActiveProvider("openai")],
+        }).requestBody;
+    }
+    const local = "http://127.0.0.1:8891";
+    assert.equal(build(local, 9).layoutLibraryId, 9);
+    assert.equal("layoutLibraryId" in build(local, 0), false);
+    assert.equal("layoutLibraryId" in build(local, 9, false), false);
+    assert.equal("layoutLibraryId" in build("https://example.org", 9), false);
+});
+
 test("the builder excludes Next RPM and backups from PDF tools without mutating snapshots", () => {
     const { buildPdfRequest, helper, getActiveProvider, apis } =
         failoverHarness();
@@ -2969,12 +3004,25 @@ test("pool batch keeps two PDFs active, preserves attachment ownership and omits
             status: 200,
             data: {
                 status: "ok",
-                version: "test",
+                edition: "YK",
+                version: "4.2.13",
+                pools: ["lab", "blue", "red", "green"].map((id) => ({
+                    id,
+                    model: "same",
+                    libraryIds: [7, 12],
+                    memberCount: 1,
+                    allowBatchSplit: true,
+                })),
                 accountPool: true,
                 maxConcurrentJobs: 2,
             },
         }),
-        async ({ body, redirect }) => {
+        async ({ body, redirect, headers }) => {
+            assert.equal(
+                new Headers(headers).get("Authorization"),
+                "Bearer offline-token",
+            );
+            assert.doesNotMatch(String(body), /offline-token/);
             const data = JSON.parse(String(body));
             requests.push({ ...data, redirect });
             await new Promise<void>((resolve) => waits.push(resolve));
@@ -3053,7 +3101,15 @@ test("pool batches follow 1–8 server slots, refill in completion order and def
                 status: 200,
                 data: {
                     status: "ok",
-                    version: "test",
+                    edition: "YK",
+                    version: "4.2.13",
+                    pools: ["lab", "blue", "red", "green"].map((id) => ({
+                        id,
+                        model: "same",
+                        libraryIds: [7, 12],
+                        memberCount: 1,
+                        allowBatchSplit: true,
+                    })),
                     accountPool: true,
                     maxConcurrentJobs: reported,
                 },
@@ -3104,12 +3160,25 @@ test("multi-pool selection preserves order, library and one task per PDF without
             status: 200,
             data: {
                 status: "ok",
-                version: "test",
+                edition: "YK",
+                version: "4.2.13",
+                pools: ["lab", "blue", "red", "green"].map((id) => ({
+                    id,
+                    model: "same",
+                    libraryIds: [7, 12],
+                    memberCount: 1,
+                    allowBatchSplit: true,
+                })),
                 accountPool: true,
                 multiAccountPool: true,
             },
         }),
-        async ({ body, redirect }) => {
+        async ({ body, redirect, headers }) => {
+            assert.equal(
+                new Headers(headers).get("Authorization"),
+                "Bearer offline-token",
+            );
+            assert.doesNotMatch(String(body), /offline-token/);
             requests.push({ ...JSON.parse(String(body)), redirect });
             return {
                 ok: true,
@@ -3164,7 +3233,15 @@ test("ambiguous multi-pool input, disabled splitting and legacy servers stop bef
                 status: 200,
                 data: {
                     status: "ok",
-                    version: "test",
+                    edition: "YK",
+                    version: "4.2.13",
+                    pools: ["lab", "blue", "red", "green"].map((id) => ({
+                        id,
+                        model: "same",
+                        libraryIds: [7, 12],
+                        memberCount: 1,
+                        allowBatchSplit: true,
+                    })),
                     accountPool: true,
                     multiAccountPool: modern,
                 },
@@ -3327,4 +3404,134 @@ test("only an explicit local queue-full response retries the same submission", a
     assert.equal(uploads.length, 2);
     assert.deepEqual(uploads[0].headers, uploads[1].headers);
     assert.equal(uploads[0].body, uploads[1].body);
+});
+
+test("pool preflight validates the authenticated catalog before reading each library", async () => {
+    for (const [id, issue] of [
+        ["missing", "missing"],
+        ["lab", "library"],
+        ["lab,fixed", "permission"],
+        ["lab,other", "model"],
+    ]) {
+        const run = harness(
+            async (url) => ({
+                status: 200,
+                data: {
+                    status: "ok",
+                    edition: "YK",
+                    version: "4.2.13",
+                    accountPool: true,
+                    multiAccountPool: true,
+                    ...(url.endsWith("/api/account-pools") && {
+                        pools: ["lab", "fixed", "other"].map((key) => ({
+                            id: key,
+                            model: key === "other" ? "different" : "one",
+                            libraryIds: [7],
+                            memberCount: 1,
+                            allowBatchSplit: key !== "fixed",
+                        })),
+                    }),
+                },
+            }),
+            undefined,
+            undefined,
+            {
+                engine: "pdf2zh_next",
+                new_serverip: "http://127.0.0.1:8891",
+                accountPoolId: id,
+                poolBatchSplit: true,
+            },
+        );
+        run.helper.getServerConfig = run.readServerConfig;
+        for (const item of run.selectedItems)
+            Object.assign(item, { libraryID: item.id === 3 ? 8 : 7 });
+        await run.helper.processWorker("mono");
+        assert.equal(run.calls.files, 0);
+        assert.equal(run.calls.posts, 0);
+        assert.match(
+            run.alerts.join(" "),
+            new RegExp(`operation-error-pool-${issue}`),
+        );
+    }
+});
+
+test("concurrent pool disconnects display one automatic dialog per batch", async () => {
+    const run = harness(
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                edition: "YK",
+                version: "4.2.13",
+                accountPool: true,
+                maxConcurrentJobs: 3,
+                pools: [
+                    {
+                        id: "lab",
+                        model: "one",
+                        libraryIds: [7],
+                        memberCount: 1,
+                        allowBatchSplit: true,
+                    },
+                ],
+            },
+        }),
+        undefined,
+        undefined,
+        {
+            engine: "pdf2zh_next",
+            new_serverip: "http://127.0.0.1:8891",
+            accountPoolId: "lab",
+        },
+    );
+    run.helper.getServerConfig = run.readServerConfig;
+    for (const item of run.selectedItems) Object.assign(item, { libraryID: 7 });
+    let started = 0;
+    run.helper.processSingleFile = async () => {
+        started++;
+        throw new serverErrors.ServerRequestError(
+            "unreachable",
+            "http://127.0.0.1:8891",
+            "submit",
+            "offline",
+        );
+    };
+    await run.helper.processWorker("mono");
+    assert.equal(started, 3);
+    assert.equal(
+        run.alerts.filter((a) => a.includes("server-error-unreachable")).length,
+        1,
+    );
+});
+
+test("queue retries honor Retry-After and share a single upload deadline", async () => {
+    const clock = uploadClock();
+    let calls = 0;
+    const run = harness(
+        async () => ({}),
+        async () => {
+            calls++;
+            return {
+                ok: false,
+                status: 429,
+                headers: new Headers({ "Retry-After": "120" }),
+                text: async () =>
+                    '{"errorType":"JobQueueFull","message":"busy"}',
+            };
+        },
+        undefined,
+        {},
+        clock,
+    );
+    await assert.rejects(
+        run.helper.sendRequest(
+            { fileName: "a.pdf", base64: "test" },
+            { ...run.helper.getServerConfig(), recoverableJobs: true },
+            "translate",
+        ),
+        /queue/i,
+    );
+    assert.equal(calls, 5);
+    assert.deepEqual(clock.scheduled, [600000, 480000, 360000, 240000, 120000]);
+    assert.equal(clock.pendingTimers(), 0);
 });

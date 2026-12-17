@@ -7,6 +7,7 @@ import {
     isConnectionFailure,
     isGatewayInterruption,
     normalizeServerAddress,
+    readPoolAuthorization,
     ServerRequestError,
     withServerTransport,
 } from "./pdf2zhServerErrors";
@@ -164,6 +165,7 @@ async function postTask(
     endpoint: string,
     options: RequestInit,
     recoverable: boolean,
+    deadline: number,
 ) {
     let recovery: { deadline: number; error: ServerRequestError } | undefined;
     for (let attempt = 0; ; attempt++) {
@@ -199,14 +201,28 @@ async function postTask(
                 if (!recoverable) return send(fetch);
                 const timeoutMs = recovery
                     ? recovery.deadline - Date.now()
-                    : INITIAL_UPLOAD_TIMEOUT_MS;
-                if (recovery && timeoutMs <= 0) throw recovery.error;
+                    : deadline - Date.now();
+                if (timeoutMs <= 0)
+                    throw (
+                        recovery?.error ??
+                        new ServerRequestError(
+                            "timeout",
+                            serverUrl,
+                            "submit",
+                            "",
+                        )
+                    );
                 return withUploadTimeout(serverUrl, timeoutMs, send);
             });
         } catch (error) {
             if (!recoverable || !isConnectionFailure(error, true)) throw error;
             recovery = {
-                deadline: recovery?.deadline ?? Date.now() + RECONNECT_GRACE_MS,
+                deadline:
+                    recovery?.deadline ??
+                    Math.min(
+                        deadline + RECONNECT_GRACE_MS,
+                        Date.now() + RECONNECT_GRACE_MS,
+                    ),
                 error,
             };
             const delay: number | undefined = SUBMIT_RETRY_DELAYS_MS[attempt];
@@ -242,22 +258,36 @@ export async function submitTask(
             "Content-Type": "application/json",
             "X-PDF2zh-Protocol": "accepted",
             "X-PDF2zh-Plugin-Version": pluginVersion,
+            ...(body.accountPool
+                ? { Authorization: await readPoolAuthorization(serverUrl) }
+                : {}),
             ...(requestId ? { "X-PDF2zh-Request-Id": requestId } : {}),
         },
         body: JSON.stringify(body),
         cache: "no-store",
     };
+    const deadline = Date.now() + INITIAL_UPLOAD_TIMEOUT_MS;
     const upload = () =>
-        postTask(serverUrl, endpoint, options, Boolean(requestId));
+        postTask(serverUrl, endpoint, options, Boolean(requestId), deadline);
     let { response, text } = await upload();
-    for (const delay of SUBMIT_RETRY_DELAYS_MS) {
-        if (!requestId || response.status !== 429) break;
+    for (let attempt = 0; requestId && response.status === 429; attempt++) {
         try {
             if (parseTaskPayload(text).errorType !== "JobQueueFull") break;
         } catch {
             break;
         }
+        const value = response.headers?.get("Retry-After")?.trim();
+        const requested =
+            value && /^\d+(?:\.\d+)?$/.test(value)
+                ? Number(value) * 1000
+                : Date.parse(value || "") - Date.now();
+        const delay =
+            Number.isFinite(requested) && requested > 0
+                ? Math.max(1000, requested)
+                : Math.min(30000, 1000 * 2 ** Math.min(attempt, 5));
+        if (Date.now() + delay >= deadline) break;
         await Zotero.Promise.delay(delay);
+        if (Date.now() >= deadline) break;
         ({ response, text } = await upload());
     }
     const httpError = new ServerRequestError(
@@ -281,6 +311,10 @@ export async function submitTask(
             response.status,
         );
     }
+    if (response.status === 429 && payload.errorType === "JobQueueFull")
+        throw new FileProcessingError(
+            presentableError("", { errorCode: "JOB_QUEUE_FULL" }),
+        );
     if (
         !response.ok ||
         payload.status === "error" ||
