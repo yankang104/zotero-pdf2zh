@@ -620,7 +620,7 @@ class TaskDeliveryTests(TestCase):
         self.assertNotIn('ZOTERO_PDF2ZH_JOB_DIR', env)
         self.assertNotIn('ZOTERO_PDF2ZH_LAYOUT_SLOTS', env)
         self.assertNotIn('ZOTERO_PDF2ZH_LAYOUT_LOCK', env)
-        self.assertEqual(Path(env['ZOTERO_PDF2ZH_LAYOUT_STATE']), Path(self.output, '.task-state'))
+        self.assertEqual(Path(env['ZOTERO_PDF2ZH_LAYOUT_STATE']), Path(self.output).resolve() / '.task-state')
         self.assertRegex(env['ZOTERO_PDF2ZH_LAYOUT_CACHE'], r'^7-[a-f0-9]{64}$')
 
     def test_queue_rejects_excess_jobs_before_staging_them(self):
