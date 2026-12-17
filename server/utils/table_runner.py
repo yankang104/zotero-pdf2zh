@@ -9,14 +9,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def main():
     from importlib.metadata import distribution
 
-    from utils.table_process import install_table_process_policy
-    from utils.table_mode import parse_table_mode
+    from utils.deepseek_thinking import EFFORT_PATCH_FLAG, FLASH_PATCH_FLAG
     from utils.math_compat import FLAG as MATH_FLAG
+    from utils.table_mode import parse_table_mode
+    from utils.table_process import install_table_process_policy
     from utils.table_runtime import (
         table_policy_supported,
         warn_native_table_fallback,
     )
-    from utils.deepseek_thinking import EFFORT_PATCH_FLAG, FLASH_PATCH_FLAG
 
     mode = sys.argv.pop(1)
     mode = None if mode == "none" else parse_table_mode(mode)
@@ -57,5 +57,29 @@ def main():
         restore()
 
 
+def standby():
+    import json
+    import os
+
+    from babeldoc.const import TIKTOKEN_CACHE_FOLDER
+    from pdf2zh_next import main as _engine  # noqa: F401 - preload CLI, without user settings
+    from pdf2zh_next import prepared_worker
+
+    prepared_worker.prepare()
+    try:
+        print('NEXT_STANDBY_READY', flush=True)
+        line = sys.stdin.buffer.readline()
+        if not line.endswith(b'\n'):
+            return 0
+        args, env = json.loads(line)
+        os.environ.clear()
+        os.environ.update(env)
+        os.environ['TIKTOKEN_CACHE_DIR'] = str(TIKTOKEN_CACHE_FOLDER)
+        sys.argv[1:] = args
+        return main()
+    finally:
+        prepared_worker.close()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(standby() if sys.argv[1:] == ['--standby'] else main())

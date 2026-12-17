@@ -3,7 +3,8 @@
 import subprocess
 import threading
 
-from utils.execute import _check_cancelled
+from utils.engine_standby import EngineStandby
+from utils.execute import _check_cancelled, clean_job_environment
 from utils.logging_setup import get_logger, redact_secrets
 from utils.task_manager import task_manager
 
@@ -21,6 +22,8 @@ class AssetWarmup:
         self._started = False
         self._closed = False
         self._process = None
+        self.standby = EngineStandby()
+        self.manager.next_standby = self.standby
 
     def start(self):
         with self._lock:
@@ -33,6 +36,8 @@ class AssetWarmup:
         try:
             print('正在准备翻译引擎和依赖。首次下载需要一些时间，请保持窗口开启。', flush=True)
             python, env = self.manager.get_python_and_env('pdf2zh_next')
+            clean = clean_job_environment(env, None, pooled=True)
+            clean.pop('NO_PROXY', None)
             with self._lock:
                 if self._closed:
                     return
@@ -41,7 +46,8 @@ class AssetWarmup:
                 self._process = subprocess.Popen([
                     str(python), '-I', '-u', '-X', 'utf8', '-c',
                     'from babeldoc.assets.assets import warmup; warmup()',
-                ], env=env)
+                ], env={**clean, **{k: v for k, v in env.items() if k.upper() in (
+                    'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR')}})
             try:
                 result = self._process.wait(timeout=1200)
             except subprocess.TimeoutExpired:
@@ -52,6 +58,7 @@ class AssetWarmup:
                 raise RuntimeError(f'资源下载未完成，退出码 {result}')
             if not self._closed:
                 self.state = 'ready'
+                self.standby.start(python, clean)
                 print('\n✅ 翻译环境已就绪。请在 Zotero 里右键原文 PDF 开始翻译，保持此窗口开启。\n', flush=True)
         except Exception as exc:
             self.state = 'retry-on-demand'
@@ -68,6 +75,7 @@ class AssetWarmup:
         _check_cancelled(task_id)
 
     def close(self):
+        self.standby.close()
         with self._lock:
             if self._closed:
                 return

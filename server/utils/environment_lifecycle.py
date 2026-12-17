@@ -544,16 +544,16 @@ def _next_model_fields(package: Path):
     }
 
 
-def _has_quality_protocol(fields, translation_config: Path | None) -> bool:
-    if ('BasicSettings', 'translation_report') not in fields or not translation_config or not translation_config.is_file():
-        return False
-    return any(
-        arg.arg == "body_cache"
+def _translation_parameters(translation_config: Path | None) -> set[str]:
+    if not translation_config or not translation_config.is_file():
+        return set()
+    return {
+        arg.arg
         for cls in ast.parse(translation_config.read_text(encoding="utf-8")).body
         if isinstance(cls, ast.ClassDef) and cls.name == "TranslationConfig"
         for method in cls.body if isinstance(method, ast.FunctionDef) and method.name == "__init__"
         for arg in (*method.args.args, *method.args.kwonlyargs)
-    )
+    }
 
 
 def probe_native_api_runtime(prefix, env, *, cwd=None) -> NativeApiCapability:
@@ -648,12 +648,15 @@ def _probe_next_runtime(
                 capability = _source_api_capability(package)
                 fields = _next_model_fields(package)
                 rpm = fields.get(('TranslationSettings', 'rpm')) == 'int'
-                report = _has_quality_protocol(fields, translation_config)
-                if report and (package / 'pool_runtime.py').is_file():
+                parameters = _translation_parameters(translation_config)
+                report = ('BasicSettings', 'translation_report') in fields and 'body_cache' in parameters
+                if (report and {'working_dir', 'doc_layout_model'} <= parameters
+                        and (package / 'pool_runtime.py').is_file()):
                     babel = translation_config.parents[2]
                     account_pool = all(
                         path.is_file() and marker in path.read_text(encoding='utf-8')
-                        for path, marker in ((babel / 'rust_layout_service.py', 'supports_layout_permit = True'),
+                        for path, marker in ((package / 'config/main.py', '--pool-task-id'),
+                                             (babel / 'rust_layout_service.py', 'supports_layout_permit = True'),
                                              (babel / 'rust_translation_service.py', 'marks_body_batches = True'))
                     )
                 failover = (report and (package / 'translator/failover.py').is_file()

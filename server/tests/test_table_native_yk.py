@@ -17,11 +17,11 @@ class FigureAndTable:
 
         for page in pages:
             yield page, YoloResult(
-                {0: "figure", 1: "table", 2: "table_cell"},
+                {0: "figure", 1: "table", 2: "table_cell", 3: "figure_caption"},
                 boxes=[
                     YoloBox(xyxy=np.array(box, dtype=float), conf=np.float64(1), cls=kind)
                     for kind, box in enumerate(
-                        [(15, 15, 310, 80), (15, 85, 310, 115), (20, 90, 90, 110)]
+                        [(15, 15, 310, 80), (15, 85, 310, 115), (20, 90, 90, 110), (15, 125, 310, 160)]
                     )
                 ],
             )
@@ -36,7 +36,7 @@ class LocalTranslator:
 
     def translate(self, text, **kwargs):
         self.requests.append(text)
-        return {"Label": "标签", "Dataset": "翻译" * 11000}.get(text, text)
+        return {"Figure caption": "图注说明", "Dataset": "翻译" * 11000}.get(text, text)
 
     def get_formular_placeholder(self, identifier):
         return f"{{v{identifier}}}", rf"\{{v{identifier}\}}"
@@ -65,8 +65,8 @@ class NativeYKTableTests(unittest.TestCase):
             installed = version("BabelDOC")
         except PackageNotFoundError:
             raise unittest.SkipTest("BabelDOC is not installed") from None
-        if installed != "0.8.2+yk.6":
-            raise unittest.SkipTest("Requires the YK BabelDOC 0.8.2+yk.6 engine")
+        if installed != "0.8.2+yk.7":
+            raise unittest.SkipTest("Requires the YK BabelDOC 0.8.2+yk.7 engine")
 
         from babeldoc.assets import assets
         from babeldoc.format.pdf.high_level import translate
@@ -78,7 +78,7 @@ class NativeYKTableTests(unittest.TestCase):
             if not assets.verify_file(path, assets.EMBEDDING_FONT_METADATA[name]["sha3_256"]):
                 raise unittest.SkipTest(f"Requires cached BabelDOC font {name}")
 
-        numbers = (15, 45, 310, 80)
+        figure = (15, 15, 310, 80)
         cell = (20, 85, 90, 115)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             source = Path(directory) / "table.pdf"
@@ -88,8 +88,9 @@ class NativeYKTableTests(unittest.TestCase):
                 for x, value in [(25, "0.2480"), (100, "0.4521"), (175, "0.8825")]:
                     page.insert_text((x, 60), value, fontsize=10)
                 page.insert_text((25, 102), "Dataset", fontsize=10)
+                page.insert_text((25, 145), "Figure caption", fontsize=10)
                 pdf.save(source)
-                cls.source_numbers = glyphs(page, numbers)
+                cls.source_figure = glyphs(page, figure)
                 cls.source_cell = glyphs(page, cell)
 
             translator = LocalTranslator()
@@ -104,7 +105,7 @@ class NativeYKTableTests(unittest.TestCase):
             cls.requests = translator.requests
             cls.quality = result.quality
             with pymupdf.open(result.mono_pdf_path) as pdf:
-                cls.output_numbers = glyphs(pdf[0], numbers)
+                cls.output_figure = glyphs(pdf[0], figure)
                 cls.output_cell = glyphs(pdf[0], cell)
                 cls.text = pdf[0].get_text()
 
@@ -117,12 +118,13 @@ class NativeYKTableTests(unittest.TestCase):
                 actual[1] + actual[2], expected[1] + expected[2], rtol=0, atol=0.001
             )
 
-    def test_numeric_figure_columns_keep_glyphs_while_label_translates(self):
+    def test_figure_label_and_numbers_keep_glyphs_while_caption_translates(self):
         self.assertFalse(table_policy_supported())  # No legacy fixed-mode hooks.
-        self.assertCountEqual(self.requests, ["Label", "Dataset"])
-        self.assertIn("标签", self.text)
-        self.assertEqual(len(self.source_numbers), 18)
-        self.assert_glyphs_preserved(self.output_numbers, self.source_numbers)
+        self.assertCountEqual(self.requests, ["Figure caption", "Dataset"])
+        self.assertIn("图注说明", self.text)
+        self.assertIn("Label", self.text)
+        self.assertEqual(len(self.source_figure), 23)
+        self.assert_glyphs_preserved(self.output_figure, self.source_figure)
 
     def test_oversized_table_translation_keeps_original_glyphs_and_reports_page(self):
         self.assertIn("Dataset", self.requests)
