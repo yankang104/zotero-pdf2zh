@@ -1,6 +1,6 @@
-# 安装和升级 Zotero PDF2zh (YK) 4.2.14
+# 安装和升级 Zotero PDF2zh (YK) 4.2.15
 
-[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.14/zotero-pdf-2-zh.xpi) · [下载服务端 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.14/server.zip)
+[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.15/zotero-pdf-2-zh.xpi) · [下载服务端 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.15/server.zip)
 
 第一次在 Windows x64 上使用，请下载这两个文件。已经装过的用户可以直接看[升级步骤](#从旧版升级)。使用其他系统请看[其他平台和部署方式](#其他平台和部署方式)。
 

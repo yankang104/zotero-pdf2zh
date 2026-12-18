@@ -143,12 +143,17 @@ def _records(native, result):
 
     records = []
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    height = native.cropbox.height
     for block in native.get_text('dict', flags=flags)['blocks']:
         for line in block.get('lines', []):
             text = ''.join(span.get('text', '') for span in line.get('spans', [])).strip()
             if text:
                 bounds = tuple(line['bbox'])
                 layout_label, region = ('text', None) if result is None else _layout_region(bounds, result)
+                # A printer's mark can fall outside every detected region. Only
+                # nominate it for the repeated-position check in _group_entries.
+                if region is None and (bounds[3] <= .02 * height or bounds[1] >= .98 * height):
+                    layout_label = 'abandon'
                 origin = line['spans'][0].get('origin')
                 records.append(_ReferenceLine(text, layout_label, bounds, origin[1] if origin else None, region))
     # Resolve all pairs before emitting either half. PDF painting order can

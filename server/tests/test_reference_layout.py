@@ -56,6 +56,24 @@ def fixture():
 
 @unittest.skipIf(np is None, 'layout adapter requires the engine numpy dependency')
 class NativeReferenceLayoutTests(unittest.TestCase):
+    def test_repeated_unlabelled_footer_does_not_widen_bibliography(self):
+        with pymupdf.open() as doc:
+            for number in range(3):
+                page = doc.new_page(width=600, height=800)
+                if number == 0:
+                    page.insert_text((155, 600), 'References')
+                page.insert_text((155, 660), f'[{number+1}] Author. A research paper.')
+                page.insert_text((175, 678), 'Same journal, same year.')
+                page.insert_text((5 if number != 1 else 510, 796), 'Publisher mark', fontsize=7)
+            entries = reference_layout._group_entries([
+                (p.number, p.cropbox.width, reference_layout._records(p, None)) for p in doc
+            ])
+        self.assertEqual(len(entries), 3)
+        for index in (0, 2):
+            self.assertEqual(entries[index][0].bounds[0], 155)
+            self.assertEqual(entries[index][0].lines[-1].unicode, 'Same journal, same year.')
+        self.assertEqual(entries[1][0].lines[-1].unicode, 'Publisher mark')
+
     def test_changed_region_and_margin_end_a_list_without_a_section_title(self):
         def item(text, x, y, region):
             return reference_layout._ReferenceLine(text, 'text', (x, y, 280, y + 10), region=region)
