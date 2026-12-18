@@ -251,6 +251,25 @@ class TaskDeliveryTests(TestCase):
             self.assertNotIn("private-command", str(record))
             self.assertNotIn("private-body", str(record))
 
+    def test_gateway_timeout_survives_restart_without_the_subprocess_command(self):
+        self.use_next_runtime(None, error=subprocess.CalledProcessError(
+            1, ['table_runner.py', '--private-command'],
+            stderr='Translation request failed (503). Retrying in 1.1 seconds.\n'
+                   'ERROR:pdf2zh_next.high_level:Error details: Error code: 504 - '
+                   '连接上游时多次失败或超时，本次自动重试已停止。private-body',
+        ))
+        task_id = self.submit().json['taskId']
+        self.wait_for_cleanup(1)
+        for record in (self.client.get(f'/api/tasks/{task_id}').json['task'],
+                       self.client.get('/api/history').json['history'][0], self.restart_record(task_id)):
+            self.assertEqual(record['state'], 'failed')
+            self.assertEqual(record['result'].get('errorCode'), 'API_GATEWAY_TIMEOUT')
+            self.assertIn('504', record['error'])
+            self.assertNotIn('errorFingerprint', record['result'])
+            for private in ('private-body', 'private-command', 'table_runner.py'):
+                self.assertNotIn(private, str(record))
+        self.assertFalse(list(Path(self.output).glob('job-*.pdf')))
+
     def test_upstream_failure_survives_restart_without_missing_file_noise(self):
         self.use_next_runtime(None, error=RuntimeError(
             '翻译结果不完整。缺少文件：paper.pdf。\n[引擎错误]\n'

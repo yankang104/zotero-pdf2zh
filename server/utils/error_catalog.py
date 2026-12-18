@@ -206,6 +206,22 @@ ERROR_RULES: list[dict] = [
         )),
     ),
     _rule(
+        "API_GATEWAY_TIMEOUT",
+        "翻译网关等待上游响应超时（HTTP 504），翻译未完成。",
+        "请检查翻译服务和代理连接。恢复后用相同设置重试，保持「跳过翻译缓存」关闭，复用已缓存的译文。",
+        lambda t, l: bool(re.search(
+            r"\b(?:http(?:/\d(?:\.\d)?)?|status\s+code|error\s+code)\s*[:=]?\s*504\b", l,
+        )),
+    ),
+    _rule(
+        "API_SERVICE_UNAVAILABLE",
+        "翻译服务暂时不可用（HTTP 503），翻译未完成。",
+        "请检查翻译服务是否可用。稍后用相同设置重试，保持「跳过翻译缓存」关闭，复用已缓存的译文。",
+        lambda t, l: bool(re.search(
+            r"\b(?:http(?:/\d(?:\.\d)?)?|status\s+code|error\s+code)\s*[:=]?\s*503\b", l,
+        )),
+    ),
+    _rule(
         "API_MODEL_NOT_FOUND",
         "所填写的模型名称不存在，或当前账号无权调用该模型。",
         "请在「LLM API 配置」中核对模型名称拼写（可在编辑弹窗点击「获取模型列表」或「测试连接」验证）。",

@@ -13,6 +13,28 @@ from utils.error_catalog import (
 
 
 class ErrorCatalogTests(unittest.TestCase):
+    def test_gateway_timeout_from_translation_engine_is_not_a_retry_or_quota_error(self):
+        retry = 'WARNING Translation request failed (503). Retrying in 1.2 seconds.\n'
+        retry += 'WARNING HTTP 504 Gateway Timeout. Retrying in 4.3 seconds.\n'
+        self.assertEqual(classify_error_blob(retry)['errorCode'], 'UNKNOWN_ERROR')
+        for terminal in (
+            'ERROR:pdf2zh_next.high_level:Error details: Error code: 504 - '
+            '连接上游时多次失败或超时，本次自动重试已停止。此错误不代表账号额度耗尽。',
+            'Babeldoc translation error: Error code: 504 -\n   Gateway Timeout',
+            'HTTP 504 Gateway Time-out',
+        ):
+            with self.subTest(terminal=terminal):
+                failure = classify_error_blob(retry + terminal)
+                self.assertEqual(failure['errorCode'], 'API_GATEWAY_TIMEOUT')
+                self.assertIn('504', failure['userMessage'])
+                self.assertIn('跳过翻译缓存', failure['hint'])
+        self.assertEqual(classify_error_blob(retry + 'HTTP 401 Unauthorized')['errorCode'], 'API_AUTH_FAILED')
+
+    def test_gateway_unavailable_is_distinct_from_pool_queue_timeout(self):
+        for terminal in ('Error code: 503 - no_available_account', 'HTTP 503 Service Unavailable'):
+            self.assertEqual(classify_error_blob(terminal)['errorCode'], 'API_SERVICE_UNAVAILABLE')
+        self.assertEqual(classify_error_blob('Error code: 503 - queue_timeout')['errorCode'], 'API_QUEUE_TIMEOUT')
+
     def test_pool_queue_timeout_explains_how_to_reduce_contention(self):
         failure = classify_error_blob('Error code: 503 - queue_timeout')
         self.assertEqual(failure['errorCode'], 'API_QUEUE_TIMEOUT')
@@ -192,6 +214,9 @@ class ErrorCatalogTests(unittest.TestCase):
             "BabelDOC raised an exception",
             "some text mentions bitstring",
             "There are 429 figures in the PDF",
+            "paper-504.pdf exited with status 1",
+            "Translation request failed (504). Retrying in 4.2 seconds.",
+            "503 references and 504 figures",
             "Connection timed out",
             "HTTP 502 Bad Gateway",
             "Upstream request failed",

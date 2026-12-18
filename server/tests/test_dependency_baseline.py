@@ -19,8 +19,8 @@ SERVER = Path(__file__).resolve().parents[1]
 class DependencyBaselineTests(unittest.TestCase):
     def test_bundled_engine_install_uses_local_paths_only_for_the_bundled_pins(self):
         wheels = {
-            "pdf2zh_next==2.10.2+yk.9": "pdf2zh_next-2.10.2+yk.9-py3-none-any.whl",
-            "BabelDOC==0.8.2+yk.7": "babeldoc-0.8.2+yk.7-cp312-cp312-win_amd64.whl",
+            "pdf2zh_next==2.10.2+yk.10": "pdf2zh_next-2.10.2+yk.10-py3-none-any.whl",
+            "BabelDOC==0.8.2+yk.8": "babeldoc-0.8.2+yk.8-cp312-cp312-win_amd64.whl",
         }
         with tempfile.TemporaryDirectory() as tmp, patch.object(
             lifecycle.shutil, "which", return_value="uv.exe"
@@ -53,10 +53,10 @@ class DependencyBaselineTests(unittest.TestCase):
                     windows = engine_sources.install_sources(pins)
                 with patch.object(engine_sources, "windows_x64_cp312", return_value=False):
                     unix = engine_sources.install_sources(pins)
-                self.assertIn("github.com/yankang104/PDFMathTranslate-next/releases/download/v2.10.2-yk.9/", windows[0])
-                self.assertIn("github.com/yankang104/BabelDOC/releases/download/v0.8.2-yk.7/", windows[1])
+                self.assertIn("github.com/yankang104/PDFMathTranslate-next/releases/download/v2.10.2-yk.10/", windows[0])
+                self.assertIn("github.com/yankang104/BabelDOC/releases/download/v0.8.2-yk.8/", windows[1])
                 self.assertEqual(windows[0], unix[0])
-                self.assertIn("github.com/yankang104/BabelDOC/archive/refs/tags/v0.8.2-yk.7.tar.gz", unix[1])
+                self.assertIn("github.com/yankang104/BabelDOC/archive/refs/tags/v0.8.2-yk.8.tar.gz", unix[1])
                 self.assertEqual(windows[2:], pins[2:])
                 self.assertTrue(all("#sha256=" in arg for arg in windows[:2]))
                 self.assertNotIn("win_amd64", " ".join(unix))
@@ -110,8 +110,8 @@ class DependencyBaselineTests(unittest.TestCase):
             self.assertEqual(section["python_version"], "3.11")
             self.assertEqual(migrated["custom_setting"], "keep")
             self.assertIn("my-helper==1.0", section["packages"])
-            self.assertIn("pdf2zh_next==2.10.2+yk.9", section["packages"])
-            self.assertIn("BabelDOC==0.8.2+yk.7", section["packages"])
+            self.assertIn("pdf2zh_next==2.10.2+yk.10", section["packages"])
+            self.assertIn("BabelDOC==0.8.2+yk.8", section["packages"])
             self.assertIn("PyMuPDF==1.28.2", section["packages"])
             for obsolete in ("pdf2zh-next==2.9.0", "PyMuPDF==2.1", "babeldoc==0.6.0"):
                 self.assertNotIn(obsolete, section["packages"])

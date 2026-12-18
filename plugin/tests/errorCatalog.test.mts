@@ -176,9 +176,48 @@ test("wrapped upstream 502 is actionable without exposing the engine tail", () =
     }
 });
 
+test("gateway failures show the terminal status and hide commands in both languages", () => {
+    const retry = "HTTP 503 Service Unavailable. Retrying in 1.2 seconds.\n";
+    const raw =
+        retry +
+        "ERROR:pdf2zh_next.high_level:Error details: Error code: 504 -\n" +
+        "连接上游时多次失败或超时，本次自动重试已停止。private-body";
+    assert.equal(classifyErrorFromText(raw).errorCode, "API_GATEWAY_TIMEOUT");
+    assert.equal(classifyErrorFromText(retry).errorCode, "UNKNOWN_ERROR");
+    assert.equal(
+        classifyErrorFromText("Error code: 503 - no_available_account")
+            .errorCode,
+        "API_SERVICE_UNAVAILABLE",
+    );
+    const out = presentableError(raw, { errorFingerprint: "e79c1aa8" });
+    assert.match(out, /网关.*504/);
+    assert.match(out, /跳过翻译缓存/);
+    assert.doesNotMatch(out, /503|e79c1aa8|private-body/);
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    globals.Zotero = { locale: "en-US" };
+    try {
+        for (const [errorCode, expected] of [
+            ["API_GATEWAY_TIMEOUT", /gateway.*504/i],
+            ["API_SERVICE_UNAVAILABLE", /unavailable.*503/i],
+        ] as const) {
+            const en = presentableError("CalledProcessError: private-command", {
+                errorCode,
+                userMessage: "private-body",
+            });
+            assert.match(en, expected);
+            assert.doesNotMatch(en, /private-|CalledProcessError/);
+        }
+    } finally {
+        globals.Zotero = original;
+    }
+});
+
 test("unknown errors keep original text", () => {
     for (const raw of [
         "some brand new failure",
+        "paper-504.pdf exited with status 1",
+        "503 references and 504 figures",
         "HTTP 502 Bad Gateway",
         "Upstream request failed",
         "Error code: 400 - Upstream request failed",

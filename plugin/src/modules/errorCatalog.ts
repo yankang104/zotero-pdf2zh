@@ -238,6 +238,26 @@ const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
             "Try again later with “Skip translation cache” turned off. If the error persists, test the current model connection or switch providers.",
         ],
     },
+    API_GATEWAY_TIMEOUT: {
+        zh: [
+            "翻译网关等待上游响应超时（HTTP 504），翻译未完成。",
+            "请检查翻译服务和代理连接。恢复后用相同设置重试，保持「跳过翻译缓存」关闭，复用已缓存的译文。",
+        ],
+        en: [
+            "The translation gateway timed out waiting for the upstream service (HTTP 504).",
+            "Check the translation service and proxy connection. Retry with the same settings and “Skip translation cache” turned off to reuse cached translations.",
+        ],
+    },
+    API_SERVICE_UNAVAILABLE: {
+        zh: [
+            "翻译服务暂时不可用（HTTP 503），翻译未完成。",
+            "请检查翻译服务是否可用。稍后用相同设置重试，保持「跳过翻译缓存」关闭，复用已缓存的译文。",
+        ],
+        en: [
+            "The translation service is temporarily unavailable (HTTP 503).",
+            "Check the service status. Retry later with the same settings and “Skip translation cache” turned off to reuse cached translations.",
+        ],
+    },
     LEGACY_TENCENT_SDK_INCOMPATIBLE: {
         zh: [
             "旧版 pdf2zh 的腾讯云翻译 SDK 不兼容。",
@@ -326,6 +346,20 @@ const RULES: Rule[] = [
         code: "API_UPSTREAM_FAILED",
         test: (l) =>
             /\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*502\s*-\s*upstream\s+request\s+failed\b/.test(
+                l,
+            ),
+    },
+    {
+        code: "API_GATEWAY_TIMEOUT",
+        test: (l) =>
+            /\b(?:http(?:\/\d(?:\.\d)?)?|status\s+code|error\s+code)\s*[:=]?\s*504\b/.test(
+                l,
+            ),
+    },
+    {
+        code: "API_SERVICE_UNAVAILABLE",
+        test: (l) =>
+            /\b(?:http(?:\/\d(?:\.\d)?)?|status\s+code|error\s+code)\s*[:=]?\s*503\b/.test(
                 l,
             ),
     },
@@ -466,17 +500,32 @@ function rateLimitCopy(raw: string, detail?: unknown): [string, string] {
 
 export function classifyErrorFromText(message: string): ClassifiedError {
     const raw = message.trim();
-    const lower = raw.toLowerCase();
+    const lower = raw
+        .toLowerCase()
+        .split(/\r?\n/)
+        .filter(
+            (line) =>
+                !/\bretrying\b.*\bin\s+\d+(?:\.\d+)?\s*seconds\b/.test(line),
+        )
+        .join("\n");
     const rule = RULES.find(({ test }) => test(lower));
     if (!rule) {
         return { errorCode: "UNKNOWN_ERROR", userMessage: raw, hint: "" };
     }
     const [userMessage, hint] =
         rule.code === "API_RATE_LIMIT"
-            ? rateLimitCopy(raw)
+            ? rateLimitCopy(lower)
             : COPY[rule.code][isEnglishUi() ? "en" : "zh"];
     return { errorCode: rule.code, userMessage, hint };
 }
+
+const PROVIDER_COPY_ONLY = new Set([
+    "API_QUOTA_EXCEEDED",
+    "API_UPSTREAM_FAILED",
+    "API_GATEWAY_TIMEOUT",
+    "API_SERVICE_UNAVAILABLE",
+    "API_QUEUE_TIMEOUT",
+]);
 
 export function presentableError(
     message: string,
@@ -512,7 +561,7 @@ export function presentableError(
     // Never append a provider body, engine command or untrusted server text.
     if (code === "API_RATE_LIMIT")
         return rateLimitCopy(raw, data?.rateLimit).join("\n\n");
-    if (code === "API_QUOTA_EXCEEDED" || code === "API_UPSTREAM_FAILED")
+    if (PROVIDER_COPY_ONLY.has(code))
         return COPY[code][en ? "en" : "zh"].join("\n\n");
     let [title, action] = knownCopy?.[en ? "en" : "zh"] ?? [
         serverMessage,
@@ -522,8 +571,7 @@ export function presentableError(
         const classified = classifyErrorFromText(raw);
         if (
             classified.errorCode === "API_RATE_LIMIT" ||
-            classified.errorCode === "API_QUOTA_EXCEEDED" ||
-            classified.errorCode === "API_UPSTREAM_FAILED"
+            PROVIDER_COPY_ONLY.has(classified.errorCode)
         ) {
             return [classified.userMessage, classified.hint].join("\n\n");
         }

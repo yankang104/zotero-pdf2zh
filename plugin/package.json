@@ -1,6 +1,6 @@
 {
     "name": "zotero-pdf2zh",
-    "version": "4.2.13",
+    "version": "4.2.14",
     "description": "Translate papers in Zotero and save bilingual or translated PDFs alongside the originals. YK edition based on Zotero PDF2zh by guaguastandup.",
     "config": {
         "addonName": "Zotero PDF2zh (YK)",

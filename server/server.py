@@ -129,7 +129,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.13"
+__version__ = "4.2.14"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -1240,7 +1240,10 @@ class PDFTranslator:
             return {'status': 'error', 'ok': False, 'message': str(exc),
                     **exc.info, 'quality': exc.quality}
         classified = self._classify_exc(exc, task_id=task_id)
-        if classified['errorCode'] in ('API_RATE_LIMIT', 'API_QUOTA_EXCEEDED', 'API_UPSTREAM_FAILED'):
+        if classified['errorCode'] in (
+            'API_RATE_LIMIT', 'API_QUOTA_EXCEEDED', 'API_UPSTREAM_FAILED',
+            'API_GATEWAY_TIMEOUT', 'API_SERVICE_UNAVAILABLE', 'API_QUEUE_TIMEOUT',
+        ):
             # The exception can include the engine command or a provider response.
             info = {'errorType': type(exc).__name__, 'message': classified['userMessage']}
         else:
