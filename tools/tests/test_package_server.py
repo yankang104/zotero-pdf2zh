@@ -20,8 +20,8 @@ class PackageTests(unittest.TestCase):
             wheel_dir = Path(directory) / "wheels"
             wheel_dir.mkdir()
             config = json.loads(original)
-            for name in ("pdf2zh_next-2.10.2+yk.12-py3-none-any.whl",
-                         "babeldoc-0.8.2+yk.10-cp312-cp312-win_amd64.whl"):
+            for name in ("pdf2zh_next-2.10.2+yk.13-py3-none-any.whl",
+                         "babeldoc-0.8.2+yk.11-cp312-cp312-win_amd64.whl"):
                 data = name.encode("ascii")
                 (wheel_dir / name).write_bytes(data)
                 config["pdf2zh_next"]["sha256"][name] = hashlib.sha256(data).hexdigest()
@@ -32,8 +32,8 @@ class PackageTests(unittest.TestCase):
             config = json.loads(contents["server/config/venv.json.example"])
             for tool in ("uv", "conda"):
                 pins = config["pdf2zh_next"][tool]["packages"]
-                self.assertIn("pdf2zh_next==2.10.2+yk.12", pins)
-                self.assertIn("BabelDOC==0.8.2+yk.10", pins)
+                self.assertIn("pdf2zh_next==2.10.2+yk.13", pins)
+                self.assertIn("BabelDOC==0.8.2+yk.11", pins)
                 self.assertNotIn("BabelDOC==0.7.1", pins)
             for engine in ("pdf2zh", "wenyi"):
                 self.assertEqual(config[engine], json.loads(original)[engine])

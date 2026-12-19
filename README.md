@@ -2,11 +2,11 @@
 
 在 Zotero 里右键一篇论文，就能把译文存到原文旁边。想逐段核对，选**双语对照**，左边读原文，右边看译文。想在平板上只读中文，选**单语 PDF**。原文会保留。
 
-**4.2.16**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.16/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.16/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
+**4.2.17**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.17/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.17/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
 
 ![同一页左边是英文原文，右边是中文译文](docs/public/yk/bilingual.png)
 
-4.2.16 让模型直接看到受保护的数字。术语表含有完整双语定义时，程序会核对摘要和正文中的缩写是否跟随对应译名。遇到漏译或错配时，只对仍有问题的段落或续句组补译一次。补译可能计费。
+4.2.17 改进了 PDF2zh 2.x 对[部分 HTTP 400 错误](docs/zh/guide/faq/translation-service.md)的处理。模型服务拒绝一批正文时，引擎最多原样重发一次，再按已有段落补译仍有问题的部分。补译仍被拒的段落保留原文，后续批次继续翻译。重发和补译可能计费。
 
 ## 翻译第一篇论文
 
@@ -47,7 +47,7 @@ Windows x64 用户下载上面两个文件就够了。插件负责把译文放�
 - **能连接，翻译却失败**　连接成功只说明插件能访问服务端。用自己的 API 时，检查[模型、密钥和额度](docs/zh/guide/faq/translation-service.md)。
 - **翻译完成却找不到附件**　先看「打开网页监控 → 翻译历史」，有成品可以直接下载。重新翻译可能再次计费。
 
-[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.16 更新说明](docs/releases/v4.2.16.md)
+[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.17 更新说明](docs/releases/v4.2.17.md)
 
 ## 项目与来源
 

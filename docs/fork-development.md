@@ -20,7 +20,7 @@
 
 开发环境使用 Node.js 22 和 Python 3.12。在 `plugin` 目录执行 `npm ci`、`npm test`、`npm run lint:check` 和 `npm run build`。构建结果位于 `plugin/build`，包括 `zotero-pdf-2-zh.xpi` 和更新清单。
 
-YK v4.2.16 对应 `pdf2zh_next==2.10.2+yk.12`、`BabelDOC==0.8.2+yk.10` 和 `PyMuPDF==1.28.2`。Windows x64 启动器按清单下载 CPython 3.12 对应的引擎 wheel 并核对 SHA-256。其他平台需要 Rust、Cargo 和系统编译工具，从匹配的 YK 源码构建 BabelDOC。首次安装仍需联网获取第三方依赖、模型和字体，在线翻译还需访问服务商 API。详见[依赖基线](https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/dependency-baseline.md)。
+YK v4.2.17 对应 `pdf2zh_next==2.10.2+yk.13`、`BabelDOC==0.8.2+yk.11` 和 `PyMuPDF==1.28.2`。Windows x64 启动器按清单下载 CPython 3.12 对应的引擎 wheel 并核对 SHA-256。其他平台需要 Rust、Cargo 和系统编译工具，从匹配的 YK 源码构建 BabelDOC。首次安装仍需联网获取第三方依赖、模型和字体，在线翻译还需访问服务商 API。详见[依赖基线](https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/dependency-baseline.md)。
 
 开发时在 `server` 目录启动测试实例。若同时调试引擎，可把两个相邻源码仓库加入当前终端的 `PYTHONPATH`。BabelDOC 需要与源码匹配的原生扩展，修改 Rust 实现后请重新编译。
 
@@ -40,7 +40,7 @@ YK v4.2.16 对应 `pdf2zh_next==2.10.2+yk.12`、`BabelDOC==0.8.2+yk.10` 和 `PyM
 ## 版本与更新通道
 
 1. 先在 YK 的 Next 和 BabelDOC 仓库发布匹配的引擎版本和源码。核对 Server 的安装清单与发布资产，并保留上游许可证。
-2. 同步 `plugin/package.json`、`plugin/package-lock.json` 和 `server/server.py` 的版本。本版为 `4.2.16`，对应标签 `v4.2.16`。保留插件 ID `pdf2zh@users.noreply.github.com.yankang104` 和偏好前缀 `extensions.zotero.pdf2zh-yk`，使旧版 YK 能原位升级。
+2. 同步 `plugin/package.json`、`plugin/package-lock.json` 和 `server/server.py` 的版本。本版为 `4.2.17`，对应标签 `v4.2.17`。保留插件 ID `pdf2zh@users.noreply.github.com.yankang104` 和偏好前缀 `extensions.zotero.pdf2zh-yk`，使旧版 YK 能原位升级。
 3. 从干净的 `main` 推送新标签，等待发布工作流校验配套引擎、XPI 和轻量服务包。正式版仅上传 [zotero-pdf-2-zh.xpi](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) 和 [server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/latest/download/server.zip)。Docker 用户从同一标签的源码构建。
 4. 工作流将 [update.json](https://github.com/yankang104/zotero-pdf2zh/releases/download/yk-updates/update.json) 和 [update-beta.json](https://github.com/yankang104/zotero-pdf2zh/releases/download/yk-updates/update-beta.json) 上传到单独的 `yk-updates` 预发布。检查两个公开入口，核对插件 ID、带版本号的 XPI 下载链接和 SHA-512。
 5. YK 4.2.4 至 4.2.6 的旧更新地址无法获取新版清单。升级时需手动安装一次新版 XPI。升级后确认原设置仍在，核对服务版本并试译一页。
