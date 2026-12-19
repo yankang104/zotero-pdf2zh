@@ -120,12 +120,12 @@ jobs:
                   # Discovery must check all existing candidates before repairing.
                   auto.skip_install = False
                   fake_uv = ('uv', Path('/tmp/fake-uv'), Path(sys.executable))
-                  fake_conda = ('conda', Path('/tmp/fake-conda'), Path(sys.executable))
+                  fake_conda = ('conda', Path(sys.prefix), Path(sys.executable))
                   auto._existing = lambda engine, tool, *, conda_lookup_timeout=None: fake_uv if tool == 'uv' else fake_conda
                   auto._requirements_ok = lambda engine, tool, python: tool == 'conda'
                   auto.install_packages = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('repair should not run before healthy conda is discovered'))
-                  assert auto.ensure_env('pdf2zh')
-                  assert auto.curr_envtool == 'conda'
+                  selected_python, _ = auto.get_python_and_env('pdf2zh')
+                  assert selected_python.samefile(fake_conda[2])
                   print('Environment manager semantics OK')
                   PY
 
@@ -190,7 +190,8 @@ jobs:
                       translator = object.__new__(namespace['PDFTranslator'])
                       translator.cropper = cropper
                       translator._complete_job_files = lambda task_id, paths, message, config: paths
-                      crop = translator._prepare_crop('ci', str(lr), config)
+                      crop, products = translator._prepare_crop('ci', str(lr), config)
+                      assert products == ('dual-cut',)
                       assert crop() == [str(dual_cut)]
                       assert dual_cut.exists()
                       with fitz.open(dual_cut) as result:
@@ -378,6 +379,7 @@ jobs:
                   api_preferences = Path('plugin/src/modules/llmApiPreferences.ts').read_text(encoding='utf-8')
                   request_builder = Path('plugin/src/modules/pdf2zhRequest.ts').read_text(encoding='utf-8')
                   helper = Path('plugin/src/modules/pdf2zhHelper.ts').read_text(encoding='utf-8')
+                  importer = Path('plugin/src/modules/pdf2zhAttachmentImport.ts').read_text(encoding='utf-8')
                   attachment_utils = Path('plugin/src/modules/pdf2zhAttachmentUtils.ts').read_text(encoding='utf-8')
                   processor = Path('plugin/src/modules/pdf2zhFileProcessor.ts').read_text(encoding='utf-8')
                   task_client = Path('plugin/src/modules/pdf2zhTaskClient.ts').read_text(encoding='utf-8')
@@ -402,23 +404,22 @@ jobs:
                   assert 'if (!(error instanceof FileProcessingError)) throw error;' in processor
                   assert 'progress.complete(result)' in helper
                   assert re.search(
-                      r'complete\(\{\s*succeeded,\s*partial,\s*failed,\s*cancelled\s*\}: BatchResult\)',
+                      r'complete\(\{\s*succeeded,\s*partial,\s*failed,\s*cancelled,\s*notSubmitted,?\s*\}: BatchResult\)',
                       helper,
-                  ), 'Batch progress must include successful, partial, failed, and cancelled files'
+                  ), 'Batch progress must distinguish cancelled files from files that were never submitted'
                   assert 'result[outcome]++' in processor and 'result.failed++' in processor
-                  assert 'result.cancelled++' in processor and '"file-not-submitted"' in processor
+                  assert 'result.cancelled++' in processor and 'result.notSubmitted++' in processor and '"file-not-submitted"' in processor
                   assert re.search(r'progress\.close\(\);\s*throw error;', helper)
-                  assert 'Zotero.File.getValidFileName(leaf)' in helper
-                  assert 'renameAttachmentFile(' not in helper
-                  assert 'private static currentAttachKeys' not in helper
-                  assert 'attachKeys: new Set()' in helper
-                  assert 'attachKeys.has(attachKey)' in helper and 'attachKeys.add(attachKey)' in helper
-                  assert 'matches.length !== 1' in helper and 'operation-error-output-mismatch' in helper
+                  assert 'Zotero.File.getValidFileName(leaf)' in importer
+                  assert 'renameAttachmentFile(' not in helper + importer
+                  assert 'private static currentAttachKeys' not in helper + importer
+                  assert 'const matches = new Set(' in importer and 'classifyPDFFileName(name) === expected' in importer
+                  assert 'matches.size !== 1' in importer and 'operation-error-output-mismatch' in importer
                   assert 'return submitTask(' in helper and '"X-PDF2zh-Plugin-Version": pluginVersion' in task_client
                   assert '%PDF-' in attachment_utils and '%%EOF' in attachment_utils
                   assert 'providerSnapshot(' in api_preferences and 'requestBody.llm_api' in request_builder
                   assert 'ztoolkit.log' not in request_builder
-                  for source in (helper, api_preferences, request_builder):
+                  for source in (helper, importer, api_preferences, request_builder):
                       assert not re.search(r'(?:ztoolkit\.log|console\.\w+)\([^;]*(?:llmApiConfig|apiKey|requestBody|providerSnapshot)', source)
                   assert 'return () =>' in processor
 

@@ -151,7 +151,7 @@ class TaskDeliveryTests(TestCase):
             return worker
 
         warmup.standby.take.side_effect = take
-        with patch.object(execute.sys, "platform", "win32"), \
+        with patch.object(execute, "sys", SimpleNamespace(platform="win32", stdout=sys.stdout, stderr=sys.stderr)), \
                 patch.object(execute, "_execute_with_pipes", run_pipes), \
                 patch.object(execute.subprocess, "Popen") as launch:
             response = self.submit(asynchronous=False)

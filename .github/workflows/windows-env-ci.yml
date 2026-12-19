@@ -94,8 +94,8 @@ jobs:
                       manager = VirtualEnvManager('missing.json', names, 'conda', skip_install=True)
                       with patch.object(lifecycle, 'find_conda_env_path', return_value=conda_dir):
                           final_cmd, env = manager.get_command_and_env(['pdf2zh_next', '--version'])
-                      assert manager.curr_envtool == 'conda'
-                      assert manager.curr_envname == names['pdf2zh_next']
+                      selected_python, _ = manager.get_python_and_env('pdf2zh_next')
+                      assert selected_python == conda_python
                       assert Path(final_cmd[0]) == conda_cli
                       effective_path = env['PATH'].split(os.pathsep)
                       assert str(conda_dir) in effective_path
