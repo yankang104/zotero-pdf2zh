@@ -23,17 +23,6 @@ export const RENAME_STYLES: readonly RenameStyle[] = [
     "custom",
 ];
 
-export const RENAME_TEMPLATE_PLACEHOLDERS = [
-    "title",
-    "firstCreator",
-    "author",
-    "titlePrefix",
-    "shortTitle",
-    "year",
-    "service",
-    "type",
-] as const;
-
 export interface TitleFormatInput {
     title: string;
     shortTitle: string;

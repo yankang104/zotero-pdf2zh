@@ -14,7 +14,7 @@ from utils.deepseek_thinking import FLASH_PATCH_FLAG, is_deepseek_flash_model
 from utils.error_catalog import error_info
 from utils.failover import watch_failover
 from utils.execute import (
-    NATIVE_API_PROTOCOL_FLAG, clean_job_environment, execute_with_progress, prepare_llm_api_runtime, scope_next_environment,
+    NATIVE_API_PROTOCOL_FLAG, clean_job_environment, prepare_llm_api_runtime, scope_next_environment,
 )
 from utils.glossary_upload import temporary_glossary
 from utils.table_mode import validate_table_runtime
@@ -85,7 +85,7 @@ def _run_standalone(cmd, args, watermark_env, replace_api_config):
                        capture_output=True, encoding="utf-8", check=True)
 
 
-def run_next(input_path, config, plan, task_id, *, args, manager, job_output, config_file, report):
+def run_next(input_path, config, plan, task_id, *, args, manager, job_output, config_file, report, runner):
     winexe = args.enable_winexe and os.path.exists(args.winexe_path)
     if winexe and config.requires_rpm:
         raise ValueError('RPM 限流需要配套的 Next Python 引擎。')
@@ -111,7 +111,7 @@ def run_next(input_path, config, plan, task_id, *, args, manager, job_output, co
         quality = None
         if winexe:
             _run_standalone(cmd, args, watermark_env, config.replace_api_config)
-        elif execute_with_progress(
+        elif runner(
             cmd, task_id, args, manager, watermark_env,
             replace_api_config=config.replace_api_config, translation_report=report_path,
             requires_rpm=config.requires_rpm,

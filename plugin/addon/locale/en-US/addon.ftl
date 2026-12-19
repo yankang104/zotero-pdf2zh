@@ -48,6 +48,7 @@ operation-error-single-file = Could not process { $fileName }
 operation-batch-started = Started { $count } file(s). Please wait.
 operation-batch-completed =
     { $kind ->
+        [disconnected] Connection lost. { $succeeded } succeeded, { $partial } partially translated, { $failed } failed, { $cancelled } cancelled, { $notSubmitted } not submitted
         [partial] Succeeded: { $succeeded }, partially translated: { $partial }, failed: { $failed }, cancelled: { $cancelled }
         [cancelled] Finished. Succeeded: { $succeeded }, failed: { $failed }, cancelled: { $cancelled }
         [failed] Failed. { $failed } file(s) failed

@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-import importlib.metadata
-import json
 import os
 import platform
 import shutil
 import subprocess
-import sys
 import threading
 from functools import wraps
-from collections import defaultdict
 from pathlib import Path
 
-from utils.logging_setup import get_logger, redact_command
+from utils.logging_setup import get_logger
 
 logger = get_logger("venv")
 
@@ -31,28 +27,6 @@ from utils.task_manager import task_manager
 
 DEFAULT_MIRROR_SOURCE = "https://mirrors.ustc.edu.cn/pypi/simple"
 PYPI_SOURCE = "https://pypi.org/simple"
-
-
-def normalize_pkg_name(name: str) -> str:
-    return name.lower().replace("_", "-").replace(".", "-").split("=")[0]
-
-
-def check_packages_python_snippet(requirements_list):
-    """Compatibility helper kept for older callers."""
-    from packaging import requirements
-
-    result = {"satisfied": [], "missing": []}
-    for package_requirement in requirements_list:
-        try:
-            req_obj = requirements.Requirement(package_requirement)
-            installed_version = importlib.metadata.version(req_obj.name)
-            if not req_obj.specifier or req_obj.specifier.contains(installed_version):
-                result["satisfied"].append(package_requirement)
-            else:
-                result["missing"].append(package_requirement)
-        except Exception:
-            result["missing"].append(package_requirement)
-    print(json.dumps(result))
 
 
 def _serialized_environment(method):
@@ -97,12 +71,7 @@ class VirtualEnvManager:
         self.enable_mirror = enable_mirror
         self.skip_install = skip_install
         self.mirror_source = mirror_source
-
-        self.curr_envtool = None
-        self.curr_envname = None
-        self.curr_env_path = None
-        self.conda_env_path = defaultdict(lambda: None)
-        self.ensured_env = defaultdict(lambda: None)
+        self.ensured_env = {}
 
         # Respect the user's selected manager when checking the existing env.
         # Only explicit `auto` may discover either uv or conda.
@@ -155,13 +124,7 @@ class VirtualEnvManager:
         return None
 
     def _remember_environment(self, engine: str, env_tool: str, env_dir: Path) -> None:
-        env_name = self.env_name.get(engine, ENGINE_ENV_NAMES[engine])
-        self.curr_envtool = env_tool
-        self.curr_envname = env_name
-        self.curr_env_path = str(env_dir)
-        self.ensured_env[engine] = (env_tool, env_name, str(env_dir))
-        if env_tool == "conda":
-            self.conda_env_path[env_name] = str(env_dir)
+        self.ensured_env[engine] = (env_tool, Path(env_dir))
 
     def _existing(self, engine: str, env_tool: str, *, conda_lookup_timeout=None):
         expected = self.env_name.get(engine, ENGINE_ENV_NAMES[engine])
@@ -293,8 +256,7 @@ class VirtualEnvManager:
     def _remembered_environment(self, engine):
         cached = self.ensured_env.get(engine)
         if cached:
-            tool, _, cached_path = cached
-            env_dir = Path(cached_path)
+            tool, env_dir = cached
             python_path = resolve_environment_python(env_dir)
             if python_path.exists():
                 return tool, env_dir, python_path
@@ -319,9 +281,7 @@ class VirtualEnvManager:
 
     @_serialized_environment
     def ensure_env(self, engine):
-        cached = self._remembered_environment(engine)
-        if cached:
-            self._remember_environment(engine, cached[0], cached[1])
+        if self._remembered_environment(engine):
             return True
 
         self.ensured_env[engine] = None
@@ -384,25 +344,6 @@ class VirtualEnvManager:
         print("=" * 70 + "\n")
         return False
 
-    def _get_conda_env_path(self, env_name):
-        cached = self.conda_env_path.get(env_name)
-        if cached and os.path.exists(cached):
-            return cached
-        path = find_conda_env_path(env_name)
-        if path:
-            self.conda_env_path[env_name] = str(path)
-            return str(path)
-        return None
-
-    def get_conda_bin_dir(self):
-        if self.curr_envtool != "conda" or not self.curr_envname:
-            return False
-        env_path = self._get_conda_env_path(self.curr_envname)
-        if not env_path:
-            return False
-        bin_dir = os.path.join(env_path, "Scripts" if self.is_windows else "bin")
-        return bin_dir if os.path.exists(bin_dir) else False
-
     def get_python_and_env(self, engine):
         """Resolve one engine without depending on another task's current engine."""
         if not self.ensure_env(engine):
@@ -410,8 +351,7 @@ class VirtualEnvManager:
                 f"Cannot prepare the {engine} environment; run "
                 f"`python update_packages.py --engine {engine}` and retry"
             )
-        tool, _, path = self.ensured_env[engine]
-        env_dir = Path(path)
+        tool, env_dir = self.ensured_env[engine]
         python_path = resolve_environment_python(env_dir)
         if not python_path.exists():
             raise RuntimeError(f"The managed {engine} Python is unavailable: {python_path}")
@@ -487,34 +427,3 @@ class VirtualEnvManager:
         except Exception as exc:
             logger.error("⚠️ 获取虚拟环境命令失败: %s", exc)
             raise
-
-    def execute_in_env(self, command):
-        final_cmd, env = self.get_command_and_env(command)
-        logger.info("🚀 执行命令: %s", redact_command(final_cmd))
-        process = subprocess.Popen(
-            final_cmd,
-            stdout=None,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            env=env,
-        )
-        stderr_lines = []
-        if process.stderr:
-            for line in process.stderr:
-                stderr_lines.append(line)
-                sys.stderr.write(line)
-                sys.stderr.flush()
-            process.stderr.close()
-        return_code = process.wait()
-        stderr_text = "".join(stderr_lines)
-        if return_code != 0:
-            raise subprocess.CalledProcessError(
-                returncode=return_code,
-                cmd=final_cmd,
-                output=None,
-                stderr=stderr_text,
-            )
-        return stderr_text

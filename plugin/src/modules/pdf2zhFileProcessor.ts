@@ -1,11 +1,81 @@
+import { getString } from "../utils/locale";
+import { formatFailover, type TaskPayload } from "./pdf2zhTaskClient";
 import { FileProcessingError, isConnectionFailure } from "./pdf2zhServerErrors";
 import type {
     BatchResult,
+    FileOutcome,
+    ServerConfig,
     JobProgressUpdate,
     ReportProgress,
     RunFile,
     TranslationTask,
 } from "./pdf2zhTypes";
+
+interface SourcePdf {
+    fileName: string;
+    base64: string;
+}
+
+interface FileOperations {
+    prepareFileData(item: Zotero.Item): Promise<SourcePdf>;
+    sendRequest(
+        source: SourcePdf,
+        config: ServerConfig,
+        endpoint: string,
+        report?: ReportProgress,
+    ): Promise<TaskPayload>;
+    importTranslatedAttachments(
+        task: TranslationTask,
+        response: TaskPayload,
+    ): Promise<void>;
+}
+
+export async function processSingleFile(
+    task: TranslationTask,
+    operations: FileOperations,
+    onProgress?: ReportProgress,
+    isDisconnected?: () => boolean,
+): Promise<FileOutcome> {
+    const { fileName, item, config, endpoint } = task;
+    if (config.engine === "wenyi" && endpoint !== "translate") {
+        throw new FileProcessingError(
+            getString("operation-error-wenyi-translate-only"),
+        );
+    }
+    const fileData = await operations.prepareFileData(item);
+    const reportNotSubmitted = (): FileOutcome => {
+        onProgress?.({ phase: "file-not-submitted", fileName, endpoint });
+        return "notSubmitted";
+    };
+    if (isDisconnected?.()) return reportNotSubmitted();
+    onProgress?.({ phase: "submitting", fileName, endpoint });
+    const response = await operations.sendRequest(
+        fileData,
+        config,
+        endpoint,
+        onProgress,
+    );
+    if (response.status === "notSubmitted") return reportNotSubmitted();
+    if (response.status === "cancelled") {
+        onProgress?.({ phase: "file-cancelled", fileName, endpoint });
+        return "cancelled";
+    }
+    onProgress?.({ phase: "importing", fileName, endpoint });
+    await operations.importTranslatedAttachments(task, response);
+    const detail = formatFailover(response.failover, true);
+    if (response.quality?.outcome === "partial") {
+        onProgress?.({
+            phase: "file-partial",
+            fileName,
+            endpoint,
+            quality: response.quality,
+            detail,
+        });
+        return "partial";
+    }
+    onProgress?.({ phase: "file-done", fileName, endpoint, detail });
+    return "succeeded";
+}
 
 export class FileProcessor {
     private static instance: FileProcessor;
@@ -51,6 +121,7 @@ export class FileProcessor {
             partial: 0,
             failed: 0,
             cancelled: 0,
+            notSubmitted: 0,
         };
         let disconnected = false;
         let cursor = 0;
@@ -63,19 +134,19 @@ export class FileProcessor {
                     total: tasks.length,
                 });
             };
-            if (disconnected || isSkipped?.(index)) {
-                result.cancelled++;
+            const skipped = isSkipped?.(index);
+            if (skipped || disconnected) {
+                if (skipped) result.cancelled++;
+                else result.notSubmitted++;
                 report({
-                    phase: disconnected
-                        ? "file-not-submitted"
-                        : "file-cancelled",
+                    phase: skipped ? "file-cancelled" : "file-not-submitted",
                     fileName: task.fileName,
                     endpoint: task.endpoint,
                 });
                 return;
             }
             try {
-                const outcome = await runFile(task, report);
+                const outcome = await runFile(task, report, () => disconnected);
                 result[outcome]++;
             } catch (error) {
                 if (!(error instanceof FileProcessingError)) throw error;

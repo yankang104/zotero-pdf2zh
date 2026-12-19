@@ -6,12 +6,9 @@ import { getActiveProvider, getProviderCandidates } from "./llmApiPreferences";
 import { buildPdfRequest, checkProviders } from "./pdf2zhRequest";
 import { isPoolCatalog, poolIds, poolIssue, poolSelection } from "./pdf2zhPool";
 import { sourcePages } from "./errorCatalog";
-import { FileProcessor } from "./pdf2zhFileProcessor";
+import { FileProcessor, processSingleFile } from "./pdf2zhFileProcessor";
+import { AttachmentImporter, storageLeafName } from "./pdf2zhAttachmentImport";
 import { tableModeFromPref } from "./pdf2zhTableMode";
-import {
-    buildAttachmentTitle,
-    extractServiceFromAttachmentTitle,
-} from "./pdf2zhTitleFormat";
 import {
     classifyPDFFileName,
     isPDFPath,
@@ -25,7 +22,6 @@ import {
     JobProgressUpdate,
     TranslationOutput,
     TranslationTask,
-    FileOutcome,
     BatchResult,
     ReportProgress,
 } from "./pdf2zhTypes";
@@ -48,8 +44,6 @@ import {
 } from "./pdf2zhServerErrors";
 import {
     cancelTask,
-    formatFailover,
-    formatJobError,
     submitTask,
     waitForTask,
     type TaskProgress,
@@ -62,23 +56,7 @@ const requestHealth = (url: string, timeout = 10_000) =>
         headers: { "Cache-Control": "no-cache" },
     });
 
-interface AttachmentRequest {
-    fileName: string;
-    preservedService?: string;
-    localPath?: string;
-    outputDir?: string;
-    config: ServerConfig;
-    item: Zotero.Item;
-    options: PDFOperationOptions;
-    type: string;
-    attachKeys: Set<string>;
-}
-
 export class PDF2zhHelperFactory {
-    private static readonly imports = new Map<number, Promise<void>>();
-    private static readonly RETRY_DELAY = 2000; // 2秒
-    // 下载/补拉附件可以多试几次：文件往往已经在 translated 目录里了。
-    private static readonly DOWNLOAD_MAX_RETRIES = 3;
     private static readonly tableFallbackNotices = new Set<string>();
     // server 提示「复用了磁盘上保存的 API Key」时只弹一次，避免批量翻译刷屏。
     private static readonly serverWarningsShown = new Set<string>();
@@ -241,7 +219,7 @@ export class PDF2zhHelperFactory {
         try {
             const result = await fileProcessor.processBatch(
                 tasks,
-                (task, report) => this.processSingleFile(task, report),
+                this.processSingleFile.bind(this),
                 (update) => progress.updateFile(update),
                 (index) => progress.startFile(index),
                 config.accountPool
@@ -393,76 +371,40 @@ export class PDF2zhHelperFactory {
         return active ? [active] : [];
     }
 
-    // 处理单个文件
-    static async processSingleFile(
-        { fileName, item, config, endpoint }: TranslationTask,
-        onProgress?: ReportProgress,
-    ): Promise<FileOutcome> {
-        if (config.engine === "wenyi" && endpoint !== "translate") {
-            throw new FileProcessingError(
-                getString("operation-error-wenyi-translate-only"),
-            );
-        }
-        const fileData = await this.prepareFileData(item);
-        onProgress?.({ phase: "submitting", fileName, endpoint });
-        const response = await this.sendRequest(
-            fileData,
-            config,
-            endpoint,
-            onProgress,
+    private static readonly attachmentImporter = new AttachmentImporter({
+        getPDFOptions: (type) => this.getPDFOptions(type),
+        downloadTranslatedFile: (fileName, serverUrl) =>
+            this.downloadTranslatedFile(fileName, serverUrl),
+        safeExists: (path) => this.safeExists(path),
+        importFromFile: (options) => Zotero.Attachments.importFromFile(options),
+    });
+
+    static processSingleFile(
+        task: TranslationTask,
+        report?: ReportProgress,
+        isDisconnected?: () => boolean,
+    ) {
+        return processSingleFile(
+            task,
+            {
+                prepareFileData: (item) => this.prepareFileData(item),
+                sendRequest: (source, config, endpoint, progress) =>
+                    this.sendRequest(
+                        source,
+                        config,
+                        endpoint,
+                        progress,
+                        isDisconnected,
+                    ),
+                importTranslatedAttachments: (task, response) =>
+                    this.attachmentImporter.importTranslatedAttachments(
+                        task,
+                        response,
+                    ),
+            },
+            report,
+            isDisconnected,
         );
-        if (response.status === "cancelled") {
-            onProgress?.({ phase: "file-cancelled", fileName, endpoint });
-            return "cancelled";
-        }
-        onProgress?.({ phase: "importing", fileName, endpoint });
-        let preservedService: string | undefined;
-        if (
-            endpoint !== "translate" &&
-            this.getFileType(fileName) !== PDFType.ORIGIN
-        ) {
-            const parent =
-                item.isAttachment() && item.parentItemID
-                    ? Zotero.Items.get(item.parentItemID)
-                    : null;
-            preservedService = extractServiceFromAttachmentTitle(
-                String(item.getField("title")),
-                parent
-                    ? [
-                          String(parent.getField("title")),
-                          String(parent.getField("shortTitle")),
-                      ]
-                    : [],
-            );
-        }
-        // The same parent can occur in several selections or concurrent batches.
-        const parent = item.parentItemID || item.id;
-        const previous = this.imports.get(parent) ?? Promise.resolve();
-        const current = previous
-            .catch(() => {})
-            .then(() =>
-                this.handleResponse(response, item, config, preservedService),
-            );
-        this.imports.set(parent, current);
-        try {
-            await current;
-        } finally {
-            if (this.imports.get(parent) === current)
-                this.imports.delete(parent);
-        }
-        const detail = formatFailover(response.failover, true);
-        if (response.quality?.outcome === "partial") {
-            onProgress?.({
-                phase: "file-partial",
-                fileName,
-                endpoint,
-                quality: response.quality,
-                detail,
-            });
-            return "partial";
-        }
-        onProgress?.({ phase: "file-done", fileName, endpoint, detail });
-        return "succeeded";
     }
 
     // 准备文件数据
@@ -490,6 +432,7 @@ export class PDF2zhHelperFactory {
         config: ServerConfig,
         endpoint: string,
         onProgress?: ReportProgress,
+        isDisconnected?: () => boolean,
     ) {
         const translatesPdf = this.operationTranslatesPdf(
             endpoint,
@@ -527,6 +470,7 @@ export class PDF2zhHelperFactory {
             requestBody,
             pluginVersion,
             {
+                isDisconnected,
                 onWarnings: (payload) =>
                     this.notifyServerWarnings(payload, config),
                 onAccepted: (taskId, canCancel) => {
@@ -586,60 +530,6 @@ export class PDF2zhHelperFactory {
         });
     }
 
-    static async handleResponse(
-        response: any,
-        item: Zotero.Item,
-        config: ServerConfig,
-        preservedService?: string,
-    ) {
-        if (response.status === "accepted") {
-            throw new FileProcessingError(
-                getString("operation-error-task-pending"),
-            );
-        }
-        if (response.status !== "success") {
-            throw new FileProcessingError(formatJobError(response));
-        }
-        if (
-            !Array.isArray(response.fileList) ||
-            response.fileList.length === 0
-        ) {
-            ztoolkit.log(`服务器返回的 fileList 不是数组`);
-            throw new FileProcessingError(
-                getString("operation-error-no-files"),
-            );
-        }
-        const type = this.isTrue(config.mono) ? PDFType.MONO : PDFType.DUAL;
-        const expected = this.isTrue(config.compare) ? PDFType.COMPARE : type;
-        const fileList = response.fileList as unknown[];
-        const matches = fileList.filter(
-            (name): name is string =>
-                typeof name === "string" && this.getFileType(name) === expected,
-        );
-        if (matches.length !== 1) {
-            throw new FileProcessingError(
-                getString("operation-error-output-mismatch"),
-            );
-        }
-        const [fileName] = matches;
-        const filePath = Array.isArray(response.filePaths)
-            ? response.filePaths[fileList.indexOf(fileName)]
-            : undefined;
-        await this.fetchAndAttachPDF({
-            fileName,
-            config,
-            item,
-            type,
-            options: this.getPDFOptions(type),
-            localPath: typeof filePath === "string" ? filePath : "",
-            outputDir:
-                typeof response.outputDir === "string"
-                    ? response.outputDir
-                    : "",
-            attachKeys: new Set(),
-            preservedService,
-        });
-    }
     // ************* PDF Utils *************
     static async blobToBase64(blob: Blob): Promise<string> {
         return new Promise((resolve, reject) => {
@@ -706,6 +596,9 @@ export class PDF2zhHelperFactory {
         return {
             rename: this.isTrue(getPref("rename")),
             openAfterProcess: this.isTrue(getPref(`${type}-open`)),
+            renameStyle: getPref("renameStyle")?.toString() || "shortTitle",
+            renamePrefixLength: Number(getPref("renamePrefixLength")) || 20,
+            renameTemplate: getPref("renameTemplate")?.toString() || "",
         };
     }
     // *************** PDF文件类型管理 ***************
@@ -725,18 +618,18 @@ export class PDF2zhHelperFactory {
 
     static async downloadTranslatedFile(
         fileName: string,
-        config: ServerConfig,
+        serverUrl: string,
     ): Promise<Uint8Array> {
-        const url = this.translatedFileUrl(config.serverUrl, fileName);
+        const url = this.translatedFileUrl(serverUrl, fileName);
         const buffer = await withServerTransport(
-            config.serverUrl,
+            serverUrl,
             "download",
             async () => {
                 const response = await fetch(url, { method: "GET" });
                 if (!response.ok) {
                     throw new ServerRequestError(
                         "http",
-                        config.serverUrl,
+                        serverUrl,
                         "download",
                         `HTTP ${response.status}`,
                         response.status,
@@ -748,7 +641,7 @@ export class PDF2zhHelperFactory {
         if (!buffer || buffer.byteLength === 0) {
             throw new FileProcessingError(
                 getString("operation-error-result-empty", {
-                    args: { fileName: this.storageLeafName(fileName) },
+                    args: { fileName: storageLeafName(fileName) },
                 }),
             );
         }
@@ -760,244 +653,13 @@ export class PDF2zhHelperFactory {
             throw new FileProcessingError(
                 getString("operation-error-result-invalid", {
                     args: {
-                        fileName: this.storageLeafName(fileName),
+                        fileName: storageLeafName(fileName),
                         detail: errorMessage(error),
                     },
                 }),
             );
         }
         return bytes;
-    }
-
-    static storageLeafName(fileName: string): string {
-        const leaf = String(fileName || "")
-            .replace(/^.*[/\\]/, "")
-            .replace(/^job-[0-9a-f]{32}\./, "")
-            .trim();
-        return leaf || "translated.pdf";
-    }
-
-    static storageFileBaseName(fileName: string): string {
-        const leaf = this.storageLeafName(fileName);
-        return leaf.replace(/\.pdf$/i, "") || leaf;
-    }
-
-    static safeStorageLeafName(fileName: string): string {
-        const leaf = this.storageLeafName(fileName);
-        // Preserve the translated filename structure and semantic suffixes;
-        // only cross-platform-invalid characters are normalized by Zotero.
-        return Zotero.File.getValidFileName(leaf) || "translated.pdf";
-    }
-
-    private static importError(fileName: string, error: unknown) {
-        return new FileProcessingError(
-            getString("operation-error-import-file", {
-                args: {
-                    fileName: this.storageLeafName(fileName),
-                    detail: errorMessage(error),
-                },
-            }),
-        );
-    }
-
-    static async writeTempPdf(
-        bytes: Uint8Array,
-        fileName: string,
-    ): Promise<string> {
-        // Keep the temp leaf ASCII-only. PathUtils.join/filename reject some
-        // Docker paths and unicode names (e.g. "Shi 等 - test.pdf") with
-        // NS_ERROR_FILE_UNRECOGNIZED_PATH on Windows. importFromFile later
-        // copies this file into storage/ using fileBaseName, so the temp
-        // name is only a transfer vehicle.
-        const tempName = `pdf2zh-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 10)}.pdf`;
-        const tempPath = PathUtils.join(PathUtils.tempDir, tempName);
-        await IOUtils.write(tempPath, bytes).catch((error) => {
-            throw this.importError(fileName, error);
-        });
-        return tempPath;
-    }
-
-    static localPathCandidates(
-        fileName: string,
-        localPath?: string,
-        outputDir?: string,
-    ): string[] {
-        const candidates = [localPath || ""];
-        if (outputDir) {
-            try {
-                candidates.push(PathUtils.join(outputDir, fileName));
-            } catch (error) {
-                ztoolkit.log(
-                    `拼接本地输出路径失败: ${outputDir} / ${fileName}`,
-                    error,
-                );
-            }
-        }
-        return candidates.filter(
-            (path, index, all) => path && all.indexOf(path) === index,
-        );
-    }
-
-    private static async importPdfBytes(
-        bytes: Uint8Array,
-        params: AttachmentRequest,
-    ) {
-        const { fileName, config, item, options, type, attachKeys } = params;
-        const tempPath = await this.writeTempPdf(bytes, fileName);
-        try {
-            const attached = await this.addAttachment({
-                item,
-                filePath: tempPath,
-                fileName,
-                options,
-                type,
-                service:
-                    params.preservedService ||
-                    (config.engine === "pdf2zh"
-                        ? config.service
-                        : config.next_service),
-                attachKeys,
-            });
-            if (!attached) {
-                throw this.importError(
-                    fileName,
-                    getString("operation-error-import-no-item"),
-                );
-            }
-        } finally {
-            try {
-                await IOUtils.remove(tempPath);
-            } catch (error) {
-                ztoolkit.log(`清理临时文件失败: ${tempPath}`, error);
-            }
-        }
-    }
-
-    static async attachFromLocalPath(
-        params: AttachmentRequest,
-    ): Promise<boolean> {
-        const { fileName, localPath, outputDir } = params;
-        let readError: FileProcessingError | undefined;
-        for (const path of this.localPathCandidates(
-            fileName,
-            localPath,
-            outputDir,
-        )) {
-            if (!(await this.safeExists(path))) continue;
-            let bytes: Uint8Array;
-            try {
-                bytes = await IOUtils.read(path);
-                validatePDFBytes(bytes, fileName);
-            } catch (error) {
-                readError = this.importError(fileName, error);
-                continue;
-            }
-            await this.importPdfBytes(bytes, params);
-            return true;
-        }
-        if (readError) throw readError;
-        return false;
-    }
-
-    static async fetchAndAttachPDF(
-        params: AttachmentRequest & { retries?: number },
-    ) {
-        const { fileName, config } = params;
-        const attempts = params.retries ?? this.DOWNLOAD_MAX_RETRIES;
-        let bytes: Uint8Array;
-        for (let attempt = 1; ; attempt++) {
-            try {
-                bytes = await this.downloadTranslatedFile(fileName, config);
-                break;
-            } catch (error) {
-                if (!(error instanceof FileProcessingError)) throw error;
-                if (attempt >= attempts) {
-                    if (await this.attachFromLocalPath(params)) return;
-                    throw error;
-                }
-                ztoolkit.log(`下载失败，第 ${attempt} 次重试: ${fileName}`);
-                await new Promise((resolve) =>
-                    setTimeout(resolve, this.RETRY_DELAY * attempt),
-                );
-            }
-        }
-        await this.importPdfBytes(bytes, params);
-    }
-
-    static async addAttachment(params: {
-        item: Zotero.Item;
-        filePath: string; // 文件路径(已经保存到Zotero临时文件夹)
-        fileName: string;
-        options: PDFOperationOptions; // PDF(rename, open)
-        type: string; // PDF处理类型(用于短标题)
-        service: string; // 服务(用于短标题)
-        attachKeys: Set<string>;
-    }): Promise<boolean> {
-        const { item, filePath, fileName, options, type, service, attachKeys } =
-            params;
-        const parentItemID = this.getParentItemID(item); // 如果本身就是parent条目, 那么会返回id.item
-        let targetItem = item;
-        if (item.isAttachment() && parentItemID) {
-            targetItem = Zotero.Items.get(parentItemID);
-        }
-        // Server filenames may be valid on Linux/Docker but invalid on the
-        // Zotero host (notably Windows). Sanitize using Zotero's own rules
-        // before using the name in storage or as the attachment title.
-        const leafName = this.safeStorageLeafName(fileName);
-        // 标题格式 (#310): 短标题 / 标题前缀-年份 / 完整标题 / 自定义模板。
-        const newTitle = buildAttachmentTitle({
-            title: targetItem.getField("title") || "",
-            shortTitle: targetItem.getField("shortTitle") || "",
-            firstCreator: targetItem.getField("firstCreator") || "",
-            date: targetItem.getField("date") || "",
-            service,
-            type,
-            style: getPref("renameStyle")?.toString() || "shortTitle",
-            prefixLength: Number(getPref("renamePrefixLength")) || 20,
-            template: getPref("renameTemplate")?.toString() || "",
-        });
-        const attachKey = `${parentItemID ?? "none"}::${service}::${type}::${leafName}`;
-        if (attachKeys.has(attachKey)) {
-            ztoolkit.log(`跳过本轮重复附件: ${newTitle}`);
-            return true;
-        }
-        // parentItemID and collections cannot both be provided.
-        // fileBaseName is the storage leaf without extension; title is only
-        // the Zotero item display name. The storage name keeps translated/'s
-        // naming format after cross-platform-invalid characters are normalized.
-        const attachment = await Zotero.Attachments.importFromFile({
-            file: filePath,
-            parentItemID: parentItemID == undefined ? undefined : parentItemID,
-            libraryID: item.libraryID,
-            collections:
-                parentItemID == undefined
-                    ? this.getCollections(item)
-                    : undefined,
-            fileBaseName: this.storageFileBaseName(leafName),
-            title: options.rename ? newTitle : leafName,
-        }).catch((error) => {
-            // Zotero reports library failures as Error across the sandbox boundary.
-            if (error.name !== "Error") throw error;
-            throw this.importError(fileName, error);
-        });
-        if (!attachment?.id) {
-            ztoolkit.log(`importFromFile 未返回附件: ${newTitle}`);
-            return false;
-        }
-        attachKeys.add(attachKey);
-        if (options.openAfterProcess) {
-            try {
-                Zotero.Reader.open(attachment.id);
-            } catch (error) {
-                ztoolkit.log(
-                    `附件已添加，但打开阅读器失败: ${newTitle}`,
-                    error,
-                );
-            }
-        }
-        return true;
     }
 
     // ************* Config *************
@@ -1089,27 +751,6 @@ export class PDF2zhHelperFactory {
             value == "TRUE" ||
             value == 1
         );
-    }
-
-    // 获取item的 partent itemID
-    static getParentItemID(item: Zotero.Item): number | undefined {
-        let ID;
-        if (item.isAttachment()) {
-            const parentItemID = item.parentItemID;
-            ID =
-                parentItemID != null && parentItemID !== false
-                    ? parentItemID
-                    : undefined;
-        } else {
-            ID = item.id;
-        }
-        return ID;
-    }
-
-    // 获取item对应的分类(collections)
-    static getCollections(item: Zotero.Item): number[] | undefined {
-        const collections = item.getCollections();
-        return collections.length > 0 ? [collections[0]] : undefined;
     }
 }
 
@@ -1386,7 +1027,13 @@ class JobProgressPopup {
             }) + percentText;
     }
 
-    complete({ succeeded, partial, failed, cancelled }: BatchResult) {
+    complete({
+        succeeded,
+        partial,
+        failed,
+        cancelled,
+        notSubmitted,
+    }: BatchResult) {
         if (!this.summary || !this.host || !this.panel) return;
         this.summary.textContent = getString("operation-batch-completed", {
             args: {
@@ -1394,16 +1041,19 @@ class JobProgressPopup {
                 partial,
                 failed,
                 cancelled,
+                notSubmitted,
                 kind:
-                    partial > 0
-                        ? "partial"
-                        : cancelled > 0
-                          ? "cancelled"
-                          : failed > 0 && succeeded === 0
-                            ? "failed"
-                            : failed > 0
-                              ? "mixed"
-                              : "success",
+                    notSubmitted > 0
+                        ? "disconnected"
+                        : partial > 0
+                          ? "partial"
+                          : cancelled > 0
+                            ? "cancelled"
+                            : failed > 0 && succeeded === 0
+                              ? "failed"
+                              : failed > 0
+                                ? "mixed"
+                                : "success",
             },
         });
         if (failed && this.dismiss) {

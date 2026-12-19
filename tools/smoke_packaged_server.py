@@ -46,8 +46,8 @@ def smoke(root, expected_version):
     writer.write(buffer)
     pdf = buffer.getvalue()
 
-    def translate_offline(task_id, input_path, config, engine):
-        if engine != 'pdf2zh_next' or Path(input_path).read_bytes() != pdf:
+    def translate_offline(task_id, input_path, config, plan):
+        if config.engine != 'pdf2zh_next' or plan.products != ('mono',) or Path(input_path).read_bytes() != pdf:
             raise RuntimeError('Unexpected input passed to the release smoke engine')
         result = Path(config.output_dir) / 'release-smoke.zh.mono.pdf'
         result.write_bytes(pdf)

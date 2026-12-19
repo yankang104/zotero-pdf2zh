@@ -17,6 +17,7 @@ from uuid import UUID
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from utils.environment_lifecycle import managed_python_env
+from utils.translation_outputs import select_wenyi_editions
 from utils.wenyi_runner import BRIDGE_ENV, LOGICAL_BRIDGE_URL
 from utils.wenyi_settings import llm_config
 
@@ -112,10 +113,11 @@ class WenyiAdapter:
             raise ValueError("Wenyi v1 supports complete PDFs only; set Skip Last Pages to 0")
         if any((config.mono_cut, config.dual_cut, config.crop_compare, config.compare)):
             raise ValueError("Wenyi does not support cropping or comparison layouts")
-        mono = config.mono and not config.no_mono
-        bilingual = config.dual and not config.no_dual
-        if not mono and not bilingual:
+        editions = select_wenyi_editions(config)
+        if not editions:
             raise ValueError("Select at least one Wenyi PDF output")
+        mono = "mono" in editions
+        bilingual = "dual" in editions
         if config.ocr or config.auto_ocr or config.only_include_translated_page:
             raise ValueError("Wenyi v1 does not support OCR or page selection")
         source = language_code(config.sourceLang)

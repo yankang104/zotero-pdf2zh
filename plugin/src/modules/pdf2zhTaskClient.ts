@@ -15,7 +15,7 @@ import type { ServerConfig, TranslationQuality } from "./pdf2zhTypes";
 
 type TaskServer = Pick<ServerConfig, "serverUrl" | "recoverableJobs">;
 type TaskRecord = Record<string, unknown> & { quality?: TranslationQuality };
-type TaskPayload = TaskRecord & { status?: string; message?: string };
+export type TaskPayload = TaskRecord & { status?: string; message?: string };
 
 export interface TaskProgress {
     percent: number;
@@ -25,6 +25,7 @@ export interface TaskProgress {
 }
 
 interface TaskCallbacks {
+    isDisconnected?: () => boolean;
     onAccepted?: (taskId: string, canCancel: boolean) => void;
     onRunning?: (progress: TaskProgress) => void;
     onWarnings?: (payload: TaskRecord) => void;
@@ -269,6 +270,7 @@ export async function submitTask(
     const deadline = Date.now() + INITIAL_UPLOAD_TIMEOUT_MS;
     const upload = () =>
         postTask(serverUrl, endpoint, options, Boolean(requestId), deadline);
+    if (callbacks.isDisconnected?.()) return { status: "notSubmitted" };
     let { response, text } = await upload();
     for (let attempt = 0; requestId && response.status === 429; attempt++) {
         try {
@@ -287,6 +289,7 @@ export async function submitTask(
                 : Math.min(30000, 1000 * 2 ** Math.min(attempt, 5));
         if (Date.now() + delay >= deadline) break;
         await Zotero.Promise.delay(delay);
+        if (callbacks.isDisconnected?.()) return { status: "notSubmitted" };
         if (Date.now() >= deadline) break;
         ({ response, text } = await upload());
     }

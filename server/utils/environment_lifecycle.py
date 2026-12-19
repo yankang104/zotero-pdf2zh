@@ -401,16 +401,6 @@ def format_versions(versions: dict[str, str | None]) -> str:
     )
 
 
-def _runtime_command(python_path: Path, module: str) -> list[str]:
-    env_dir = resolve_environment_root(python_path)
-    executable = _bin_dir(env_dir) / (
-        module + (".exe" if platform.system() == "Windows" else "")
-    )
-    if executable.exists():
-        return [str(executable)]
-    return [str(python_path), "-m", module]
-
-
 def _file_stamp(path: Path):
     try:
         stat = path.stat()

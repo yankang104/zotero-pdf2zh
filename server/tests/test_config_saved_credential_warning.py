@@ -9,8 +9,6 @@ import os
 import tempfile
 import unittest
 
-import toml
-
 from utils.config import Config
 
 

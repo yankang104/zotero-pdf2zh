@@ -139,13 +139,10 @@ class WenyiEnvironmentTests(unittest.TestCase):
                 python = root / relative_python
                 python.parent.mkdir(parents=True, exist_ok=True)
                 python.touch()
-                manager.ensured_env["wenyi"] = (tool, "zotero-wenyi-venv", str(root))
-                manager.curr_envtool = "conda" if tool == "uv" else "uv"
-                manager.curr_env_path = "/another-engine"
-                with (
-                    patch.object(manager, "ensure_env", return_value=True),
-                    patch.dict(os.environ, {"PYTHONPATH": "/system", "PYTHONHOME": "/system"}),
-                ):
+                manager._remember_environment("wenyi", tool, root)
+                other_tool = "conda" if tool == "uv" else "uv"
+                manager._remember_environment("pdf2zh_next", other_tool, root / "another-engine")
+                with patch.dict(os.environ, {"PYTHONPATH": "/system", "PYTHONHOME": "/system"}):
                     actual, environment = manager.get_python_and_env("wenyi")
                 self.assertEqual(actual, python)
                 self.assertNotIn("PYTHONPATH", environment)

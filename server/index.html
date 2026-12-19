@@ -1000,6 +1000,7 @@
           showLog: "查看运行日志 ▼",
           hideLog: "收起运行日志 ▲",
           loadingLog: "正在加载任务日志...",
+          logLoadFailed: "无法加载最新日志。请收起后重新展开。",
           emptyLog: "暂无引擎输出日志（任务正在排队或初始化中...）",
           diagTitle: "智能诊断：",
           diagHint: "解决建议：",
@@ -1117,6 +1118,7 @@
           showLog: "Show Logs ▼",
           hideLog: "Hide Logs ▲",
           loadingLog: "Loading task logs...",
+          logLoadFailed: "Failed to load task logs. Close and reopen the log to retry.",
           emptyLog: "No engine output yet (task is queued or initializing...)",
           diagTitle: "Diagnosis: ",
           diagHint: "Suggestion: ",
@@ -1206,10 +1208,9 @@
       let lastTasksList = [];
       let doctorLoadedOnce = false;
       let lastDoctorReportText = "";
-      const notifiedTaskIds = new Set();
+      let historyTimer = null;
       const expandedConfigTasks = new Set();
-      const expandedLogTasks = new Set();
-      const taskLogCache = {};
+      const expandedLogTasks = new Map();
 
       // 默认提示音 (引用本地文件)
       const DEFAULT_DING_SOUND = "/bo.mp3";
@@ -1522,49 +1523,46 @@
         } catch (error) { alert(String(error)); }
         finally { btn.disabled = false; }
       }
-      async function fetchTaskLog(taskId, drawerId) {
-        if (!taskId) return;
+      async function fetchTaskLog(taskId, log, isHistory = false) {
+        log.loading = true;
+        log.finished = isHistory || !activeTasks[taskId].active;
         try {
-          const resp = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
-          const data = await resp.json();
-          if (data.status === "success") {
-            const text = (Array.isArray(data.lines) && data.lines.length > 0)
-              ? data.lines.join("\n")
-              : t("emptyLog");
-            taskLogCache[taskId] = text;
-            const el = document.getElementById(drawerId || `log-drawer-${taskId}`);
-            if (el) {
-              const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-              el.textContent = text;
-              if (nearBottom) el.scrollTop = el.scrollHeight;
-            }
-          }
-        } catch (e) {
-          const el = document.getElementById(drawerId || `log-drawer-${taskId}`);
-          if (el && !taskLogCache[taskId]) {
-            el.textContent = currentLang === "en" ? "Failed to load task logs." : "无法加载该任务的运行日志。";
-          }
+          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
+          const result = await response.json();
+          if (!response.ok || result.status !== "success") throw new Error(result.message || response.statusText);
+          log.lastOutput = result.lines.join("\n");
+          log.text = log.lastOutput || t("emptyLog");
+        } catch (error) {
+          console.error("Cannot load task logs", error);
+          const message = t("logLoadFailed");
+          log.text = log.lastOutput ? `${log.lastOutput}\n${message}` : message;
+        } finally {
+          log.loading = false;
         }
+        if (!isHistory && expandedLogTasks.get(taskId) !== log) return;
+        const drawer = document.getElementById(`${isHistory ? "hist-" : ""}log-drawer-${taskId}`);
+        if (!drawer) return;
+        const nearBottom = drawer.scrollHeight - drawer.scrollTop - drawer.clientHeight < 48;
+        drawer.textContent = log.text;
+        if (nearBottom) drawer.scrollTop = drawer.scrollHeight;
       }
       function toggleTaskLog(btn, taskId, isHistory = false) {
         if (window.event) window.event.stopPropagation();
-        const drawerId = isHistory ? `hist-log-drawer-${taskId}` : `log-drawer-${taskId}`;
-        const drawer = document.getElementById(drawerId);
+        const drawer = document.getElementById(`${isHistory ? "hist-" : ""}log-drawer-${taskId}`);
         if (!drawer) return;
         const showing = drawer.classList.toggle("show");
         btn.textContent = showing ? t("hideLog") : t("showLog");
         if (showing) {
-          if (!isHistory) expandedLogTasks.add(taskId);
-          fetchTaskLog(taskId, drawerId);
+          const log = {};
+          if (!isHistory) expandedLogTasks.set(taskId, log);
+          fetchTaskLog(taskId, log, isHistory);
         } else if (!isHistory) {
           expandedLogTasks.delete(taskId);
         }
       }
       setInterval(() => {
-        expandedLogTasks.forEach(taskId => {
-          if (activeTasks[taskId] && activeTasks[taskId].active) {
-            fetchTaskLog(taskId, `log-drawer-${taskId}`);
-          }
+        expandedLogTasks.forEach((log, taskId) => {
+          if (!log.loading && !log.finished) fetchTaskLog(taskId, log);
         });
       }, 1500);
 
@@ -1727,8 +1725,8 @@
               msgHtml = `<div class="${mc}" style="display:block;white-space:pre-wrap;word-break:break-word">${copyBtn}${diagHtml}${diagHtml && task.result?.userMessage ? "" : escapeHtml(n.state === "failed" ? taskErrorText(task) : task.message)}</div>`;
             }
             const isCfgExpanded = expandedConfigTasks.has(taskId);
-            const isLogExpanded = expandedLogTasks.has(taskId);
-            const cachedLog = taskLogCache[taskId] || t("loadingLog");
+            const log = expandedLogTasks.get(taskId);
+            const cachedLog = log?.text || t("loadingLog");
             const cancelBtn = isActive && task.canCancel && task.state !== "cancelling"
               ? `<button class="action-btn" style="padding:3px 10px;font-size:12px" onclick="cancelTask('${safeTaskId}')">${escapeHtml(t("btnCancel"))}</button>`
               : "";
@@ -1747,27 +1745,29 @@
               <div class="task-drawer-links">
                 ${task.config ? `<span class="task-config-toggle" onclick="toggleTaskConfig(this,'${safeTaskId}')">${escapeHtml(isCfgExpanded ? t("hideCfg") : t("showCfg"))}</span>` : ''}
                 <button class="action-btn" onclick="copyTaskReport(this,'${safeTaskId}')">${escapeHtml(t("copyTaskLog"))}</button>
-                <span class="task-config-toggle" onclick="toggleTaskLog(this,'${safeTaskId}',false)">${escapeHtml(isLogExpanded ? t("hideLog") : t("showLog"))}</span>
+                <span class="task-config-toggle" onclick="toggleTaskLog(this,'${safeTaskId}',false)">${escapeHtml(log ? t("hideLog") : t("showLog"))}</span>
               </div>
               ${task.config ? `<div id="cfg-drawer-${safeTaskId}" class="task-config-detail ${isCfgExpanded?'show':''} config-display">${renderConfigHtml(task.config)}</div>` : ''}
-              <div id="log-drawer-${safeTaskId}" class="task-log-drawer ${isLogExpanded?'show':''}">${escapeHtml(cachedLog)}</div>
+              <div id="log-drawer-${safeTaskId}" class="task-log-drawer ${log?'show':''}">${escapeHtml(cachedLog)}</div>
             </div>`;
           }).join("");
-          expandedLogTasks.forEach(taskId => {
-            if (shown.some(t => t.taskId === taskId)) {
-              fetchTaskLog(taskId, `log-drawer-${taskId}`);
-            }
-          });
         }
-        tasksList.forEach(task => {
-          const st = normalizeTaskState(task).state;
-          if (!task.active && ["success","partial","failed","cancelled"].includes(st) && !notifiedTaskIds.has(task.taskId)) {
-            if (st !== "cancelled") playDing();
-            notifiedTaskIds.add(task.taskId); setTimeout(syncHistory, 1500);
-          }
-        });
+        const previousTasks = activeTasks;
         activeTasks = {};
-        tasksList.forEach(task => { activeTasks[task.taskId] = task; });
+        for (const task of tasksList) {
+          const taskId = task.taskId;
+          activeTasks[taskId] = task;
+          if (task.active || previousTasks[taskId]?.active === false) continue;
+          const state = normalizeTaskState(task).state;
+          if (state === "idle") continue;
+          if (state !== "cancelled") playDing();
+          if (historyTimer === null) historyTimer = setTimeout(syncHistory, 1500);
+        }
+        for (const taskId of Object.keys(previousTasks)) {
+          if (taskId in activeTasks) continue;
+          expandedLogTasks.delete(taskId);
+          expandedConfigTasks.delete(taskId);
+        }
       }
 
       // ================= SSE 连接 =================
@@ -1794,6 +1794,8 @@
 
       // ================= 历史记录渲染 =================
       async function syncHistory() {
+        clearTimeout(historyTimer);
+        historyTimer = null;
         let result;
         try {
           const resp = await fetch("/api/history");

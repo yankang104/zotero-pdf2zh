@@ -62,6 +62,7 @@ class RequestConfigTest(unittest.TestCase):
                     'paper.pdf', self.config(**api), SimpleNamespace(need_mono=True, need_dual=False, dual_mode='LR'),
                     None, args=SimpleNamespace(enable_venv=False, enable_winexe=False), manager=None,
                     job_output=self.directory, config_file=self.source('pdf2zh_next'), report=False,
+                    runner=execute.execute_with_progress,
                 )
         self.assertEqual(received, [0, 8])
 
@@ -116,6 +117,7 @@ class RequestConfigTest(unittest.TestCase):
         import server
 
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.warmup = None
         source = self.source('pdf2zh_next')
         with source.open('a') as stream:
             stream.write('\n[translation]\ntypography = \'{"body":{"scale":0.85}}\'\n')
@@ -135,7 +137,7 @@ class RequestConfigTest(unittest.TestCase):
             with self.subTest(supplied=supplied), \
                     patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
                     patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                    patch('utils.next_engine.execute_with_progress', side_effect=execute):
+                    patch.object(server, 'execute_with_progress', side_effect=execute):
                 self.assertTrue(translator.translate_pdf_next('paper.pdf', config))
 
     def setUp(self):
@@ -417,9 +419,9 @@ parser.parse_args()
     def test_both_engines_write_a_side_by_side_pdf(self):
         import pymupdf
         import server
-        from types import SimpleNamespace
+        from utils.translation_outputs import convert_dual_layout, native_dual_mode, write_side_by_side
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
-        translator.cropper = server.Cropper()
+        cropper = server.Cropper()
         folder = Path(self.directory)
         alternating = folder / 'paper-dual.pdf'
         with pymupdf.open() as document:
@@ -431,7 +433,8 @@ parser.parse_args()
             engine='pdf2zh', babeldoc=False, trans_first=False,
             dual_source_trans_first=False, dual_mode='LR',
         )
-        stitched = Path(translator._write_side_by_side(str(alternating), legacy, 'pdf2zh', 'TB'))
+        stitched = Path(translator.get_filename_after_process(alternating, 'compare', legacy.engine))
+        write_side_by_side(cropper, str(alternating), 'TB', str(stitched), legacy)
         with pymupdf.open(stitched) as document:
             self.assertEqual(len(document), 1)
             original = document[0].search_for('ORIGINAL')[0]
@@ -446,13 +449,14 @@ parser.parse_args()
         babeldoc = SimpleNamespace(
             engine='pdf2zh', babeldoc=True, trans_first=False, dual_mode='TB',
         )
-        self.assertEqual(server.PDFTranslator._default_dual_mode(babeldoc), 'LR')
-        copied = Path(translator._write_side_by_side(str(side_by_side), babeldoc, 'pdf2zh'))
+        self.assertEqual(native_dual_mode(babeldoc), 'LR')
+        copied = Path(translator.get_filename_after_process(side_by_side, 'compare', babeldoc.engine))
+        write_side_by_side(cropper, str(side_by_side), native_dual_mode(babeldoc), str(copied), babeldoc)
         self.assertEqual(copied.name, 'paper.zh.compare.pdf')
         self.assertEqual(copied.read_bytes(), side_by_side.read_bytes())
 
         newer = SimpleNamespace(engine='pdf2zh_next', babeldoc=False, dual_mode='LR')
-        self.assertEqual(server.PDFTranslator._default_dual_mode(newer), 'LR')
+        self.assertEqual(native_dual_mode(newer), 'LR')
 
         wide = folder / 'wide.LR_dual.pdf'
         with pymupdf.open() as document:
@@ -460,13 +464,13 @@ parser.parse_args()
             page.insert_text((20, 50), 'LEFT', fontsize=12)
             page.insert_text((220, 50), 'RIGHT', fontsize=12)
             document.save(wide)
-        split = Path(translator._ensure_dual_layout(str(wide), babeldoc, 'TB', 'LR'))
+        split = Path(convert_dual_layout(cropper, str(wide), 'LR', 'TB', babeldoc))
         with pymupdf.open(split) as document:
             self.assertEqual(len(document), 2)
             self.assertEqual(len(document[0].search_for('LEFT')), 1)
             self.assertEqual(document[0].search_for('RIGHT'), [])
             self.assertEqual(len(document[1].search_for('RIGHT')), 1)
-        stitched_back = Path(translator._ensure_dual_layout(str(alternating), legacy, 'LR', 'TB'))
+        stitched_back = Path(convert_dual_layout(cropper, str(alternating), 'TB', 'LR', legacy))
         with pymupdf.open(stitched_back) as document:
             self.assertEqual(len(document), 1)
             self.assertLess(
@@ -497,6 +501,7 @@ parser.parse_args()
         config.output_dir = self.directory
         captured = []
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.warmup = None
         def execute(command, task_id, options, manager, child_env, *, replace_api_config=False,
                     translation_report=None, requires_rpm=False):
             self.assertNotIn("--watermark-output-mode", command)
@@ -509,7 +514,7 @@ parser.parse_args()
         with patch.object(server, 'config_path', {'pdf2zh_next': str(path)}), \
                 patch.object(server, 'output_folder', self.directory), \
                 patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                patch('utils.next_engine.execute_with_progress', side_effect=execute):
+                patch.object(server, 'execute_with_progress', side_effect=execute):
             result = translator.translate_pdf_next('paper.pdf', config)
         self.assertTrue(result)
         self.assertEqual(len(captured), 1)
@@ -519,6 +524,7 @@ parser.parse_args()
         import server
 
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.warmup = None
         source = self.source('pdf2zh_next')
         marker = '--openai-compatible-api-protocol'
         for protocol in ('openai-compatible', 'openai-responses', 'anthropic-messages'):
@@ -551,7 +557,7 @@ parser.parse_args()
 
                 with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
                         patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                        patch('utils.next_engine.execute_with_progress', side_effect=execute) as run:
+                        patch.object(server, 'execute_with_progress', side_effect=execute) as run:
                     self.assertTrue(translator.translate_pdf_next('paper.pdf', config))
                     run.assert_called_once()
 
@@ -689,6 +695,7 @@ parser.parse_args()
         except ImportError:
             self.skipTest("pdf2zh-next integration runtime is not installed")
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.warmup = None
         translator._args = SimpleNamespace(enable_winexe=False, enable_venv=False)
         source = Path(self.directory, "settings.toml")
         paper = Path(self.directory, "paper.pdf")
@@ -791,6 +798,7 @@ parser.parse_args()
     def test_watermark_preference_can_be_ignored_without_losing_job_outputs(self):
         import server
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.warmup = None
         source = self.source('pdf2zh_next')
         with source.open('a') as stream:
             stream.write('\n[pdf]\nwatermark_output_mode = "both"\n')
@@ -813,7 +821,7 @@ parser.parse_args()
                         self.write_pdf(Path(job, name))
                 with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
                         patch.object(translator, '_args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
-                        patch('utils.next_engine.execute_with_progress', side_effect=execute) as run:
+                        patch.object(server, 'execute_with_progress', side_effect=execute) as run:
                     result = translator.translate_pdf_next('paper.pdf', config)
                 self.assertEqual([result.mono, result.dual], [str(Path(job, name)) for name in names])
                 run.assert_called_once()

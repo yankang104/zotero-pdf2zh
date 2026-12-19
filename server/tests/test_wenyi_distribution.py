@@ -1,7 +1,6 @@
 """Keep private Wenyi runtime data out of releases and source synchronization."""
 
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest

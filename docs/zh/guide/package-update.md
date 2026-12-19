@@ -4,7 +4,7 @@
 
 按[安装指南](./installation.md)安装 XPI，解压 `server.zip`，双击 `server/Start-Server-Windows.cmd`。首次启动时保持联网，等窗口显示「翻译环境已就绪」。之后双击同一文件即可。下方命令只供维护自建环境时使用。
 
-启动器根据 `requirements.txt` 准备 Python 3.12 和 Server 依赖，再按 `config/venv.json.example` 安装 YK Next `2.10.2+yk.11`、BabelDOC `0.8.2+yk.9` 和 PyMuPDF `1.28.2`。两个 YK 引擎从对应的 GitHub 发布下载并核对 SHA-256。字体和版面模型保存在用户缓存中。中途断网时，恢复网络后在原目录重启即可。旧版 `pdf2zh` 和文译按需使用各自的环境。
+启动器根据 `requirements.txt` 准备 Python 3.12 和 Server 依赖，再按 `config/venv.json.example` 安装 YK Next `2.10.2+yk.12`、BabelDOC `0.8.2+yk.10` 和 PyMuPDF `1.28.2`。两个 YK 引擎从对应的 GitHub 发布下载并核对 SHA-256。字体和版面模型保存在用户缓存中。中途断网时，恢复网络后在原目录重启即可。旧版 `pdf2zh` 和文译按需使用各自的环境。
 
 桌面启动器指定 `uv`。手动运行 Server 时，`--env_tool=auto` 可沿用已有 uv 或 Conda 环境。macOS 和 Linux 需要先准备 Rust、Cargo 和系统编译工具来构建 BabelDOC。
 
@@ -161,7 +161,7 @@ DeepSeek V4 显式 Thinking 控制要求实际执行的 `pdf2zh_next` 支持：
 --deepseek-reasoning-effort
 ```
 
-新安装使用 `pdf2zh_next==2.10.2+yk.11`，DeepSeek 思考控制的最低版本判断仍为 2.9.0。安装后还会通过已安装 distribution 的静态 metadata/source 检查 runtime capability；不会为了检查能力启动 `pdf2zh_next --help`。
+新安装使用 `pdf2zh_next==2.10.2+yk.12`，DeepSeek 思考控制的最低版本判断仍为 2.9.0。安装后还会通过已安装 distribution 的静态 metadata/source 检查 runtime capability；不会为了检查能力启动 `pdf2zh_next --help`。
 
 如果已有用户拒绝更新，仍然可以继续使用旧环境支持的其他功能。DeepSeek V4 新配置默认关闭思考，已保存的开关会被保留。开启与关闭都需要支持思考控制的运行时（`pdf2zh_next >= 2.9.0`）；不支持时会在 API 调用前提示更新，因为省略控制参数会采用服务端默认的开启行为。
 

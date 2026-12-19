@@ -23,7 +23,6 @@ class AssetWarmup:
         self._closed = False
         self._process = None
         self.standby = EngineStandby()
-        self.manager.next_standby = self.standby
 
     def start(self):
         with self._lock:

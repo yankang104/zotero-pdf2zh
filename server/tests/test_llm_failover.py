@@ -156,6 +156,7 @@ def test_rpm_requires_support_before_launch(tmp_path, monkeypatch, mode):
         next_engine.run_next(
             "paper.pdf", config, SimpleNamespace(need_mono=True, need_dual=False, dual_mode="LR"),
             None, args=options, manager=None, job_output=tmp_path, config_file=source, report=False,
+            runner=execute.execute_with_progress,
         )
 
 

@@ -38,6 +38,7 @@ const providerModules = [
     "pdf2zhRequest",
 ].map((name) => ["./" + name, moduleSource(name + ".ts")]);
 const processorSource = moduleSource("pdf2zhFileProcessor.ts");
+const attachmentImportSource = moduleSource("pdf2zhAttachmentImport.ts");
 const taskClientSource = moduleSource("pdf2zhTaskClient.ts");
 const clientRequestId = "AlphaZoteroRequest0123456789Beta";
 const pdfTypes = { exports: {} };
@@ -144,6 +145,8 @@ function harness(
                 : stack.visible().find((n) => n.id === id),
     };
     const selectedItems = [1, 2, 3].map((id) => ({ id }));
+    const parents = new Map<number, { getField(field: string): string }>();
+    const opened: number[] = [];
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
     const calls = { batch: 0, files: 0, posts: 0, health: 0 };
     const translate = (
@@ -244,7 +247,11 @@ function harness(
         },
         PathUtils: { filename: () => "paper.pdf" },
         Zotero: {
-            Attachments: {} as { importFromFile: () => Promise<unknown> },
+            Items: { get: (id: number) => parents.get(id) },
+            Reader: { open: (id: number) => opened.push(id) },
+            Attachments: {} as {
+                importFromFile: (options: any) => Promise<unknown>;
+            },
             File: { getValidFileName: (name: string) => name },
             Promise: { delay: async (delay: number) => clock?.advance(delay) },
             Utilities: { randomString: () => clientRequestId },
@@ -285,6 +292,9 @@ function harness(
     const taskClient = { ...context, exports: {} };
     runInNewContext(taskClientSource, taskClient);
     dependencies["./pdf2zhTaskClient"] = taskClient.exports;
+    const attachmentModule = { ...context, exports: {} };
+    runInNewContext(attachmentImportSource, attachmentModule);
+    dependencies["./pdf2zhAttachmentImport"] = attachmentModule.exports;
     const processorModule = { ...context, exports: {} as Record<string, any> };
     runInNewContext(processorSource, processorModule);
     dependencies["./pdf2zhFileProcessor"] = processorModule.exports;
@@ -305,8 +315,9 @@ function harness(
         attachment,
         filepath: "/tmp/paper.pdf",
     });
-    const importResponse = helper.handleResponse.bind(helper);
-    helper.handleResponse = async () => {};
+    const importer = helper.attachmentImporter;
+    const importResponse = importer.importTranslatedAttachments.bind(importer);
+    importer.importTranslatedAttachments = async () => {};
     helper.prepareFileData = async () => {
         calls.files++;
         return { fileName: "paper.pdf", base64: "test-pdf" };
@@ -326,11 +337,18 @@ function harness(
         buildPdfRequest: (dependencies["./pdf2zhRequest"] as any)
             .buildPdfRequest,
         importResponse,
+        importer,
+        parents,
+        opened,
         readServerConfig,
         validatePDFAttachment,
         selectedItems,
         localFile,
         attachments: context.Zotero.Attachments,
+        serverOperations: dependencies["./pdf2zhServerErrors"] as {
+            readPoolAuthorization: () => Promise<string>;
+        },
+        timer: context.Zotero.Promise,
         apis,
         cache: context.addon.data.llmApis.map,
     };
@@ -417,7 +435,7 @@ test("a persistent panel can collapse, skip a waiting PDF and cancel just the ac
         { showProgress: true },
     );
     let imports = 0;
-    helper.handleResponse = async () => {
+    helper.attachmentImporter.importTranslatedAttachments = async () => {
         imports++;
     };
     await helper.processWorker("mono");
@@ -766,26 +784,28 @@ test("each menu choice submits one edition per original PDF despite saved output
 });
 
 test("legacy comparison results import as one bilingual attachment with the bilingual open preference", async () => {
-    const { helper, importResponse, readServerConfig } = harness(
+    const { importer, importResponse, readServerConfig } = harness(
         async () => ({}),
         undefined,
         undefined,
         { engine: "pdf2zh", "dual-open": true },
     );
     const imports: any[] = [];
-    helper.fetchAndAttachPDF = async (attachment: any) => {
+    importer.fetchAndAttachPDF = async (attachment: any) => {
         imports.push(attachment);
     };
     const config = readServerConfig("dual");
-    await importResponse(
-        {
-            status: "success",
-            fileList: ["paper-mono.pdf", "paper-compare.pdf"],
-            filePaths: ["/test/paper-mono.pdf", "/test/paper-compare.pdf"],
-        },
-        {},
+    const task = {
+        fileName: "paper.pdf",
+        item: { id: 1 },
         config,
-    );
+        endpoint: "translate",
+    };
+    await importResponse(task, {
+        status: "success",
+        fileList: ["paper-mono.pdf", "paper-compare.pdf"],
+        filePaths: ["/test/paper-mono.pdf", "/test/paper-compare.pdf"],
+    });
     assert.deepEqual(
         imports.map(({ type, localPath, options }) => [
             type,
@@ -795,11 +815,10 @@ test("legacy comparison results import as one bilingual attachment with the bili
         [["dual", "/test/paper-compare.pdf", true]],
     );
     await assert.rejects(
-        importResponse(
-            { status: "success", fileList: ["paper-mono.pdf"] },
-            {},
-            config,
-        ),
+        importResponse(task, {
+            status: "success",
+            fileList: ["paper-mono.pdf"],
+        }),
         /operation-error-output-mismatch/,
     );
     assert.equal(imports.length, 1);
@@ -890,8 +909,9 @@ test("polling imports only the partial PDF and reports untranslated and empty se
         { showProgress: true },
     );
     const imported: number[] = [];
-    helper.handleResponse = importResponse;
-    helper.fetchAndAttachPDF = async ({ item }: any) => imported.push(item.id);
+    helper.attachmentImporter.importTranslatedAttachments = importResponse;
+    helper.attachmentImporter.fetchAndAttachPDF = async ({ item }: any) =>
+        imported.push(item.id);
     await helper.processWorker("mono");
     assert.deepEqual(imported, [3]);
     assert.deepEqual(alerts, []);
@@ -916,6 +936,7 @@ test("polling imports only the partial PDF and reports untranslated and empty se
         partial: 1,
         failed: 2,
         cancelled: 0,
+        notSubmitted: 0,
     });
 });
 
@@ -985,7 +1006,7 @@ test("a synchronous coverage failure with no raw engine message is reported with
         }),
     );
     selectedItems.length = 1;
-    helper.handleResponse = () =>
+    helper.attachmentImporter.importTranslatedAttachments = () =>
         assert.fail("failed translation reached the importer");
     await helper.processWorker("mono");
     assert.equal(alerts.length, 1);
@@ -1068,11 +1089,11 @@ test("failed attachment import counts as failure even for a partial translation"
             { showProgress: true },
         );
     selectedItems.length = 1;
-    helper.handleResponse = importResponse;
-    helper.RETRY_DELAY = 0;
+    helper.attachmentImporter.importTranslatedAttachments = importResponse;
+    helper.attachmentImporter.retryDelay = 0;
     helper.downloadTranslatedFile = async () => new Uint8Array();
-    helper.writeTempPdf = async () => "/tmp/result.pdf";
-    helper.addAttachment = async () => false;
+    helper.attachmentImporter.writeTempPdf = async () => "/tmp/result.pdf";
+    helper.attachmentImporter.addAttachment = async () => false;
     await helper.processWorker("mono");
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /operation-error-import-no-item/);
@@ -1082,6 +1103,7 @@ test("failed attachment import counts as failure even for a partial translation"
         partial: 0,
         failed: 1,
         cancelled: 0,
+        notSubmitted: 0,
     });
 });
 
@@ -1130,7 +1152,14 @@ test("a mixed batch runs in order, categorizes each file once and skips unstarte
     assert.deepEqual(updates, ["file-failed/2/5", "file-cancelled/3/5"]);
     assert.deepEqual(
         { ...result },
-        { total: 5, succeeded: 1, partial: 1, failed: 1, cancelled: 2 },
+        {
+            total: 5,
+            succeeded: 1,
+            partial: 1,
+            failed: 1,
+            cancelled: 2,
+            notSubmitted: 0,
+        },
     );
     assert.deepEqual(events, ["batchStarted", "batchCompleted"]);
     assert.equal(completed, result);
@@ -1156,14 +1185,14 @@ function importingBatch() {
     for (const item of run.selectedItems)
         Object.assign(item, { isAttachment: () => false, getField: () => "" });
     const { helper } = run;
-    helper.handleResponse = run.importResponse;
-    helper.RETRY_DELAY = 0;
+    helper.attachmentImporter.importTranslatedAttachments = run.importResponse;
+    helper.attachmentImporter.retryDelay = 0;
     const attempts = { downloads: 0, local: 0, imports: 0 };
     helper.downloadTranslatedFile = async () => {
         attempts.downloads++;
         return new Uint8Array();
     };
-    helper.writeTempPdf = async () => "/temp/result.pdf";
+    helper.attachmentImporter.writeTempPdf = async () => "/temp/result.pdf";
     helper.safeExists = async () => {
         attempts.local++;
         return false;
@@ -1215,6 +1244,7 @@ test("a Zotero library failure does not redownload or retry local import, and th
         partial: 0,
         failed: 1,
         cancelled: 0,
+        notSubmitted: 0,
     });
 });
 
@@ -1257,7 +1287,8 @@ test("synchronous cancellation without a task ID is counted without polling or i
         { showProgress: true },
     );
     selectedItems.length = 1;
-    helper.handleResponse = () => assert.fail("cancelled file was imported");
+    helper.attachmentImporter.importTranslatedAttachments = () =>
+        assert.fail("cancelled file was imported");
     await helper.processWorker("mono");
     assert.equal(calls.posts, 1);
     assert.deepEqual(alerts, []);
@@ -1267,6 +1298,7 @@ test("synchronous cancellation without a task ID is counted without polling or i
         partial: 0,
         failed: 0,
         cancelled: 1,
+        notSubmitted: 0,
     });
 });
 
@@ -1283,22 +1315,21 @@ test("failed downloads keep the same attempt budget before importing a local cop
             "offline",
         );
     };
-    helper.RETRY_DELAY = 0;
+    helper.attachmentImporter.retryDelay = 0;
     helper.safeExists = async () => true;
     localFile.bytes = new TextEncoder().encode("%PDF-1.7 test body\n%%EOF");
-    helper.writeTempPdf = async () => "/temp/result.pdf";
-    helper.addAttachment = async () => {
+    helper.attachmentImporter.writeTempPdf = async () => "/temp/result.pdf";
+    helper.attachmentImporter.addAttachment = async () => {
         imported++;
         return true;
     };
-    await helper.fetchAndAttachPDF({
+    await helper.attachmentImporter.fetchAndAttachPDF({
         fileName: "paper-mono.pdf",
-        config: helper.getServerConfig(),
+        serverUrl: helper.getServerConfig().serverUrl,
         item: {},
         options: {},
         type: "mono",
         localPath: "/output/paper-mono.pdf",
-        attachKeys: new Set(),
     });
     assert.equal(downloads, 3);
     assert.equal(imported, 1);
@@ -1317,7 +1348,7 @@ test("unexpected file errors propagate unchanged and stop the batch", async () =
         { showProgress: true },
     );
     const bug = new TypeError("broken importer");
-    helper.handleResponse = async () => {
+    helper.attachmentImporter.importTranslatedAttachments = async () => {
         throw bug;
     };
     await assert.rejects(
@@ -1347,7 +1378,7 @@ test("cancellation in either task list ends polling without an import or error a
                 text: async () => '{"status":"accepted","taskId":"t1"}',
             }),
         );
-        helper.handleResponse = () =>
+        helper.attachmentImporter.importTranslatedAttachments = () =>
             assert.fail("cancelled task imported files");
         const phases: string[] = [];
         const result = await helper.processSingleFile(
@@ -1403,16 +1434,17 @@ test("disconnect during submission shows uncertain-submission guidance, without 
         undefined,
         { showProgress: true },
     );
-    helper.handleResponse = () =>
+    helper.attachmentImporter.importTranslatedAttachments = () =>
         assert.fail("disconnected batch imported an attachment");
     await helper.processWorker("mono");
     assert.deepEqual(calls, { health: 1, batch: 1, files: 1, posts: 1 });
     assert.deepEqual(panelArgs("operation-batch-completed"), {
-        kind: "cancelled",
+        kind: "disconnected",
         succeeded: 0,
         partial: 0,
         failed: 1,
-        cancelled: 2,
+        cancelled: 0,
+        notSubmitted: 2,
     });
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-phase-submit/);
@@ -2289,7 +2321,8 @@ test("Next translates without loading the preferences page and freezes a single 
 
 test("failover reuses the preflight and the original provider snapshot for a batch", async () => {
     const { helper, calls, apis, requests } = failoverHarness();
-    helper.handleResponse = async () => apis.clear();
+    helper.attachmentImporter.importTranslatedAttachments = async () =>
+        apis.clear();
     await helper.processWorker("mono");
     assert.equal(calls.health, 1);
     assert.equal(requests.length, 3);
@@ -2720,11 +2753,11 @@ test("local attachment fallback validates PDF bytes before importing into Zotero
     let writes = 0;
     let imports = 0;
     helper.safeExists = async () => true;
-    helper.writeTempPdf = async () => {
+    helper.attachmentImporter.writeTempPdf = async () => {
         writes++;
         return "/tmp/test.pdf";
     };
-    helper.addAttachment = async () => {
+    helper.attachmentImporter.addAttachment = async () => {
         imports++;
         return true;
     };
@@ -2732,10 +2765,9 @@ test("local attachment fallback validates PDF bytes before importing into Zotero
         localPath: "/output/result.pdf",
         fileName: "result.pdf",
         item: {},
-        config: helper.getServerConfig(),
+        serverUrl: helper.getServerConfig().serverUrl,
         options: {},
         type: "mono",
-        attachKeys: new Set(),
     };
     for (const data of [
         "",
@@ -2744,14 +2776,17 @@ test("local attachment fallback validates PDF bytes before importing into Zotero
     ]) {
         localFile.bytes = new TextEncoder().encode(data);
         await assert.rejects(
-            helper.attachFromLocalPath(params),
+            helper.attachmentImporter.attachFromLocalPath(params),
             /不是完整 PDF/,
         );
     }
     assert.equal(writes, 0);
     assert.equal(imports, 0);
     localFile.bytes = new TextEncoder().encode("%PDF-1.7 test body\n%%EOF");
-    assert.equal(await helper.attachFromLocalPath(params), true);
+    assert.equal(
+        await helper.attachmentImporter.attachFromLocalPath(params),
+        true,
+    );
     assert.equal(imports, 1);
     assert.deepEqual(localFile.removed, ["/tmp/test.pdf"]);
 });
@@ -2975,11 +3010,11 @@ test("derived attachments preserve the original service for an already translate
                 '{"status":"success","fileList":["output-mono.pdf"]}',
         }),
     );
-    helper.handleResponse = importResponse;
+    helper.attachmentImporter.importTranslatedAttachments = importResponse;
     let service;
     helper.downloadTranslatedFile = async () => new Uint8Array();
-    helper.writeTempPdf = async () => "/tmp/result.pdf";
-    helper.addAttachment = async (params: any) => {
+    helper.attachmentImporter.writeTempPdf = async () => "/tmp/result.pdf";
+    helper.attachmentImporter.addAttachment = async (params: any) => {
         service = params.service;
         return true;
     };
@@ -3059,7 +3094,10 @@ test("pool batch keeps two PDFs active, preserves attachment ownership and omits
         fileName: "same.pdf",
         base64: String(item.id),
     });
-    helper.handleResponse = async (response: any, item: any) => {
+    helper.attachmentImporter.importTranslatedAttachments = async (
+        { item }: any,
+        response: any,
+    ) => {
         assert.equal(response.source, String(item.id));
         imported.push(item.id);
     };
@@ -3342,38 +3380,347 @@ test("a pool never falls back to the selected provider on an older server", asyn
     );
 });
 
-test("parallel imports for the same parent wait for each other even after failure", async () => {
-    const { helper } = harness(async () => ({}));
-    const order: string[] = [];
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
+test("same-parent imports wait after failure while other parents finish independently", async () => {
+    const {
+        helper,
+        importer,
+        importResponse,
+        parents,
+        opened,
+        localFile,
+        attachments,
+    } = harness(async () => ({}), undefined, undefined, {
+        rename: true,
+        "mono-open": true,
     });
-    helper.sendRequest = async () => ({ status: "success" });
-    helper.handleResponse = async (_: unknown, item: any) => {
-        order.push(`start${item.id}`);
-        if (item.id === 1) {
-            await gate;
-            throw new Error("failed import");
-        }
-        order.push(`done${item.id}`);
-    };
-    const run = (id: number) =>
-        helper.processSingleFile({
-            fileName: "same.pdf",
-            item: { id, parentItemID: 12 },
-            config: helper.getServerConfig(),
-            endpoint: "translate",
+    const gate = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const phases: string[] = [];
+    const records: any[] = [];
+    for (const id of [12, 13])
+        parents.set(id, {
+            getField: (field) => (field === "shortTitle" ? `Paper${id}` : ""),
         });
-    const both = Promise.allSettled([run(1), run(2)]);
+    helper.prepareFileData = async (item: { id: number }) => ({
+        fileName: `paper${item.id}.pdf`,
+        base64: "pdf",
+    });
+    helper.sendRequest = async ({ fileName }: { fileName: string }) => {
+        const product = fileName.replace(".pdf", "-mono.pdf");
+        return { status: "success", fileList: [product, product] };
+    };
+    helper.downloadTranslatedFile = async () => new Uint8Array();
+    importer.importTranslatedAttachments = importResponse;
+    importer.writeTempPdf = async (_bytes: Uint8Array, fileName: string) =>
+        `/tmp/${fileName}`;
+    attachments.importFromFile = async (options) => {
+        const name = options.fileBaseName;
+        order.push(`start ${name}`);
+        records.push(options);
+        if (name === "paper1-mono") {
+            await gate.promise;
+            throw new Error("read-only library");
+        }
+        order.push(`done ${name}`);
+        return { id: options.parentItemID + 100 };
+    };
+    const run = (id: number, parentItemID: number) =>
+        helper.processSingleFile(
+            {
+                fileName: `paper${id}.pdf`,
+                item: {
+                    id,
+                    parentItemID,
+                    libraryID: 7,
+                    isAttachment: () => true,
+                },
+                config: {
+                    ...helper.getServerConfig(),
+                    next_service: "deepseek",
+                },
+                endpoint: "translate",
+            },
+            ({ phase }: { phase: string }) => phases.push(`${id} ${phase}`),
+        );
+    const pending = Promise.allSettled([run(1, 12), run(2, 12), run(3, 13)]);
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(order, ["start1"]);
-    release();
+    assert.deepEqual(order, [
+        "start paper1-mono",
+        "start paper3-mono",
+        "done paper3-mono",
+    ]);
     assert.deepEqual(
-        (await both).map((r) => r.status),
-        ["rejected", "fulfilled"],
+        phases.filter((phase) => phase.endsWith("file-done")),
+        ["3 file-done"],
     );
-    assert.deepEqual(order, ["start1", "start2", "done2"]);
+    gate.resolve();
+    const results = await pending;
+    assert.deepEqual(
+        results.map((outcome) => outcome.status),
+        ["rejected", "fulfilled", "fulfilled"],
+    );
+    assert.match(
+        (results[0] as PromiseRejectedResult).reason.message,
+        /read-only library/,
+    );
+    assert.deepEqual(order.slice(3), ["start paper2-mono", "done paper2-mono"]);
+    assert.deepEqual(
+        records.map(({ parentItemID, libraryID, collections, title }) => [
+            parentItemID,
+            libraryID,
+            collections,
+            title,
+        ]),
+        [
+            [12, 7, undefined, "Paper12-deepseek-mono"],
+            [13, 7, undefined, "Paper13-deepseek-mono"],
+            [12, 7, undefined, "Paper12-deepseek-mono"],
+        ],
+    );
+    assert.deepEqual(opened, [113, 112]);
+    assert.deepEqual(localFile.removed.sort(), [
+        "/tmp/paper1-mono.pdf",
+        "/tmp/paper2-mono.pdf",
+        "/tmp/paper3-mono.pdf",
+    ]);
+});
+
+test("standalone results retain the source collection, library and storage name", async () => {
+    const { helper, importer, importResponse, attachments, opened } = harness(
+        async () => ({}),
+    );
+    const task = {
+        item: {
+            id: 34,
+            libraryID: 7,
+            parentItemID: false,
+            isAttachment: () => true,
+            getField: () => "",
+            getCollections: () => [18, 19],
+        },
+        fileName: "paper.pdf",
+        config: helper.getServerConfig(),
+        endpoint: "translate",
+    };
+    const records: any[] = [];
+    helper.downloadTranslatedFile = async () => new Uint8Array();
+    importer.writeTempPdf = async () => "/tmp/standalone.pdf";
+    attachments.importFromFile = async (options) => {
+        records.push(options);
+        return { id: 65 };
+    };
+    await importResponse(task, {
+        fileList: [`job-${"a".repeat(32)}.paper-mono.pdf`],
+    });
+    assert.equal(records.length, 1);
+    assert.equal(records[0].parentItemID, undefined);
+    assert.equal(records[0].libraryID, 7);
+    assert.deepEqual([...records[0].collections], [18]);
+    assert.equal(records[0].fileBaseName, "paper-mono");
+    assert.equal(records[0].title, "paper-mono.pdf");
+    assert.deepEqual(opened, []);
+    await assert.rejects(
+        importResponse(task, {
+            fileList: ["first-mono.pdf", "other-mono.pdf"],
+        }),
+        /operation-error-output-mismatch/,
+    );
+    await assert.rejects(
+        importResponse(task, { fileList: [] }),
+        /operation-error-no-files/,
+    );
+    assert.equal(records.length, 1);
+});
+
+test("disconnect stops a concurrent file still reading its source without interrupting an accepted task", async () => {
+    const { helper, processor, importer } = harness(async () => ({}));
+    const source = Promise.withResolvers<void>();
+    const accepted = Promise.withResolvers<void>();
+    const disconnected = Promise.withResolvers<void>();
+    const submissions: string[] = [];
+    const imports: string[] = [];
+    const phases: string[] = [];
+    const tasks = [
+        "lost.pdf",
+        "reading.pdf",
+        "accepted.pdf",
+        "waiting.pdf",
+    ].map((fileName, index) => ({
+        fileName,
+        item: { id: index + 1, fileName },
+        endpoint: "translate",
+        config: helper.getServerConfig(),
+    }));
+    helper.prepareFileData = async ({ fileName }: { fileName: string }) => {
+        if (fileName === "reading.pdf") await source.promise;
+        return { fileName, base64: "pdf" };
+    };
+    helper.sendRequest = async ({ fileName }: { fileName: string }) => {
+        submissions.push(fileName);
+        if (fileName === "lost.pdf")
+            throw new serverErrors.ServerRequestError(
+                "unreachable",
+                "http://localhost",
+                "submit",
+                "offline",
+            );
+        await accepted.promise;
+        return { status: "success" };
+    };
+    importer.importTranslatedAttachments = async ({
+        fileName,
+    }: {
+        fileName: string;
+    }) => imports.push(fileName);
+    const pending = processor.processBatch(
+        tasks,
+        helper.processSingleFile.bind(helper),
+        ({ fileName, phase }: { fileName: string; phase: string }) => {
+            phases.push(`${fileName} ${phase}`);
+            if (phase === "file-failed") disconnected.resolve();
+        },
+        undefined,
+        3,
+    );
+    await disconnected.promise;
+    source.resolve();
+    accepted.resolve();
+    const result = await pending;
+    assert.deepEqual(submissions, ["lost.pdf", "accepted.pdf"]);
+    assert.deepEqual(imports, ["accepted.pdf"]);
+    assert.deepEqual(
+        phases.filter((phase) => phase.endsWith("file-not-submitted")).sort(),
+        ["reading.pdf file-not-submitted", "waiting.pdf file-not-submitted"],
+    );
+    assert.deepEqual(
+        { ...result },
+        {
+            total: 4,
+            succeeded: 1,
+            partial: 0,
+            failed: 1,
+            cancelled: 0,
+            notSubmitted: 2,
+        },
+    );
+});
+
+for (const waitFor of ["pool authorization", "queue capacity"]) {
+    test(`disconnect stops a new upload waiting for ${waitFor}`, async () => {
+        const waiting = Promise.withResolvers<void>();
+        const disconnected = Promise.withResolvers<void>();
+        let uploads = 0;
+        const { helper, processor, serverOperations, timer } = harness(
+            async () => ({}),
+            async ({ body }) => {
+                const { fileName } = JSON.parse(String(body));
+                if (fileName === "offline.pdf") {
+                    await waiting.promise;
+                    return { ok: false, status: 503, text: async () => "" };
+                }
+                uploads++;
+                if (waitFor === "queue capacity" && uploads === 1) {
+                    return {
+                        ok: false,
+                        status: 429,
+                        headers: { get: () => "6" },
+                        text: async () => '{"errorType":"JobQueueFull"}',
+                    };
+                }
+                return {
+                    ok: true,
+                    status: 200,
+                    text: async () => '{"status":"success"}',
+                };
+            },
+        );
+        const pauseSubmission = async () => {
+            waiting.resolve();
+            await disconnected.promise;
+        };
+        if (waitFor === "pool authorization") {
+            let authorizations = 0;
+            serverOperations.readPoolAuthorization = async () => {
+                if (++authorizations === 2) await pauseSubmission();
+                return "Bearer offline-token";
+            };
+        } else {
+            timer.delay = async (duration) => {
+                if (duration === 6000) await pauseSubmission();
+            };
+        }
+        helper.prepareFileData = async ({
+            fileName,
+        }: {
+            fileName: string;
+        }) => ({
+            fileName,
+            base64: "pdf",
+        });
+        const tasks = ["offline.pdf", "waiting.pdf"].map((fileName) => ({
+            fileName,
+            item: { fileName },
+            endpoint: "translate",
+            config: {
+                ...helper.getServerConfig(),
+                recoverableJobs: true,
+                serverCapabilities: { accountPool: true },
+                accountPool: { id: "offline", libraryId: 1 },
+            },
+        }));
+        const phases: string[] = [];
+        const result = await processor.processBatch(
+            tasks,
+            helper.processSingleFile.bind(helper),
+            ({ phase }: { phase: string }) => {
+                if (phase === "file-failed") disconnected.resolve();
+                if (phase.startsWith("file-")) phases.push(phase);
+            },
+            undefined,
+            2,
+        );
+        assert.equal(uploads, waitFor === "pool authorization" ? 0 : 1);
+        assert.deepEqual(phases, ["file-failed", "file-not-submitted"]);
+        assert.equal(result.failed, 1);
+        assert.equal(result.notSubmitted, 1);
+    });
+}
+
+test("a skipped file remains cancelled when a disconnect stops later submissions", async () => {
+    const { processor } = harness(async () => ({}));
+    const phases: string[] = [];
+    const result = await processor.processBatch(
+        ["lost", "skipped", "waiting"].map((fileName) => ({
+            fileName,
+            endpoint: "translate",
+        })),
+        async () => {
+            throw new serverErrors.ServerRequestError(
+                "unreachable",
+                "http://localhost",
+                "submit",
+                "offline",
+            );
+        },
+        ({ phase }: { phase: string }) => phases.push(phase),
+        (index: number) => index === 1,
+    );
+    assert.deepEqual(phases, [
+        "file-failed",
+        "file-cancelled",
+        "file-not-submitted",
+    ]);
+    assert.deepEqual(
+        { ...result },
+        {
+            total: 3,
+            succeeded: 0,
+            partial: 0,
+            failed: 1,
+            cancelled: 1,
+            notSubmitted: 1,
+        },
+    );
 });
 
 test("only an explicit local queue-full response retries the same submission", async () => {

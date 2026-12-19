@@ -377,7 +377,7 @@ def clean_job_environment(parent, extra, *, pooled=False):
 
 def execute_with_progress(
     cmd, task_id, args, env_manager, extra_env=None, *, replace_api_config=False,
-    translation_report=None, requires_rpm=False,
+    translation_report=None, requires_rpm=False, standby=None,
 ):
     """Execute translation command and update task progress in real time."""
     final_cmd = cmd
@@ -446,15 +446,13 @@ def execute_with_progress(
 
     if sys.platform != "win32":
         _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
+    elif standby is None:
+        _execute_with_pipes(final_cmd, final_env, task_id)
     else:
-        standby = vars(env_manager).get('next_standby') if args.enable_venv and env_manager else None
-        if standby is not None and cmd[0] == 'pdf2zh_next':
-            try:
-                _execute_with_pipes(final_cmd, final_env, task_id, standby=standby)
-            finally:
-                standby.refill()
-        else:
-            _execute_with_pipes(final_cmd, final_env, task_id)
+        try:
+            _execute_with_pipes(final_cmd, final_env, task_id, standby=standby)
+        finally:
+            standby.refill()
     return report_requested
 
 

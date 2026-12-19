@@ -303,6 +303,8 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         "pdf2zhDeepSeekFlash",
         "pdf2zhRequest",
         "pdf2zhTaskClient",
+        "pdf2zhFileProcessor",
+        "pdf2zhAttachmentImport",
         "pdf2zhHelper",
     ]) {
         const source = fs.readFileSync(
@@ -371,19 +373,23 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         apiKey: "fake-plugin-key",
     });
     const attachments: any[] = [];
-    helper.fetchAndAttachPDF = async (params: any) => {
+    helper.attachmentImporter.fetchAndAttachPDF = async (params: any) => {
         attachments.push(params);
     };
     preferences["mono-open"] = "false";
     preferences["dual-open"] = "true";
-    await helper.handleResponse(
+    await helper.attachmentImporter.importTranslatedAttachments(
+        {
+            fileName: "paper.pdf",
+            item: { id: 1 },
+            config,
+            endpoint: "translate",
+        },
         {
             status: "success",
             fileList: ["paper.zh.mono.pdf", "paper.zh.dual.pdf"],
             filePaths: ["/test/mono.pdf", "/test/dual.pdf"],
         },
-        {},
-        config,
     );
     assert.deepEqual(
         attachments.map(({ type, options, localPath }) => [

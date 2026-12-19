@@ -170,13 +170,6 @@ def install_log_tee(
             return None
 
 
-def log_raw_text(text: str) -> None:
-    """Mirror raw PTY/subprocess text directly into the active log file."""
-    sink = _ACTIVE_SINK
-    if sink is not None and text:
-        sink.write_text(text)
-
-
 def active_log_file() -> Optional[str]:
     sink = _ACTIVE_SINK
     return sink.log_path if sink is not None else None

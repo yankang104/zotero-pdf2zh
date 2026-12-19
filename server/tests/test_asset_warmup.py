@@ -8,7 +8,7 @@ from utils.asset_warmup import AssetWarmup
 
 class AssetWarmupTests(unittest.TestCase):
     def setUp(self):
-        self.manager = Mock()
+        self.manager = Mock(spec_set=['get_python_and_env'])
         self.manager.get_python_and_env.return_value = ('next-python', {'PATH': 'next-bin'})
         self.warmup = AssetWarmup(self.manager)
         self.launch = self.enterContext(patch('utils.asset_warmup.subprocess.Popen'))

@@ -7,10 +7,73 @@ from types import SimpleNamespace
 
 import pymupdf
 
+from utils.config import Config
 from utils.cropper import Cropper
 
 
 class CropRenderingTests(unittest.TestCase):
+    def test_default_crop_preserves_text_inside_the_outer_margins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "narrow-margins.pdf"
+            with pymupdf.open() as document:
+                for label in ("Source", "Target"):
+                    page = document.new_page(width=640, height=420)
+                    page.insert_text((32, 18), f"{label} left")
+                    page.insert_text((556, 411), f"{label} right")
+                document.save(source)
+            for product in ("origin-cut", "mono-cut", "dual-cut", "crop-compare"):
+                with self.subTest(product=product), contextlib.redirect_stdout(io.StringIO()):
+                    result = Path(directory) / f"{product}.pdf"
+                    Cropper().crop_pdf(Config({}), source, "dual", result, product)
+                    with pymupdf.open(result) as document:
+                        lines = [line for page in document for line in page.get_text().splitlines()]
+                        self.assertCountEqual(lines, ["Source left", "Source right", "Target left", "Target right"])
+
+    def test_default_crop_preserves_scanned_and_vector_content_at_page_edges(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "edge-artwork.pdf"
+            result = Path(directory) / "columns.pdf"
+            with pymupdf.open() as document:
+                artwork = document.new_page(width=640, height=420)
+                artwork.draw_rect((4, 6, 28, 18), color=None, fill=(0, 0, 0))
+                scan = artwork.get_pixmap()
+                scanned_page = document.new_page(width=640, height=420)
+                scanned_page.insert_image(scanned_page.rect, pixmap=scan)
+                document.save(source)
+            with contextlib.redirect_stdout(io.StringIO()):
+                Cropper().crop_pdf(Config({}), source, "origin", result, "origin-cut")
+            with pymupdf.open(result) as document:
+                for page_number in (0, 2):
+                    with self.subTest(page=page_number):
+                        pixels = document[page_number].get_pixmap(colorspace=pymupdf.csGRAY)
+                        self.assertEqual(sum(value < 128 for value in pixels.samples), 24 * 12)
+
+    def test_requested_crop_margins_override_automatic_content_bounds(self):
+        with pymupdf.open() as document:
+            page = document.new_page(width=640, height=420)
+            page.insert_text((32, 18), "Trim this header")
+            page.insert_text((64, 92), "Keep this body")
+            config = Config({"pdf_w_offset": 40, "pdf_h_offset": 20})
+            left, right, width, height = Cropper()._get_clips(page, config)
+            self.assertEqual(left, pymupdf.Rect(40, 20, 328, 400))
+            self.assertEqual(right, pymupdf.Rect(312, 20, width - 40, height - 20))
+
+    def test_automatic_margins_preserve_blank_space_limits_and_explicit_axes(self):
+        with pymupdf.open() as document:
+            page = document.new_page(width=640, height=420)
+            cropper = Cropper()
+            original_left = pymupdf.Rect(40, 20, 328, 400)
+            self.assertEqual(cropper._get_clips(page, Config({}))[0], original_left)
+            page.insert_text((80, 90), "Inside")
+            self.assertEqual(cropper._get_clips(page, Config({}))[0], original_left)
+            page.insert_text((32, 18), "Near edge")
+            horizontal = cropper._get_clips(page, Config({"pdf_w_offset": 0}))[0]
+            self.assertEqual(horizontal.x0, 0)
+            self.assertLess(horizontal.y0, 18)
+            vertical = cropper._get_clips(page, Config({"pdf_h_offset": 20}))[0]
+            self.assertEqual(vertical.y0, 20)
+            self.assertLess(vertical.x0, 32)
+
     def test_crop_modes_keep_links_aligned_with_nonzero_cropbox_and_rotation(self):
         config = SimpleNamespace(pdf_w_offset=20, pdf_h_offset=15, pdf_offset_ratio=5)
         with tempfile.TemporaryDirectory() as tmp:

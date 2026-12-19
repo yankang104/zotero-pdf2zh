@@ -1,10 +1,3 @@
-export interface LLMServiceConfig {
-    name: string;
-    models?: string[];
-    urls?: string[];
-    extraData?: any[];
-}
-
 export type LLMApiProtocol =
     | "openai-compatible"
     | "openai-responses"
@@ -116,10 +109,6 @@ class LLMApiManager {
 
 // 向外暴露的方法
 export const llmApiManager = new LLMApiManager();
-// 获取所有 LLM API 配置，供其他模块使用
-export function getAllLLMApiConfigs(): LLMApiData[] {
-    return llmApiManager.getAllLLMApis();
-}
 // 根据服务获取激活的 API 配置
 export function getActiveLLMApiByService(
     service: string,

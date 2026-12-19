@@ -9,7 +9,7 @@ import base64
 import hashlib
 import subprocess
 import math
-import json, toml
+import json
 import shutil
 import tempfile
 from pathlib import Path
@@ -28,16 +28,17 @@ from utils.environment_lifecycle import (
 from utils.config import CUSTOM_API_PROTOCOLS, Config, clear_saved_credential
 from utils.glossary_upload import validate_glossary_csv
 from utils.next_engine import TranslationQualityError, TranslationReportError, run_next
-from utils.translation_outputs import OutputPlan, build_next_products, plan_outputs
+from utils.translation_outputs import (
+    OutputPlan, TranslationProducts, build_comparison, build_products, convert_dual_layout,
+    dual_mode_from_filename, native_dual_mode, plan_outputs, select_wenyi_editions,
+)
 from utils.config_migration import prepare_config_files
 from utils.cropper import Cropper
 import traceback
 import argparse
 import sys  # 用于退出脚本
 import re   # 用于解析版本号和提取错误信息
-import io
 import http.client
-import socket  # 用于端口检查
 import time    # 用于 SSE 推送间隔
 import threading
 import uuid    # 用于生成任务唯一标识
@@ -129,7 +130,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.15"
+__version__ = "4.2.16"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -137,10 +138,6 @@ update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；�
 pdf2zh      = 'pdf2zh'
 pdf2zh_next = 'pdf2zh_next'
 venv        = 'venv'
-
-# TODO: 强制设置标准输出和标准错误的编码为 UTF-8
-# sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
-# sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
 # 所有系统: 获取当前脚本server.py所在的路径
 root_path     = os.path.dirname(os.path.abspath(__file__))
@@ -814,13 +811,6 @@ class PDFTranslator:
 
         return input_path, config
 
-    def _existing_output_files(self, paths):
-        existing = []
-        for path in paths or []:
-            if path and os.path.exists(path):
-                existing.append(os.path.abspath(path))
-        return existing
-
     @staticmethod
     def _cleanup_job_files(config):
         workspace = getattr(config, 'job_files', None)
@@ -833,7 +823,7 @@ class PDFTranslator:
                 print(f"⚠️ 保存或清理任务文件失败，目录保留在 {workspace.directory}: {exc}")
 
     def _success_files_payload(self, paths, config=None):
-        existing = self._existing_output_files(paths)
+        existing = [os.path.abspath(path) for path in paths]
         workspace = getattr(config, 'job_files', None)
         if workspace is not None:
             existing = workspace.publish(existing)
@@ -849,18 +839,12 @@ class PDFTranslator:
             'filePaths': existing,
         }
 
-    def _build_task_info(self, task_id, input_path, config, engine, start_time):
-        output_types = []
-        if config.mono: output_types.append('mono')
-        if config.dual: output_types.append('dual')
-        if config.mono_cut: output_types.append('mono-cut')
-        if config.dual_cut: output_types.append('dual-cut')
-        if config.compare: output_types.append('compare')
-        if config.crop_compare: output_types.append('crop-compare')
+    def _build_task_info(self, task_id, input_path, config, output_types, start_time):
+        engine = config.engine
         config_summary = {
             'sourceLang': config.sourceLang,
             'targetLang': config.targetLang,
-            'outputTypes': output_types,
+            'outputTypes': [product.replace('_', '-') for product in output_types],
         }
         if engine == pdf2zh:
             config_summary['threadNum'] = config.thread_num
@@ -993,8 +977,8 @@ class PDFTranslator:
 
                 start_time = datetime.now()
                 input_path, config = self.process_request(task_id if translation else None)
-                worker = prepare(task_id, input_path, config)
-                info = self._build_task_info(task_id, input_path, config, config.engine, start_time)
+                worker, output_types = prepare(task_id, input_path, config)
+                info = self._build_task_info(task_id, input_path, config, output_types, start_time)
                 external_next = config.engine == pdf2zh_next and (
                     (getattr(self._args, 'enable_winexe', False) and os.path.exists(self._args.winexe_path))
                     or (not self._args.enable_venv and os.environ.get('ZOTERO_PDF2ZH_DELEGATED_NEXT') == '1')
@@ -1041,10 +1025,6 @@ class PDFTranslator:
         warnings = task.get('warnings')
         if warnings:
             payload['warnings'] = list(warnings)
-        if not payload['fileList']:
-            message = 'Server 没有生成可返回的 PDF。请先查看任务日志和输出目录。'
-            task_manager.complete_task(task_id, 'failed', message, error=message)
-            return {'status': 'error', 'message': message}
         committed = task_manager.complete_task(
             task_id,
             'success',
@@ -1135,76 +1115,52 @@ class PDFTranslator:
     def _prepare_translation(self, task_id, input_path, config):
         if self.get_filetype(input_path) != 'origin':
             raise ValueError('Input file must be an original PDF file.')
-        if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare, config.compare)):
+        plan = plan_outputs(config)
+        if not plan.products:
             raise ValueError('请在「默认生成文件」中至少选择一种 PDF，再开始翻译。')
-        return partial(self._execute_translate_job, task_id, input_path, config, config.engine)
+        output_types = select_wenyi_editions(config) if config.engine == 'wenyi' else plan.products
+        return partial(self._execute_translate_job, task_id, input_path, config, plan), output_types
 
-    def _execute_translate_job(self, task_id, input_path, config, engine):
+    def _execute_translate_job(self, task_id, input_path, config, plan):
+        if config.engine == 'wenyi':
+            products = self._translate_with_wenyi(task_id, input_path, config)
+        else:
+            products = self._build_translation_products(task_id, input_path, config, plan)
+        return self._complete_job_files(
+            task_id, products.files, f'成功生成 {len(products.files)} 个文件', config,
+            quality=products.quality, checked=products.verified_sources,
+        )
+
+    def _translate_with_wenyi(self, task_id, input_path, config):
+        progress_line = _ProgressLine()
+
+        def report_progress(updates):
+            task_manager.update_task(task_id, updates)
+            message = updates['message']
+            progress_line.write(f"📖 [wenyi {task_id[:8]}] {updates['progress']}% {message}", message)
+
+        try:
+            files = self.wenyi.translate(
+                input_path, config, task_id, report_progress, cancel_event=config.cancel_event,
+            )
+            return TranslationProducts(files)
+        finally:
+            progress_line.finish()
+
+    def _build_translation_products(self, task_id, input_path, config, plan):
         quality = None
-        checked = ()
-        if engine == 'wenyi':
-            _line = _ProgressLine()
-            def wenyi_progress(updates):
-                task_manager.update_task(task_id, updates)
-                message = updates.get('message') if isinstance(updates, dict) else None
-                if message:
-                    _line.write(
-                        f"📖 [wenyi {task_id[:8]}] {updates.get('progress', '?')}% {message}",
-                        message,
-                    )
-            try:
-                fileList = self.wenyi.translate(
-                    input_path, config, task_id, wenyi_progress, cancel_event=config.cancel_event,
-                )
-            finally:
-                _line.finish()
-        elif engine == pdf2zh:
+        if config.engine == pdf2zh:
             mono, dual = self.translate_pdf(input_path, config, task_id)
-            checked = (mono, dual)
-            native = self._default_dual_mode(config)
-            products = {"mono": mono}
-            need_tb = config.dual_cut or config.crop_compare or (config.dual and config.dual_mode == "TB")
-            need_lr = config.compare or (config.dual and config.dual_mode == "LR")
-            if need_tb:
-                tb = self._ensure_dual_layout(dual, config, "TB", native)
-                if config.dual_mode == "TB":
-                    products["dual"] = tb
-            if need_lr:
-                lr = self._ensure_dual_layout(dual, config, "LR", native)
-                if config.dual_mode == "LR":
-                    products["dual"] = lr
-            for key in ("mono_cut", "dual_cut", "crop_compare"):
-                if getattr(config, key):
-                    source, kind = (mono, "mono") if key == "mono_cut" else (tb, "dual")
-                    product = key.replace("_", "-")
-                    target = self.get_filename_after_process(source, product, engine)
-                    self.cropper.crop_pdf(config, source, kind, target, product)
-                    products[key] = target
-            if config.compare:
-                products["compare"] = self._write_side_by_side(lr, config, engine, "LR")
-            fileList = [products[key] for key in plan_outputs(config).products]
-
-        elif engine == pdf2zh_next:
+        else:
             print("🔍 [Zotero PDF2zh Server] PDF2zh_next 开始翻译文件...")
-            plan = plan_outputs(config)
             result = self.translate_pdf_next(input_path, config, task_id, plan=plan)
-            quality = result.quality
-            dual = result.dual
+            mono, dual, quality = result.mono, result.dual, result.quality
             if dual:
                 dual = self._canonicalize_pdf2zh_next_dual(result.dual, plan.dual_mode)
                 config.job_files.replace_recovery_path(result.dual, dual)
-            checked = tuple(path for path in (result.mono, dual) if path)
-            fileList = build_next_products(
-                plan, result.mono, dual, config, cropper=self.cropper,
-                filename=partial(self.get_filename_after_process, engine=engine),
-                validate=partial(self._require_output_files, task_id=task_id),
-            )
-        else:
-            raise ValueError(f"Unsupported translation engine: {engine}")
-
-        return self._complete_job_files(
-            task_id, fileList, f'成功生成 {len(fileList)} 个文件', config=config,
-            quality=quality, checked=checked,
+        return build_products(
+            plan, mono, dual, config, cropper=self.cropper,
+            filename=partial(self.get_filename_after_process, engine=config.engine), quality=quality,
         )
 
     def _handle_exception(self, exc, status_code=None, context=None):
@@ -1357,12 +1313,13 @@ class PDFTranslator:
         product = self.get_filetype_after_crop(input_path)
         if product == 'unknown':
             raise InvalidPDFOperation(f'当前 PDF 类型 {kind} 不能再次执行裁剪。请选择原文、mono 或 dual 文件。')
-        return partial(self._execute_crop_job, task_id, input_path, config, kind, product)
+        return partial(self._execute_crop_job, task_id, input_path, config, kind, product), (product,)
 
     def _execute_crop_job(self, task_id, input_path, config, kind, product):
         source = input_path
         if kind == 'dual':
-            source = self._ensure_dual_layout(input_path, config, 'TB')
+            mode = dual_mode_from_filename(input_path, native_dual_mode(config))
+            source = convert_dual_layout(self.cropper, input_path, mode, 'TB', config)
         target = self.get_filename_after_process(input_path, product, config.engine)
         self.cropper.crop_pdf(config, source, kind, target, product)
         return self._complete_job_files(task_id, [target], f'成功生成 {os.path.basename(target)}', config)
@@ -1376,46 +1333,9 @@ class PDFTranslator:
             raise InvalidPDFOperation('该 PDF 已经是“裁剪后双语对照”结果，无需再次执行 crop-compare。请选择原文或 dual 附件。', 409)
         if infile_type not in {'origin', 'dual', 'dual-cut'}:
             raise InvalidPDFOperation(f'当前 PDF 类型 {infile_type} 不能执行 crop-compare。请选择原文、dual 或 dual-cut 文件。')
-        return partial(self._execute_crop_compare_job, task_id, input_path, config, config.engine, infile_type)
+        product = 'crop-compare'
+        return partial(self._execute_comparison, task_id, input_path, config, infile_type, product), (product,)
 
-    def _execute_crop_compare_job(self, task_id, input_path, config, engine, infile_type):
-        generated_tb = infile_type == 'origin' and engine == pdf2zh_next
-        if infile_type == 'origin':
-            if engine != pdf2zh_next:
-                config.engine = 'pdf2zh'
-                fileList = self.translate_pdf(input_path, config, task_id)
-                input_path = fileList[1]
-                if not os.path.exists(input_path):
-                    raise FileNotFoundError(f'Dual file not found: {input_path}')
-            else:
-                # crop-compare internally requires alternating-page TB dual.
-                input_path = self.translate_pdf_next(
-                    input_path, config, task_id, plan=OutputPlan(('dual',), 'TB'), report=False,
-                ).dual
-
-        infile_type = self.get_filetype(input_path)
-        if infile_type == 'dual-cut':
-            new_path = self.get_filename_after_process(input_path, 'crop-compare', engine)
-            self.cropper.merge_pdf(input_path, new_path)
-        elif infile_type == 'dual':
-            source_path = input_path
-            if not generated_tb and self.get_dual_mode(input_path, self._default_dual_mode(config)) == 'LR':
-                _, source_path = self.cropper.pdf_dual_mode(input_path, 'LR', 'TB')
-            new_path = self.get_filename_after_process(input_path, 'crop-compare', engine)
-            self.cropper.crop_pdf(config, source_path, 'dual', new_path, 'crop-compare')
-        else:
-            raise ValueError(f'当前 PDF 类型 {infile_type} 不能执行 crop-compare。请选择原文、dual 或 dual-cut 文件。')
-
-        if not os.path.exists(new_path):
-            raise RuntimeError(f'Crop-compare failed: {new_path} not found')
-        fileName = os.path.basename(new_path)
-        size = os.path.getsize(new_path)
-        print(f"🐲 双语对照成功(裁剪后拼接), 生成文件: {fileName}, 大小为: {size/1024.0/1024.0:.2f} MB")
-        return self._complete_job_files(
-            task_id, [new_path], f'成功生成 {fileName}', config=config
-        )
-
-    # /compare
     def compare(self):
         return self._submit_job('/compare', self._prepare_compare)
 
@@ -1425,53 +1345,35 @@ class PDFTranslator:
             raise InvalidPDFOperation('该 PDF 已经是双语对照结果，无需再次执行 compare。请选择原文或 dual 附件。', 409)
         if infile_type not in {'origin', 'dual'}:
             raise InvalidPDFOperation(f'当前 PDF 类型 {infile_type} 不能执行 compare。请选择原文或 dual 文件。')
-        return partial(self._execute_compare_job, task_id, input_path, config, config.engine, infile_type)
+        product = 'compare'
+        return partial(self._execute_comparison, task_id, input_path, config, infile_type, product), (product,)
 
-    def _execute_compare_job(self, task_id, input_path, config, engine, infile_type):
-        if infile_type == 'origin':
-            if engine != pdf2zh_next:
-                config.engine = 'pdf2zh'
-                fileList = self.translate_pdf(input_path, config, task_id)
-                input_path = fileList[1]
-                if not os.path.exists(input_path):
-                    raise FileNotFoundError(f'Dual file not found: {input_path}')
-            else:
-                dual_path = self.translate_pdf_next(
-                    input_path, config, task_id, plan=OutputPlan(('dual',), 'LR'), report=False,
-                ).dual
-                new_path = self.get_filename_after_process(input_path, 'compare', engine)
-                if os.path.exists(new_path):
-                    os.remove(new_path)
-                os.replace(dual_path, new_path)
-                config.job_files.replace_recovery_path(dual_path, new_path)
-                fileName = os.path.basename(new_path)
-                print(f"🐲 双语对照成功, 生成文件: {fileName}, 大小为: {os.path.getsize(new_path)/1024.0/1024.0:.2f} MB")
-                return self._complete_job_files(
-                    task_id, [new_path], f'成功生成 {fileName}', config=config, checked=(new_path,)
-                )
-
-        infile_type = self.get_filetype(input_path)
-        if infile_type != 'dual':
-            raise ValueError(f'当前 PDF 类型 {infile_type} 不能执行 compare。请选择原文或 dual 文件。')
-
-        new_path = self.get_filename_after_process(input_path, 'compare', engine)
-        if self.get_dual_mode(input_path, self._default_dual_mode(config)) == 'LR':
-            if os.path.exists(new_path):
-                os.remove(new_path)
-            shutil.copyfile(input_path, new_path)
+    def _execute_comparison(self, task_id, input_path, config, input_kind, product):
+        next_original = input_kind == 'origin' and config.engine == pdf2zh_next
+        if next_original:
+            source_mode = 'TB' if product == 'crop-compare' else 'LR'
+            source = self.translate_pdf_next(
+                input_path, config, task_id, plan=OutputPlan(('dual',), source_mode), report=False,
+            ).dual
+        elif input_kind == 'origin':
+            _, source = self.translate_pdf(input_path, config, task_id)
+            source_mode = native_dual_mode(config)
         else:
-            source_order = getattr(config, 'dual_source_trans_first', None)
-            self.cropper.merge_pdf(
-                input_path, new_path,
-                trans_first=source_order is None or config.trans_first == source_order,
-            )
+            source = input_path
+            source_mode = dual_mode_from_filename(source, native_dual_mode(config))
 
-        if not os.path.exists(new_path):
-            raise RuntimeError(f'Compare failed: {new_path} not found')
-        fileName = os.path.basename(new_path)
-        print(f"🐲 双语对照成功, 生成文件: {fileName}, 大小为: {os.path.getsize(new_path)/1024.0/1024.0:.2f} MB")
+        use_engine_output = next_original and product == 'compare'
+        target = self.get_filename_after_process(input_path if use_engine_output else source, product, config.engine)
+        if use_engine_output:
+            os.replace(source, target)
+            config.job_files.replace_recovery_path(source, target)
+        elif input_kind == 'dual-cut':
+            self.cropper.merge_pdf(source, target)
+        else:
+            build_comparison(self.cropper, source, source_mode, target, product, config)
         return self._complete_job_files(
-            task_id, [new_path], f'成功生成 {fileName}', config=config
+            task_id, [target], f'成功生成 {os.path.basename(target)}', config,
+            checked=(target,) if use_engine_output else (),
         )
 
     # 产物后缀必须以完整分隔符(连字符/点)结尾才算; 长后缀在前防串扰。
@@ -1494,63 +1396,11 @@ class PDFTranslator:
                 return filetype
         return 'origin'
 
-    @staticmethod
-    def _default_dual_mode(config):
-        # Native pdf2zh 1.x emits alternating pages. Its BabelDOC path emits the
-        # side-by-side dual used by pdf2zh_next's LR mode. The next-engine
-        # preference must not relabel either of those files.
-        if config.engine == pdf2zh:
-            return 'LR' if config.babeldoc else 'TB'
-        return config.dual_mode
-
-    def _merge_trans_first(self, config):
-        """Put the translated page on the left only when that is the saved order."""
-        source_order = getattr(config, 'dual_source_trans_first', None)
-        if source_order is None and getattr(config, 'engine', None) == pdf2zh and not getattr(config, 'babeldoc', False):
-            source_order = False
-        return source_order is None or bool(getattr(config, 'trans_first', False)) == source_order
-
-    def _ensure_dual_layout(self, dual_path, config, target, native=None):
-        """Return the dual PDF in ``target`` layout, stitching when necessary.
-
-        pdf2zh 1.x emits alternating pages, so a left-right request is stitched
-        from those pages. BabelDOC and pdf2zh_next can emit a side-by-side page;
-        an alternating request is split from that page. Matching layouts are reused.
-        """
-        source = self.get_dual_mode(dual_path, native or self._default_dual_mode(config))
-        if source == target:
-            return dual_path
-        lr_path, tb_path = self.cropper.pdf_dual_mode(
-            dual_path, source, target, trans_first=self._merge_trans_first(config),
-        )
-        return tb_path if target == 'TB' else lr_path
-
-    def _write_side_by_side(self, dual_path, config, engine, layout=None):
-        """Publish the left-right form under the compare filename."""
-        layout = str(layout or self.get_dual_mode(
-            dual_path, self._default_dual_mode(config),
-        )).upper()
-        source = dual_path if layout == 'LR' else self._ensure_dual_layout(
-            dual_path, config, 'LR', layout,
-        )
-        compare_path = self.get_filename_after_process(dual_path, 'compare', engine)
-        shutil.copyfile(source, compare_path)
-        return compare_path
-
-    def get_dual_mode(self, path, fallback='TB'):
-        name = os.path.basename(str(path)).lower()
-        if name.endswith('.lr_dual.pdf'):
-            return 'LR'
-        if name.endswith(('.tb_dual.pdf', '-dual.pdf')):
-            return 'TB'
-        mode = str(fallback or 'TB').upper()
-        return mode if mode in {'LR', 'TB'} else 'TB'
-
     def _canonicalize_pdf2zh_next_dual(self, dual_path, mode):
         mode = 'LR' if str(mode).upper() == 'LR' else 'TB'
         path = str(dual_path)
         if path.endswith('.LR_dual.pdf') or path.endswith('.TB_dual.pdf'):
-            current = self.get_dual_mode(path)
+            current = dual_mode_from_filename(path, mode)
             if current == mode:
                 return path
             lr_path, tb_path = self.cropper.pdf_dual_mode(path, current, mode)
@@ -1571,18 +1421,6 @@ class PDFTranslator:
             return 'mono-cut'
         if filetype == 'dual':
             return 'dual-cut'
-        return 'unknown'
-
-    def get_filetype_after_cropCompare(self, path):
-        filetype = self.get_filetype(path)
-        if filetype in {'origin', 'dual', 'dual-cut'}:
-            return 'crop-compare'
-        return 'unknown'
-
-    def get_filetype_after_compare(self, path):
-        filetype = self.get_filetype(path)
-        if filetype in {'origin', 'dual'}:
-            return 'compare'
         return 'unknown'
 
     def get_filename_after_process(self, inpath, outtype, engine):
@@ -1630,13 +1468,15 @@ class PDFTranslator:
             return existing
 
     def translate_pdf_next(self, input_path, config, task_id=None, *, plan=None, report=True):
-        if getattr(self, 'warmup', None):
+        runner = execute_with_progress
+        if self.warmup:
             self.warmup.wait_for_startup(task_id)
+            runner = partial(execute_with_progress, standby=self.warmup.standby)
         try:
             result = run_next(
                 input_path, config, plan or plan_outputs(config), task_id, args=self._args,
                 manager=self.env_manager if self._args.enable_venv else None,
-                job_output=config.output_dir, config_file=config_path[pdf2zh_next], report=report,
+                job_output=config.output_dir, config_file=config_path[pdf2zh_next], report=report, runner=runner,
             )
         finally:
             if lease := getattr(config, 'pool_lease', None):

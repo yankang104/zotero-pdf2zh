@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pypdf import PdfReader, PdfWriter
 from utils.config import Config
+from utils.task_manager import TaskManager
 from utils.wenyi import WenyiAdapter, read_json
 from utils.wenyi_runner import LOGICAL_BRIDGE_URL
 
@@ -469,14 +470,63 @@ class WenyiTests(unittest.TestCase):
         self.assertTrue((self.source.parent / "result.json").is_file())
         self.assertFalse(self.adapter.output_root.exists())
 
-    def test_flask_async_protocol_returns_downloadable_mono_and_dual_attachments(self):
-        with (
-            patch.object(server, "root_path", str(self.root)),
-            patch.object(server, "output_folder", str(self.root / "published")),
-        ):
-            translator = server.PDFTranslator(SimpleNamespace(enable_venv=False))
+    def create_flask_client(self):
+        self.enterContext(patch.object(server, "root_path", str(self.root)))
+        self.enterContext(patch.object(server, "output_folder", str(self.adapter.output_root)))
+        self.enterContext(patch.object(server, "task_manager", TaskManager()))
+        translator = server.PDFTranslator(SimpleNamespace(enable_venv=False))
         translator.wenyi = self.adapter
-        client = translator.app.test_client()
+        return translator.app.test_client()
+
+    def wait_for_task(self, client, task_id):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            task = client.get(f"/api/tasks/{task_id}").json["task"]
+            if task["finished"]:
+                return task
+            time.sleep(0.02)
+        self.fail(f"Wenyi task {task_id} did not finish within 5 seconds")
+
+    def test_flask_wenyi_output_overrides_match_task_and_downloads(self):
+        client = self.create_flask_client()
+        request = {
+            "engine": "wenyi",
+            "asyncJob": True,
+            "mono": True,
+            "dual": True,
+            "llm_api": self.credentials,
+            "fileName": self.source.name,
+            "fileContent": base64.b64encode(self.source.read_bytes()).decode(),
+        }
+        for no_mono, no_dual, expected in (
+            (False, True, ["mono"]),
+            (True, False, ["dual"]),
+            (True, True, []),
+        ):
+            with self.subTest(no_mono=no_mono, no_dual=no_dual):
+                response = client.post(
+                    "/translate", json={**request, "noMono": no_mono, "noDual": no_dual}
+                )
+                self.assertEqual(response.json["status"], "accepted")
+                task = self.wait_for_task(client, response.json["taskId"])
+                if expected:
+                    self.assertEqual(task["state"], "succeeded", task)
+                    files = task["result"]["fileList"]
+                    self.assertEqual([Path(name).stem.split(".")[-1] for name in files], expected)
+                    for name in files:
+                        with client.get("/translatedFile/" + name) as download:
+                            self.assertEqual(download.status_code, 200)
+                else:
+                    self.assertEqual(task["state"], "failed", task)
+                    self.assertIn("Select at least one Wenyi PDF output", task["error"])
+                    self.assertFalse(task.get("fileList"))
+                self.assertEqual(task["config"]["outputTypes"], expected)
+        response = client.post("/translate", json={**request, "mono": False, "dual": False})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("至少选择一种 PDF", response.json["message"])
+
+    def test_flask_async_protocol_returns_downloadable_mono_and_dual_attachments(self):
+        client = self.create_flask_client()
         response = client.post(
             "/translate",
             json={
@@ -503,16 +553,11 @@ class WenyiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["status"], "accepted")
         task_id = response.json["taskId"]
-        deadline = time.monotonic() + 5
-        task = None
-        while time.monotonic() < deadline:
-            tasks = client.get("/api/tasks").json["tasks"]
-            task = next((item for item in tasks if item["taskId"] == task_id), None)
-            if task and task.get("finished"):
-                break
-            time.sleep(0.02)
-        self.assertIsNotNone(task)
+        task = self.wait_for_task(client, task_id)
         self.assertEqual(task["result"]["status"], "success", task)
+        self.assertEqual(task["config"]["outputTypes"], ["mono", "dual"])
+        tasks = client.get("/api/tasks").json["tasks"]
+        self.assertIn(task_id, [item["taskId"] for item in tasks])
         self.assertNotIn(self.credentials["apiKey"], json.dumps(tasks))
         for path in self.root.rglob("*.json"):
             self.assertNotIn(self.credentials["apiKey"], path.read_text(), str(path))
@@ -534,8 +579,7 @@ class WenyiTests(unittest.TestCase):
         self.assertEqual(len(files), 2)
         for name, edition in zip(files, ("mono", "dual")):
             self.assertTrue(name.endswith(f".{edition}.pdf"))
-            with patch.object(server, "output_folder", str(self.root / "published")):
-                download = client.get("/translatedFile/" + name)
+            download = client.get("/translatedFile/" + name)
             self.assertEqual(download.status_code, 200)
             if edition == "mono":
                 self.assertEqual(download.data, self.source.read_bytes())

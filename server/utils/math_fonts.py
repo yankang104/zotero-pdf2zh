@@ -34,9 +34,6 @@ SUSPECT = re.compile(
     r'^(AdvMacMth.*|AdvP4C4E.*|AdvEls-.*|AdvPi.*|AdvPSSym.*|MathType.*|MTExtra.*)$'
 )
 
-# Characters a broken math-font ToUnicode mapping produces in extracted text.
-SUSPICIOUS_CHARS = '\uFB03\u00BC\u00D0\u00F0\u00DE\u00FE'
-
 
 def base_name(font_name):
     """Return the family name the engine matches on (``subset+Name`` -> ``Name``)."""
@@ -60,12 +57,6 @@ def detect(font_names):
         if base and SUSPECT.match(base) and base not in hits:
             hits.append(base)
     return hits
-
-
-def suspicious_chars(text):
-    """Count chars that usually mean a math font has no usable ToUnicode."""
-    value = str(text or '')
-    return sum(value.count(char) for char in SUSPICIOUS_CHARS)
 
 
 def tex_roman_math_fonts(doc, indices):

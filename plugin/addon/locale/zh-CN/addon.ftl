@@ -48,6 +48,7 @@ operation-error-single-file = 处理「{ $fileName }」时出错
 operation-batch-started = 已开始处理 { $count } 个文件，请稍候
 operation-batch-completed =
     { $kind ->
+        [disconnected] 连接已中断。成功 { $succeeded } 个，部分翻译 { $partial } 个，失败 { $failed } 个，已取消 { $cancelled } 个，未提交 { $notSubmitted } 个
         [partial] 成功 { $succeeded } 个，部分翻译 { $partial } 个，失败 { $failed } 个，已取消 { $cancelled } 个
         [cancelled] 处理结束。成功 { $succeeded } 个，失败 { $failed } 个，已取消 { $cancelled } 个
         [failed] 处理失败。失败 { $failed } 个

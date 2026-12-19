@@ -11,9 +11,10 @@ from tempfile import TemporaryDirectory
 from threading import Condition, Event
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
+import pymupdf
 import server
 from utils import execute
 from pypdf import PdfWriter
@@ -73,11 +74,11 @@ class TaskDeliveryTests(TestCase):
         self.addCleanup(self.release.set)
         self.translator._execute_translate_job = self.run_offline_translation
 
-    def run_offline_translation(self, task_id, input_path, config, engine):
+    def run_offline_translation(self, task_id, input_path, config, plan):
         self.started.append(task_id)
         if not self.release.wait(5):
             raise RuntimeError("test did not release the offline worker")
-        root = self.output if engine == "wenyi" else config.output_dir
+        root = self.output if config.engine == "wenyi" else config.output_dir
         result = Path(root) / "sample.zh.mono.pdf"
         result.write_bytes(getattr(self, "result_bytes", PDF))
         return self.translator._complete_job_files(task_id, [result], "done", config)
@@ -135,6 +136,39 @@ class TaskDeliveryTests(TestCase):
         manager.use_database(Path(self.output, ".task-state", "8891.sqlite3"))
         return manager.get_task_record(task_id)
 
+    def test_local_next_uses_standby_once_and_refills_even_after_handoff_failure(self):
+        run_pipes = execute._execute_with_pipes
+        self.use_next_runtime(None, supported=False)
+        self.options.enable_venv = True
+        self.translator.env_manager = SimpleNamespace(get_command_and_env=lambda command: (command, {}))
+        warmup = self.translator.warmup = Mock()
+        worker = Mock(stdout=io.BytesIO(), stderr=None)
+        worker.wait.return_value = 0
+
+        def take(command, environment):
+            job = Path(command[command.index("--output") + 1])
+            (job / "sample.no_watermark.zh-CN.mono.pdf").write_bytes(PDF)
+            return worker
+
+        warmup.standby.take.side_effect = take
+        with patch.object(execute.sys, "platform", "win32"), \
+                patch.object(execute, "_execute_with_pipes", run_pipes), \
+                patch.object(execute.subprocess, "Popen") as launch:
+            response = self.submit(asynchronous=False)
+            self.assertEqual(response.json["status"], "success", response.json)
+            warmup.wait_for_startup.assert_called_once()
+            warmup.standby.take.assert_called_once()
+            worker.wait.assert_called_once()
+            warmup.standby.refill.assert_called_once()
+            warmup.reset_mock()
+            warmup.standby.take.side_effect = BrokenPipeError("standby handoff failed")
+            response = self.submit(asynchronous=False)
+            self.assertEqual(response.json["status"], "error", response.json)
+            self.assertIn("standby handoff failed", response.json["message"])
+            warmup.standby.take.assert_called_once()
+            warmup.standby.refill.assert_called_once()
+            launch.assert_not_called()
+
     def test_partial_translation_is_published_once_and_survives_restart(self):
         quality = dict(outcome="partial", translated=8, unresolved=2, pages=[2, 5])
         self.use_next_runtime(quality)
@@ -181,6 +215,93 @@ class TaskDeliveryTests(TestCase):
             task_id = self.submit().json["taskId"]
             self.wait_for_cleanup(1)
         self.assertEqual(self.restart_record(task_id)["result"]["errorCode"], "TRANSLATION_REPORT_INVALID")
+
+    def test_legacy_products_keep_page_order_and_reuse_the_converted_layout(self):
+        del self.translator._execute_translate_job
+        settings = Path(self.output, "config.json")
+        settings.write_text('{"translators": []}', encoding="utf-8")
+        self.enterContext(patch.dict(server.config_path, pdf2zh=str(settings)))
+
+        def run_legacy(command, task_id, options, manager):
+            job = Path(command[command.index("--output") + 1])
+            side_by_side = "--babeldoc" in command
+            prefix = "sample.zh." if side_by_side else "sample-"
+            (job / (prefix + "mono.pdf")).write_bytes(PDF)
+            with pymupdf.open() as document:
+                page = document.new_page(width=400 if side_by_side else 200, height=100)
+                page.insert_text((20, 50), "ORIGINAL")
+                if not side_by_side:
+                    page = document.new_page(width=200, height=100)
+                page.insert_text((220 if side_by_side else 20, 50), "TRANSLATED")
+                document.save(job / (prefix + "dual.pdf"))
+
+        self.enterContext(patch.object(server, "execute_with_progress", side_effect=run_legacy))
+        cropper = self.translator.cropper
+        for babeldoc, mode, suffix in ((False, "LR", "sample-dual-compare.pdf"), (True, "TB", "sample.zh.compare.pdf")):
+            with self.subTest(babeldoc=babeldoc), patch.object(cropper, "pdf_dual_mode", wraps=cropper.pdf_dual_mode) as convert:
+                response = self.submit(engine="pdf2zh", asynchronous=False, babeldoc=babeldoc,
+                                       dual=True, dualMode=mode, compare=True, transFirst=False)
+                self.assertEqual(response.json["status"], "success", response.json)
+                self.assertEqual([self.translator.get_filetype(name) for name in response.json["fileList"]],
+                                 ["mono", "dual", "compare"])
+                self.assertTrue(response.json["fileList"][-1].endswith(suffix))
+                convert.assert_called_once()
+                with pymupdf.open(response.json["filePaths"][1]) as document:
+                    self.assertEqual(len(document), 2 if babeldoc else 1)
+                with pymupdf.open(response.json["filePaths"][-1]) as document:
+                    self.assertEqual(len(document), 1)
+                    self.assertLess(document[0].search_for("ORIGINAL")[0].x0,
+                                    document[0].search_for("TRANSLATED")[0].x0)
+
+    def test_translation_uses_one_output_plan_from_submission_to_delivery(self):
+        self.use_next_runtime(None, supported=False)
+        with patch.object(server, "plan_outputs", wraps=server.plan_outputs) as plan_outputs:
+            response = self.submit(asynchronous=False, dual=True)
+        self.assertEqual(response.json["status"], "success", response.json)
+        self.assertEqual([self.translator.get_filetype(name) for name in response.json["fileList"]],
+                         ["mono", "dual"])
+        plan_outputs.assert_called_once()
+
+    def test_task_output_types_match_delivered_files_for_each_operation(self):
+        self.use_next_runtime(None, supported=False)
+        with pymupdf.open() as document:
+            for label in ("FIRST", "SECOND"):
+                document.new_page(width=200, height=100).insert_text((20, 50), label)
+            uploaded = document.tobytes()
+        operations = (
+            ("/translate", "sample.pdf", ["mono", "dual"]),
+            ("/crop", "sample.pdf", ["origin-cut"]),
+            ("/compare", "sample.TB_dual.pdf", ["compare"]),
+            ("/crop-compare", "sample-dual-cut.pdf", ["crop-compare"]),
+        )
+        for count, (route, filename, expected) in enumerate(operations, start=1):
+            with self.subTest(route=route):
+                submission = self.submit(route=route, filename=filename, pdf=uploaded, dual=True)
+                task_id = submission.json["taskId"]
+                self.wait_for_cleanup(count)
+                task = self.client.get(f"/api/tasks/{task_id}").json["task"]
+                self.assertEqual(task["state"], "succeeded", task)
+                delivered = [self.translator.get_filetype(name) for name in task["fileList"]]
+                self.assertEqual(delivered, expected)
+                self.assertEqual(self.restart_record(task_id)["fileList"], task["fileList"])
+                self.assertEqual(task["config"]["outputTypes"], delivered)
+
+    def test_comparison_reuses_uploaded_dual_and_cut_pages_without_translation(self):
+        with pymupdf.open() as document:
+            for label in ("FIRST", "SECOND"):
+                document.new_page(width=200, height=100).insert_text((20, 50), label)
+            uploaded = document.tobytes()
+        with patch.object(self.translator, "translate_pdf") as legacy, \
+                patch.object(self.translator, "translate_pdf_next") as next_engine:
+            for route, filename in (("/compare", "sample.TB_dual.pdf"), ("/crop-compare", "sample-dual-cut.pdf")):
+                response = self.submit(route=route, filename=filename, pdf=uploaded, asynchronous=False)
+                self.assertEqual(response.json["status"], "success", response.json)
+                self.assertEqual(self.translator.get_filetype(response.json["fileList"][0]), route[1:])
+                with pymupdf.open(response.json["filePaths"][0]) as document:
+                    self.assertEqual(len(document), 1)
+                    self.assertLess(document[0].search_for("FIRST")[0].x0, document[0].search_for("SECOND")[0].x0)
+            legacy.assert_not_called()
+            next_engine.assert_not_called()
 
     def test_standalone_compare_routes_use_only_the_requested_dual_layout(self):
         self.use_next_runtime(None)
@@ -478,10 +599,10 @@ class TaskDeliveryTests(TestCase):
         parent = ('import subprocess,sys; '
                   'subprocess.run([sys.executable,"-c",*sys.argv[1:]])')
 
-        def worker(task_id, path, config, engine):
+        def worker(task_id, path, config, plan):
             execute.execute_with_progress([sys.executable, '-c', parent, code, str(ready), str(sentinel)],
                                           task_id, self.options, None)
-            return self.run_offline_translation(task_id, path, config, engine)
+            return self.run_offline_translation(task_id, path, config, plan)
 
         self.release.set()
         self.enterContext(patch.object(execute, 'task_manager', server.task_manager))
@@ -501,9 +622,9 @@ class TaskDeliveryTests(TestCase):
 
     def test_next_cancel_during_preparation_does_not_publish_working_files(self):
         ready = Event()
-        def worker(task_id, path, config, engine):
+        def worker(task_id, path, config, plan):
             ready.set()
-            return self.run_offline_translation(task_id, path, config, engine)
+            return self.run_offline_translation(task_id, path, config, plan)
         self.translator._execute_translate_job = worker
         task_id = self.submit().json['taskId']
         self.assertTrue(ready.wait(3))

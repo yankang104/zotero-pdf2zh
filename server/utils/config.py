@@ -339,10 +339,8 @@ class Config:
         self.qps = _integer_field(request_data, 'qps', 4, 1)
         self.pool_size = _integer_field(request_data, 'poolSize', 0, 0, 1000)
 
-        # 如果左右留白部分裁剪太多了, 可以调整pdf_w_offset和pdf_offset_ratio, 宽边裁剪值pdf_w_offset, 窄边裁剪值pdf_w_offset/pdf_offset_ratio
-        # TODO: 将裁剪的逻辑添加到zotero配置页面
-        self.pdf_w_offset = int(request_data.get('pdf_w_offset', 40))
-        self.pdf_h_offset = int(request_data.get('pdf_h_offset', 20))
+        self.pdf_w_offset = int(request_data['pdf_w_offset']) if 'pdf_w_offset' in request_data else None
+        self.pdf_h_offset = int(request_data['pdf_h_offset']) if 'pdf_h_offset' in request_data else None
         self.pdf_offset_ratio = float(request_data.get('pdf_offset_ratio', 5))
         self.pdf_white_margin = int(request_data.get('pdf_white_margin', 0))
 
@@ -370,6 +368,7 @@ class Config:
             self.typography = styles
         self.dual_mode = request_data.get('dualMode', 'LR')
         self.trans_first = stringToBoolean(request_data.get('transFirst', False))
+        self.dual_source_trans_first = None
         self.ocr = stringToBoolean(request_data.get('ocr', False))
         self.auto_ocr = stringToBoolean(request_data.get('autoOcr', False))
         self.no_watermark = stringToBoolean(request_data.get('noWatermark', True))

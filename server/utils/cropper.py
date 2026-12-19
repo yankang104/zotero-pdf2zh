@@ -151,31 +151,48 @@ def _paste_whole_page(src, dst, index, dest, placements):
 
 # --- 主类 ---
 
+def _outer_margins(page, config, horizontal_margin, vertical_margin):
+    if config.pdf_w_offset is not None and config.pdf_h_offset is not None:
+        return horizontal_margin, vertical_margin
+    bounds = fitz.Rect()
+    for block in page.get_text("blocks", flags=0):
+        bounds.include_rect(block[:4])
+    for operation, rectangle in page.get_bboxlog():
+        if operation in ("fill-image", "fill-path", "stroke-path", "fill-shade"):
+            bounds.include_rect(rectangle)
+    if bounds.is_empty:
+        return horizontal_margin, vertical_margin
+    visible = bounds * page.rotation_matrix
+    if config.pdf_w_offset is None:
+        horizontal_margin = max(0, min(horizontal_margin, visible.x0 - 1, page.rect.width - visible.x1 - 1))
+    if config.pdf_h_offset is None:
+        vertical_margin = max(0, min(vertical_margin, visible.y0 - 1, page.rect.height - visible.y1 - 1))
+    return horizontal_margin, vertical_margin
+
+
 class Cropper():
     def __init__(self):
         pass
 
     def _get_clips(self, page, config):
-        """计算左栏和右栏的裁剪矩形"""
-        w, h = page.rect.width, page.rect.height
-        half_w = w / 2
-
-        w_offset = config.pdf_w_offset
-        h_offset = config.pdf_h_offset
-        r = config.pdf_offset_ratio
-
-        if not all(math.isfinite(v) for v in (w_offset, h_offset, r)) or r <= 0 or w_offset < 0 or h_offset < 0:
+        width, height = page.rect.width, page.rect.height
+        half_width = width / 2
+        horizontal_margin = 40 if config.pdf_w_offset is None else config.pdf_w_offset
+        vertical_margin = 20 if config.pdf_h_offset is None else config.pdf_h_offset
+        ratio = config.pdf_offset_ratio
+        if (not all(math.isfinite(value) for value in (horizontal_margin, vertical_margin, ratio))
+                or ratio <= 0 or horizontal_margin < 0 or vertical_margin < 0):
             raise ValueError("裁剪边距必须为非负有限值，裁剪比例必须大于 0。")
 
-        # 定义裁剪区域 (左栏 L, 右栏 R)
-        left_clip = fitz.Rect(w_offset, h_offset, half_w + w_offset / r, h - h_offset)
-        right_clip = fitz.Rect(half_w - w_offset / r, h_offset, w - w_offset, h - h_offset)
-
+        gutter = horizontal_margin / ratio
+        horizontal_margin, vertical_margin = _outer_margins(page, config, horizontal_margin, vertical_margin)
+        left_clip = fitz.Rect(horizontal_margin, vertical_margin, half_width + gutter, height - vertical_margin)
+        right_clip = fitz.Rect(half_width - gutter, vertical_margin, width - horizontal_margin, height - vertical_margin)
         left_clip &= page.rect
         right_clip &= page.rect
         if left_clip.is_empty or right_clip.is_empty:
             raise ValueError("裁剪边距超过页面尺寸，请减小裁剪边距。")
-        return left_clip, right_clip, w, h
+        return left_clip, right_clip, width, height
 
     def crop_pdf(self, config, input_pdf, infile_type, output_pdf, outfile_type):
         print(f"🐲 [Cropper] 开始裁剪PDF: {input_pdf} -> {output_pdf} (模式: {outfile_type})")

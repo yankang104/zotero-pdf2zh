@@ -90,6 +90,9 @@ export interface ServerConfig {
 export interface PDFOperationOptions {
     rename: boolean;
     openAfterProcess: boolean;
+    renameStyle: string;
+    renamePrefixLength: number;
+    renameTemplate: string;
 }
 
 export interface TranslationQuality {
@@ -108,11 +111,16 @@ export interface TranslationTask {
 
 export type ReportProgress = (update: FileProgressUpdate) => void;
 
-export type FileOutcome = "succeeded" | "partial" | "cancelled";
+export type FileOutcome =
+    | "succeeded"
+    | "partial"
+    | "cancelled"
+    | "notSubmitted";
 export type BatchResult = Record<FileOutcome | "failed" | "total", number>;
 export type RunFile = (
     task: TranslationTask,
     report: ReportProgress,
+    isDisconnected: () => boolean,
 ) => Promise<FileOutcome>;
 
 type FileProgressUpdate = {
@@ -140,7 +148,6 @@ type FileProgressUpdate = {
       }
 );
 
-export type JobProgressPhase = FileProgressUpdate["phase"];
 export type JobProgressUpdate = FileProgressUpdate & {
     current: number;
     total: number;
