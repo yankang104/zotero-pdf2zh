@@ -3,7 +3,7 @@
 Docker 用户从与 XPI 对应的 YK 源码标签构建镜像。Windows 本机使用请看[安装指南](./installation.md)。
 
 1. 确认 `docker version` 和 `docker compose version` 可以正常运行。
-2. 下载 [v4.2.17 源码](https://github.com/yankang104/zotero-pdf2zh/archive/refs/tags/v4.2.17.zip) 和 [配套 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.17/zotero-pdf-2-zh.xpi)。完整解压源码，进入包含 `server/` 的项目根目录。
+2. 下载 [v4.2.18 源码](https://github.com/yankang104/zotero-pdf2zh/archive/refs/tags/v4.2.18.zip) 和 [配套 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.18/zotero-pdf-2-zh.xpi)。完整解压源码，进入包含 `server/` 的项目根目录。
 3. 保持根目录中的 `.dockerignore`、`server/`、`docker/` 和 `docker2/` 在原位。双服务方案需挂载 Docker socket，请先阅读 `docker/README.md`；单容器方案见 `docker2/README.md`。只选一种，进入对应目录运行 `docker compose up -d --build`。
 4. 在 Zotero 中安装 XPI，填写映射到宿主机的实际服务地址（随包 Compose 默认使用 `http://127.0.0.1:8890`，桌面启动脚本默认使用 `8891`），点击“检查连接”，用一页无敏感信息的 PDF 试译。
 

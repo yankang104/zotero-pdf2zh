@@ -1,12 +1,12 @@
-# Zotero PDF2zh (YK) 4.2.17
+# Zotero PDF2zh (YK) 4.2.18
 
 Right-click a paper in Zotero to read the translation alongside the original or on its own. Each version appears as a new PDF under the same library item. Your original stays in place.
 
-[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.17/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.17/server.zip) · [Installation and upgrades](../docs/en/guide/installation.md) · [简体中文](../README.md)
+[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.18/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.18/server.zip) · [Installation and upgrades](../docs/en/guide/installation.md) · [简体中文](../README.md)
 
 ![A sample page with the English original on the left and a Chinese translation on the right](../docs/public/yk/bilingual.png)
 
-In 4.2.17, PDF2zh 2.x can recover from [specific HTTP 400 errors](../docs/en/guide/faq/translation-service.md). It resends the same batch at most once, then retries only the paragraphs that still need translation. Rejected paragraphs keep their original text while later batches continue. Extra requests may incur charges.
+Version 4.2.18 fixes missing bold labels and lost italics in long paragraphs. When PDF2zh 2.x detects a sentence that spans pages or columns, it sends the sentence as one item and chooses the break locally. It keeps valid translations and [retries only the affected items](../docs/en/guide/faq/translation-service.md). Extra requests may incur charges.
 
 ## Translate your first paper on Windows x64
 
@@ -27,7 +27,7 @@ Online providers receive document text and may charge for requests. The sample a
 | Keep technical vocabulary consistent | [Import a glossary](../docs/en/guide/configuration.md#custom-glossary). |
 | Share one paper across accounts | [Configure a local account pool](../server/doc/account-pools.md#english-quick-start). Leave pool IDs empty for ordinary translation. |
 
-[macOS, Linux and upgrades](../docs/en/guide/installation.md) · [Troubleshooting](../docs/en/guide/faq/index.md) · [Report a problem](https://github.com/yankang104/zotero-pdf2zh/issues) · [Release notes](../docs/releases/v4.2.17.md)
+[macOS, Linux and upgrades](../docs/en/guide/installation.md) · [Troubleshooting](../docs/en/guide/faq/index.md) · [Report a problem](https://github.com/yankang104/zotero-pdf2zh/issues) · [Release notes](../docs/releases/v4.2.18.md)
 
 Maintained by [yankang104](https://github.com/yankang104) and based on [guaguastandup’s Zotero PDF2zh](https://github.com/guaguastandup/zotero-pdf2zh). [AGPLv3](../LICENSE)
 

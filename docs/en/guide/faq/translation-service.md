@@ -17,18 +17,24 @@ Choose **PDF2zh 2.x** and **SiliconFlow Free**, then leave **Local API pool IDs*
 | Provider returns 429 | Wait for the specified cooldown. Lower Max QPS and Max workers. Check per-minute token and shared account limits. |
 | Service unavailable (HTTP 503) | Check the service status and the availability of upstream accounts. For `queue_timeout`, see the account queue entry below. |
 | Gateway timeout (HTTP 504) | Check the gateway and proxy connection. Once connectivity returns, retry with the same PDF, model and settings and keep **Skip translation cache** off. |
-| Loading a local pool fails | Use the exact address printed by the launcher. Run both parts of 4.2.17 under the same system user, confirm the Server loaded the pool configuration and load the pools again. |
+| Loading a local pool fails | Use the exact address printed by the launcher. Run both parts of 4.2.18 under the same system user, confirm the Server loaded the pool configuration and load the pools again. |
 | Account queue timeout (`queue_timeout`) | Each request waits up to 60 seconds for an account, less if the read timeout is shorter. It stops without an automatic retry. Translate fewer papers at once or try later. A whole paper can take longer. |
 
 After a fatal body translation error, PDF2zh 2.x stops sending queued requests and processes replies already in flight. With caching enabled, validated batches and individual translations can be reused. Changes to the model, glossary or prompt can prevent a cache match.
 
 ## When does PDF2zh 2.x retry an HTTP 400 error?
 
-For body text, if an OpenAI-compatible service returns only `The request could not be processed. Please check the request parameters.`, the engine resends the same batch once. It skips this extra resend if the service specifies a retry policy or wait time. If the service reports that the input is too long, the engine goes straight to individual paragraphs.
+For body text, if an OpenAI-compatible service returns only `The request could not be processed. Please check the request parameters.`, the engine resends the same batch once. It skips this extra resend if the service specifies a retry policy or wait time.
 
-The engine keeps valid translations and retries each unresolved paragraph once. If the service still rejects the entire batch, the engine retries each existing paragraph separately. A sentence that continues across a page or column stays together. Extra requests may incur charges.
+If the service still rejects the batch or reports that the input is too long, the engine sends the independent items separately. An item is usually a paragraph. In a long paragraph, it can be a group of complete sentences. The engine keeps a joined sentence intact even if it spans pages. Extra requests may incur charges.
 
-Rejected paragraphs keep their source text while later batches continue. For a partial translation, check the pages listed in the task against the original. The task fails if nothing was translated. For key, quota or model errors, check the table above.
+Rejected items keep their source text while later batches continue. The task fails if nothing was translated. For key, quota or model errors, check the table above.
+
+## Why does a translated paragraph still contain source text?
+
+When PDF2zh 2.x detects a sentence that spans pages or columns, it sends the sentence as one item in the same batch as the surrounding text. The engine chooses the break locally to keep formulas and links on the correct page or in the correct column. If a reply omits a formula, damages a style or leaves no safe place for a break, the engine keeps valid translations and retries only the affected items once.
+
+If a retry fails, the affected text stays in the original language. The task counts a paragraph with any unresolved text as one paragraph to review. Check the listed pages against the original PDF.
 
 ## How can I limit costs?
 
