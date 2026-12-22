@@ -4,7 +4,7 @@
 
 账号池把允许处理同一类文献的账号放在一起。比如两把密钥都能调用同一模型，可以让它们轮流翻译一篇论文的不同段落。**每个参与账号都可能收到正文和上下文，并分别计费。** 请只使用本人或组织授权的账号，并确认文献允许发送给所有入选账号。
 
-适用于 YK 4.2.18、本机 PDF2zh 2.x（Next）和兼容 Chat Completions 的接口。请用同一系统用户运行 Zotero 和服务端。4.2.12 使用旧授权方式，升级时请同时更新 XPI 和服务端。[旧版指南](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md) · [English quick start](#english-quick-start)
+适用于 YK 4.2.19、本机 PDF2zh 2.x（Next）和兼容 Chat Completions 的接口。请用同一系统用户运行 Zotero 和服务端。4.2.12 使用旧授权方式，升级时请同时更新 XPI 和服务端。[旧版指南](https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.12/server/doc/account-pools.md) · [English quick start](#english-quick-start)
 
 ## 先选一种用法
 
@@ -169,7 +169,7 @@ $catalog.pools | Select-Object id, model, memberCount, allowBatchSplit, libraryI
 
 ## English quick start
 
-For one ordinary translation, leave **Local API pool IDs** empty. To have two authorized accounts share one paper, use the matching 4.2.18 plugin and local Server under the same system user on a trusted desktop. Version 4.2.12 used a different authorization method. Each account may receive document text and incur charges.
+For one ordinary translation, leave **Local API pool IDs** empty. To have two authorized accounts share one paper, use the matching 4.2.19 plugin and local Server under the same system user on a trusted desktop. Version 4.2.12 used a different authorization method. Each account may receive document text and incur charges.
 
 1. Select a paper in the intended Zotero library. In **Tools → Developer → Run JavaScript**, run `Zotero.getActiveZoteroPane().getSelectedItems()[0].libraryID` and note the number.
 2. Copy [account_pools.json.example](../config/account_pools.json.example) to `server/config/account_pools.json`. Set the two API roots, the `lab` pool’s `libraryIds` and the model ID both accounts can use. Change `allowBatchSplit` to `true`. Keep key variable names in the file and supply the actual keys at launch.

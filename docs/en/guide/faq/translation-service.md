@@ -17,7 +17,7 @@ Choose **PDF2zh 2.x** and **SiliconFlow Free**, then leave **Local API pool IDs*
 | Provider returns 429 | Wait for the specified cooldown. Lower Max QPS and Max workers. Check per-minute token and shared account limits. |
 | Service unavailable (HTTP 503) | Check the service status and the availability of upstream accounts. For `queue_timeout`, see the account queue entry below. |
 | Gateway timeout (HTTP 504) | Check the gateway and proxy connection. Once connectivity returns, retry with the same PDF, model and settings and keep **Skip translation cache** off. |
-| Loading a local pool fails | Use the exact address printed by the launcher. Run both parts of 4.2.18 under the same system user, confirm the Server loaded the pool configuration and load the pools again. |
+| Loading a local pool fails | Use the exact address printed by the launcher. Run both parts of 4.2.19 under the same system user, confirm the Server loaded the pool configuration and load the pools again. |
 | Account queue timeout (`queue_timeout`) | Each request waits up to 60 seconds for an account, less if the read timeout is shorter. It stops without an automatic retry. Translate fewer papers at once or try later. A whole paper can take longer. |
 
 After a fatal body translation error, PDF2zh 2.x stops sending queued requests and processes replies already in flight. With caching enabled, validated batches and individual translations can be reused. Changes to the model, glossary or prompt can prevent a cache match.
@@ -29,6 +29,12 @@ For body text, if an OpenAI-compatible service returns only `The request could n
 If the service still rejects the batch or reports that the input is too long, the engine sends the independent items separately. An item is usually a paragraph. In a long paragraph, it can be a group of complete sentences. The engine keeps a joined sentence intact even if it spans pages. Extra requests may incur charges.
 
 Rejected items keep their source text while later batches continue. The task fails if nothing was translated. For key, quota or model errors, check the table above.
+
+## Does the model receive equations?
+
+PDF2zh 2.x includes recognized inline values in markers. When text refers to a displayed equation, the model may also receive the expression and variable definitions. Check that you can share this information with the selected provider. Display equations stay in place in the PDF. Scans, unusual glyphs and pages outside the selected range may limit the information available to the model.
+
+If the model copies a complex expression incorrectly, the engine retries the affected item once with a shorter marker and supplies the expression separately for reference. Retries may incur charges. Check variables, conditions and conclusions against the original.
 
 ## Why does a translated paragraph still contain source text?
 

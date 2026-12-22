@@ -1,6 +1,6 @@
-# Zotero PDF2zh (YK) 4.2.18 on Windows x64
+# Zotero PDF2zh (YK) 4.2.19 on Windows x64
 
-[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.18/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.18/server.zip)
+[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.19/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.19/server.zip)
 
 1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi` without extracting it.
 2. Extract all of `server.zip` into a new writable folder. Double-click **`server/Start-Server-Windows.cmd`** and keep the window open. Wait for **翻译环境已就绪** (ready).
@@ -25,7 +25,7 @@ The first launch downloads Python, dependencies, engines, fonts and layout model
 
 For an upgrade, stop the old Server, install the new XPI and extract the matching ZIP to a fresh folder. Keep your old configuration and translations. Back up any manually edited `config/config.json` and `config/config.toml` before copying them into the new folder. Leave virtual environments in their original location. If you use YK 4.2.4 through 4.2.6, install the new XPI manually once. Your YK preferences are preserved. Disable the upstream plugin if the two menus are confusing.
 
-**Upgrading a 4.2.12 account pool?** Install both parts of 4.2.18 together. The local authorization method has changed. Copy `config/account_pools.json` to the new Server’s `config` folder. Start both parts as the same system user. Enter the exact address printed by the launcher, click **Load pools**, verify your selection and check the connection. [Account pool setup](https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/account-pools.md#english-quick-start)
+**Upgrading a 4.2.12 account pool?** Install both parts of 4.2.19 together. The local authorization method has changed. Copy `config/account_pools.json` to the new Server’s `config` folder. Start both parts as the same system user. Enter the exact address printed by the launcher, click **Load pools**, verify your selection and check the connection. [Account pool setup](https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/account-pools.md#english-quick-start)
 
 ## Check a connection or download
 
@@ -41,7 +41,7 @@ For an upgrade, stop the old Server, install the new XPI and extract the matchin
 
 On macOS and Linux, install Rust, Cargo and native build tools to compile YK BabelDOC. Use `Start-Server-macOS.command` or `Start-Server-Linux.desktop`. You can also run `sh ./Start-Server.command` in the extracted `server` folder. The launcher prepares Python and the remaining dependencies.
 
-For a trusted shared YK Server, install just the XPI and enter the address provided by your administrator. The shared Server receives the PDF and task settings. Account pools require a local Server. For Docker, build from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.18/docker2) and use the mapped host port.
+For a trusted shared YK Server, install just the XPI and enter the address provided by your administrator. The shared Server receives the PDF and task settings. Account pools require a local Server. For Docker, build from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.19/docker2) and use the mapped host port.
 
 Report versions, steps and the first redacted error in [YK Issues](https://github.com/yankang104/zotero-pdf2zh/issues). Keep keys, complete configuration files and private PDFs out of reports.
 
