@@ -20,6 +20,7 @@ import {
     PDFType,
     PDFOperationOptions,
     JobProgressUpdate,
+    TranslationInvocation,
     TranslationOutput,
     TranslationTask,
     BatchResult,
@@ -58,18 +59,38 @@ const requestHealth = (url: string, timeout = 10_000) =>
 
 export class PDF2zhHelperFactory {
     private static readonly tableFallbackNotices = new Set<string>();
+    private static readonly activeTranslations = new Set<string>();
     // server 提示「复用了磁盘上保存的 API Key」时只弹一次，避免批量翻译刷屏。
     private static readonly serverWarningsShown = new Set<string>();
 
     // **** 由hooks.ts调用, main entries *****
-    static async processWorker(output: TranslationOutput) {
-        const endpoint = "translate";
+    static async processWorker(
+        invocation: TranslationInvocation | TranslationOutput,
+    ) {
+        if (typeof invocation === "string") {
+            return this.processSelectedWorker(invocation);
+        }
+        return this.processInvocation(invocation);
+    }
+
+    private static async processSelectedWorker(output: TranslationOutput) {
         const pane = ztoolkit.getGlobal("ZoteroPane");
-        const selectedItems = pane.getSelectedItems();
-        if (selectedItems.length == 0) {
-            ztoolkit.getGlobal("alert")(
-                getString("operation-error-no-selection"),
-            );
+        return this.processInvocation({
+            output,
+            items: pane.getSelectedItems(),
+            sourceWindow: ztoolkit.getGlobal("window"),
+        });
+    }
+
+    private static async processInvocation({
+        output,
+        items,
+        sourceWindow = ztoolkit.getGlobal("window"),
+    }: TranslationInvocation) {
+        const endpoint = "translate";
+        const alert = (message: string) => sourceWindow.alert(message);
+        if (items.length == 0) {
+            alert(getString("operation-error-no-selection"));
             return;
         }
         let config: ServerConfig;
@@ -77,12 +98,12 @@ export class PDF2zhHelperFactory {
             config = this.getServerConfig(output);
             config.failoverPlan = this.snapshotProviders(config);
         } catch (error) {
-            ztoolkit.getGlobal("alert")(this.userFacingError(error));
+            alert(this.userFacingError(error));
             return;
         }
         const seenAttachments = new Set<number>();
         const tasks: TranslationTask[] = [];
-        for (const item of selectedItems) {
+        for (const item of items) {
             try {
                 const { attachment, filepath } =
                     await this.validatePDFAttachment(item);
@@ -109,7 +130,7 @@ export class PDF2zhHelperFactory {
                 });
             } catch (error) {
                 ztoolkit.log("PDF selection failed:", error);
-                ztoolkit.getGlobal("alert")(this.userFacingError(error));
+                alert(this.userFacingError(error));
             }
         }
         if (tasks.length === 0) {
@@ -206,30 +227,49 @@ export class PDF2zhHelperFactory {
                         error.kind === "missing-address")
                         ? undefined
                         : config.serverUrl,
-                fallbackAlert: ztoolkit.getGlobal("alert"),
+                fallbackAlert: alert,
             });
             return;
         }
 
-        const progress = JobProgressPopup.open(
-            tasks.map((task) => task.fileName),
-            config.serverUrl,
-        );
-        const fileProcessor = FileProcessor.getInstance();
+        const activeKeys = new Set<string>();
         try {
-            const result = await fileProcessor.processBatch(
-                tasks,
-                this.processSingleFile.bind(this),
-                (update) => progress.updateFile(update),
-                (index) => progress.startFile(index),
-                config.accountPool
-                    ? tasks[0].config.serverCapabilities?.maxConcurrentJobs
-                    : 1,
+            const availableTasks = tasks.filter((task) => {
+                const key = `${task.item.libraryID}:${task.item.id}:${output}`;
+                if (this.activeTranslations.has(key)) return false;
+                this.activeTranslations.add(key);
+                activeKeys.add(key);
+                return true;
+            });
+            if (availableTasks.length < tasks.length) {
+                alert(getString("operation-error-translation-already-running"));
+            }
+            if (availableTasks.length === 0) return;
+
+            const progress = JobProgressPopup.open(
+                availableTasks.map((task) => task.fileName),
+                config.serverUrl,
+                sourceWindow,
             );
-            progress.complete(result);
-        } catch (error) {
-            progress.close();
-            throw error;
+            const fileProcessor = FileProcessor.getInstance();
+            try {
+                const result = await fileProcessor.processBatch(
+                    availableTasks,
+                    this.processSingleFile.bind(this),
+                    (update) => progress.updateFile(update),
+                    (index) => progress.startFile(index),
+                    config.accountPool
+                        ? availableTasks[0].config.serverCapabilities
+                              ?.maxConcurrentJobs
+                        : 1,
+                );
+                progress.complete(result);
+            } catch (error) {
+                progress.close();
+                throw error;
+            }
+        } finally {
+            for (const key of activeKeys) this.activeTranslations.delete(key);
         }
     }
 
@@ -788,17 +828,22 @@ class JobProgressPopup {
         return PDF2zhHelperFactory.isTrue(raw);
     }
 
-    static open(fileNames: string[], serverUrl: string): JobProgressPopup {
-        return new JobProgressPopup(fileNames, serverUrl);
+    static open(
+        fileNames: string[],
+        serverUrl: string,
+        sourceWindow: Window,
+    ): JobProgressPopup {
+        return new JobProgressPopup(fileNames, serverUrl, sourceWindow);
     }
 
     private constructor(
         fileNames: string[],
         private readonly serverUrl: string,
+        private readonly sourceWindow: Window,
     ) {
         this.total = fileNames.length;
         if (!JobProgressPopup.shouldShow()) return;
-        const doc = ztoolkit.getGlobal("window").document;
+        const doc = this.sourceWindow.document;
         const id = "pdf2zh-yk-progress";
         let host = doc.getElementById(id);
         if (!host) {
@@ -932,7 +977,7 @@ class JobProgressPopup {
                 button.hidden = !state.cancel;
                 status.textContent = state.lastStatus;
                 button.textContent = getString("operation-progress-cancel");
-                ztoolkit.getGlobal("alert")(
+                this.sourceWindow.alert(
                     getString("operation-progress-cancel-error", {
                         args: { detail: errorMessage(error) },
                     }),
@@ -961,7 +1006,7 @@ class JobProgressPopup {
         const message = PDF2zhHelperFactory.formatJobProgressText(update);
         const row = this.rows[update.current - 1];
         if (!this.panel && update.phase === "file-partial") {
-            ztoolkit.getGlobal("alert")(`${update.fileName}\n${message}`);
+            this.sourceWindow.alert(`${update.fileName}\n${message}`);
         }
         if (update.phase === "file-failed") {
             ztoolkit.log("PDF processing failed");
@@ -980,7 +1025,7 @@ class JobProgressPopup {
                     }),
                     copyText: `${update.fileName}\n\n${message}`,
                     serverUrl: this.serverUrl,
-                    fallbackAlert: ztoolkit.getGlobal("alert"),
+                    fallbackAlert: (message) => this.sourceWindow.alert(message),
                 });
             if (row) row.details = details;
             if (isConnectionFailure(update.error, true)) {

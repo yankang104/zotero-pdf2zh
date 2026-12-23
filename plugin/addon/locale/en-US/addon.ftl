@@ -5,6 +5,9 @@ prefs-title = PDF2zh
 
 prefs-menu-translate-mono = Translate to Monolingual PDF
 prefs-menu-translate-dual = Translate to Bilingual PDF
+prefs-menu-reader-dual = Bilingual PDF
+prefs-menu-reader-mono = Translated PDF
+prefs-menu-reader-settings = Settings
 
 operation-progress-title = PDF2zh
 operation-server-port-synced = Updated the local port from { $address }.
@@ -37,6 +40,7 @@ operation-progress-summary = Processing { $done }/{ $total } file(s)
 operation-action-translate = Translating
 operation-batch-progress = { $current }/{ $total }: { $text }
 operation-error-translate = Select the original PDF or its parent item.
+operation-error-translation-already-running = This PDF is already being translated in this format. Check the active task.
 
 operation-error-no-selection = Select an item or PDF attachment first.
 operation-error-wenyi-translate-only = Wenyi only supports PDF translation.

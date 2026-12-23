@@ -1,9 +1,16 @@
 // lifecycle hooks
 import { PDF2zhBasicFactory, PDF2zhUIFactory } from "./modules/pdf2zh";
 import { PDF2zhHelperFactory } from "./modules/pdf2zhHelper";
-import type { TranslationOutput } from "./modules/pdf2zhTypes";
+import { PDF2zhReaderUI } from "./modules/pdf2zhReader";
+import type {
+    TranslationInvocation,
+    TranslationOutput,
+} from "./modules/pdf2zhTypes";
 import { getString, initLocale } from "./utils/locale";
 import { registerPrefsScripts } from "./modules/preferenceScript";
+
+const readerToolbarHandler = PDF2zhReaderUI.renderToolbar.bind(PDF2zhReaderUI);
+let prefsPaneId: string;
 
 async function onStartup() {
     await Promise.all([
@@ -13,11 +20,24 @@ async function onStartup() {
     ]);
     if (!addon.data.alive) return;
     initLocale(); // 初始化多语言
-    await PDF2zhBasicFactory.registerPrefs(); // 注册偏好设置
+    prefsPaneId = await PDF2zhBasicFactory.registerPrefs(); // 注册偏好设置
     if (!addon.data.alive) return;
     await Promise.all(
         Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
     );
+    Zotero.Reader.registerEventListener(
+        "renderToolbar",
+        readerToolbarHandler,
+    );
+    if (!addon.data.alive) {
+        Zotero.Reader.unregisterEventListener("renderToolbar", readerToolbarHandler);
+        return;
+    }
+    await PDF2zhReaderUI.attachExistingReaders();
+    if (!addon.data.alive) {
+        Zotero.Reader.unregisterEventListener("renderToolbar", readerToolbarHandler);
+        return;
+    }
 }
 
 async function onMainWindowLoad(win: Window): Promise<void> {
@@ -36,6 +56,7 @@ async function onPrefsEvent(type: string, data: { [key: string]: any }) {
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
+    PDF2zhReaderUI.removeToolbars(win);
     win.document.querySelector("#pdf2zh-yk-progress")?.remove();
     // The toolkit is shared by all windows; only remove this window's menu.
     win.document
@@ -45,13 +66,14 @@ async function onMainWindowUnload(win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
+    addon.data.alive = false;
+    Zotero.Reader.unregisterEventListener("renderToolbar", readerToolbarHandler);
+    PDF2zhReaderUI.removeToolbars();
     for (const win of Zotero.getMainWindows()) {
         win.document.querySelector("#pdf2zh-yk-progress")?.remove();
     }
     ztoolkit.unregisterAll();
     addon.data.dialog?.window?.close();
-    // Remove addon object
-    addon.data.alive = false;
     // @ts-ignore - Plugin instance is not typed
     delete Zotero[addon.data.config.addonInstance];
 }
@@ -76,8 +98,12 @@ function onShortcuts(type: string) {
     }
 }
 
-function onDialogEvents(output: TranslationOutput) {
-    return PDF2zhHelperFactory.processWorker(output);
+function onDialogEvents(invocation: TranslationInvocation | TranslationOutput) {
+    return PDF2zhHelperFactory.processWorker(invocation);
+}
+
+function openPreferences() {
+    Zotero.Utilities.Internal.openPreferences(prefsPaneId);
 }
 
 export default {
@@ -89,4 +115,5 @@ export default {
     onPrefsEvent,
     onShortcuts,
     onDialogEvents,
+    openPreferences,
 };

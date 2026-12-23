@@ -274,6 +274,7 @@ function harness(
                 if (key === "window") {
                     return {
                         document: doc,
+                        alert: (message: string) => alerts.push(message),
                         AbortController,
                         fetch: context.fetch,
                         setTimeout: clock?.setTimeout ?? setTimeout,

@@ -12,6 +12,12 @@ export enum PDFType {
 
 export type TranslationOutput = "mono" | "dual";
 
+export interface TranslationInvocation {
+    output: TranslationOutput;
+    items: readonly Zotero.Item[];
+    sourceWindow?: Window;
+}
+
 export interface WenyiOptions {
     prompt_genre?: "academic" | "literary";
     pipeline?: {

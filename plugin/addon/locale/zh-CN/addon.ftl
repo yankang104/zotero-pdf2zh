@@ -5,6 +5,9 @@ prefs-title = PDF2zh
 
 prefs-menu-translate-mono = 翻译为单语 PDF
 prefs-menu-translate-dual = 翻译为双语对照 PDF
+prefs-menu-reader-dual = 双语对照版
+prefs-menu-reader-mono = 纯译文版
+prefs-menu-reader-settings = 设置
 
 operation-progress-title = PDF2zh
 operation-server-port-synced = 已从 { $address } 同步至新端口。
@@ -37,6 +40,7 @@ operation-progress-summary = 正在处理 { $done }/{ $total } 个文件
 operation-action-translate = 翻译
 operation-batch-progress = 第 { $current }/{ $total } 个：{ $text }
 operation-error-translate = 请选择原文 PDF，或选择含原文附件的条目。
+operation-error-translation-already-running = 同一 PDF 的此版式正在翻译，请查看当前任务。
 
 operation-error-no-selection = 请先选择一个条目或 PDF 附件。
 operation-error-wenyi-translate-only = Wenyi 仅支持 PDF 翻译。

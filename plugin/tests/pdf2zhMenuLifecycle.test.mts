@@ -113,6 +113,10 @@ function setup() {
             getMainWindows: () => windows,
             Promise: { delay: async () => {} },
             PreferencePanes: { register() {} },
+            Reader: {
+                registerEventListener() {},
+                unregisterEventListener() {},
+            },
             logError: (error: any) => errors.push(error),
         },
     });
@@ -144,6 +148,13 @@ function setup() {
         "./modules/pdf2zhHelper": {
             PDF2zhHelperFactory: {
                 processWorker: (output: string) => commands.push(output),
+            },
+        },
+        "./modules/pdf2zhReader": {
+            PDF2zhReaderUI: {
+                renderToolbar() {},
+                attachExistingReaders: async () => {},
+                removeToolbars() {},
             },
         },
         "./utils/locale": locale,
