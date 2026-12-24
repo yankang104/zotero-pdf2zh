@@ -31,6 +31,10 @@ export default defineConfig({
                     __env__: `"${process.env.NODE_ENV}"`,
                 },
                 bundle: true,
+                loader: {
+                    ".css": "text",
+                    ".svg": "dataurl",
+                },
                 target: "firefox115",
                 outfile: `build/addon/content/scripts/${pkg.config.addonRef}.js`,
             },

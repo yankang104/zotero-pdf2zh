@@ -187,7 +187,7 @@ Zotero PDF2zh does not automatically rewrite, repack, or rasterize every user PD
 
 ## Server updates
 
-Desktop launchers use `--update-mode=off`, so they skip source updates and online notices at startup. To upgrade, finish active jobs and stop the old Server. Install the XPI and extract the ZIP from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest) into a new folder. Keep previous settings and translations. Users of YK 4.2.4 through 4.2.6 need to install the XPI manually once. Docker users should rebuild from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.20/docker2).
+Desktop launchers use `--update-mode=off`, so they skip source updates and online notices at startup. To upgrade, finish active jobs and stop the old Server. Install the XPI and extract the ZIP from the [same YK release](https://github.com/yankang104/zotero-pdf2zh/releases/latest) into a new folder. Keep previous settings and translations. Users of YK 4.2.4 through 4.2.6 need to install the XPI manually once. Docker users should rebuild from the [matching source tag](https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.21/docker2).
 
 ## Project notices
 

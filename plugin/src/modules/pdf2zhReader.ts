@@ -1,5 +1,7 @@
 import type { TranslationOutput } from "./pdf2zhTypes";
 import { getString } from "../utils/locale";
+import readerToolbarStyles from "../../addon/content/readerToolbar.css";
+import readerToolbarIcon from "../../addon/content/icons/favicon@0.5x.svg";
 
 type ReaderInstance = _ZoteroTypes.ReaderInstance;
 type ReaderLifecycle = ReaderInstance & {
@@ -15,12 +17,9 @@ interface ReaderToolbarEvent {
 }
 
 interface ReaderToolbarRecord {
-    reader: ReaderInstance;
     hostWindow: Window;
     section?: HTMLDivElement;
     root: HTMLDivElement;
-    button: HTMLButtonElement;
-    menu: HTMLDivElement;
     listener: EventListener;
 }
 
@@ -30,9 +29,7 @@ export class PDF2zhReaderUI {
         ReaderToolbarRecord
     >();
     private static readonly rootId = "pdf2zh-reader-toolbar";
-    private static readonly buttonClass = "pdf2zh-reader-toolbar-button";
-    private static readonly menuClass = "pdf2zh-reader-menu";
-    private static readonly itemClass = "pdf2zh-reader-menu-item";
+    private static readonly menuId = "pdf2zh-reader-menu";
     private static readonly stylesheetId = "pdf2zh-reader-toolbar-stylesheet";
 
     static renderToolbar(event: ReaderToolbarEvent): void {
@@ -52,58 +49,52 @@ export class PDF2zhReaderUI {
 
         const root = document.createElement("div");
         root.id = this.rootId;
-        root.className = "pdf2zh-reader-toolbar";
         const button = document.createElement("button");
-        button.className = this.buttonClass;
+        button.className = "pdf2zh-reader-toolbar-button";
         button.type = "button";
         const icon = document.createElement("img");
-        icon.src = `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.svg`;
+        icon.src = readerToolbarIcon;
         icon.className = "pdf2zh-reader-toolbar-icon";
         icon.alt = "";
-        icon.setAttribute("aria-hidden", "true");
-        button.append(icon, addon.data.config.addonName);
-        button.setAttribute("aria-haspopup", "menu");
+        const chevron = document.createElement("span");
+        chevron.className = "pdf2zh-reader-toolbar-chevron";
+        chevron.setAttribute("aria-hidden", "true");
+        button.append(icon, getString("prefs-menu-reader-translate"), chevron);
+        button.setAttribute("aria-controls", this.menuId);
         button.setAttribute("aria-expanded", "false");
 
         const menu = document.createElement("div");
-        menu.className = this.menuClass;
-        menu.setAttribute("role", "menu");
+        menu.id = this.menuId;
         menu.hidden = true;
+        const setMenuOpen = (open: boolean) => {
+            menu.hidden = !open;
+            button.setAttribute("aria-expanded", String(open));
+        };
 
-        const attachment = this.getCurrentAttachment(reader);
-        const commands: {
-            id: string;
-            label: string;
-            output?: TranslationOutput;
-        }[] = [
+        const commands: { label: string; output?: TranslationOutput }[] = [
             {
-                id: "dual",
                 label: getString("prefs-menu-reader-dual"),
                 output: "dual",
             },
             {
-                id: "mono",
                 label: getString("prefs-menu-reader-mono"),
                 output: "mono",
             },
             {
-                id: "settings",
                 label: getString("prefs-menu-reader-settings"),
             },
         ];
         for (const command of commands) {
             const item = document.createElement("button");
-            item.className = this.itemClass;
             item.type = "button";
             item.textContent = command.label;
-            item.setAttribute("role", "menuitem");
             item.addEventListener("click", () => {
-                menu.hidden = true;
-                button.setAttribute("aria-expanded", "false");
+                setMenuOpen(false);
+                button.focus();
                 if (command.output) {
                     addon.hooks.onDialogEvents({
                         output: command.output,
-                        items: [attachment],
+                        items: [this.getCurrentAttachment(reader)],
                         sourceWindow: this.getReaderHostWindow(reader),
                     });
                     return;
@@ -113,33 +104,32 @@ export class PDF2zhReaderUI {
             menu.append(item);
         }
         button.addEventListener("click", () => {
-            menu.hidden = !menu.hidden;
-            button.setAttribute("aria-expanded", String(!menu.hidden));
+            setMenuOpen(menu.hidden);
         });
         root.addEventListener("keydown", (event) => {
             if (event.key !== "Escape" || menu.hidden) return;
-            menu.hidden = true;
-            button.setAttribute("aria-expanded", "false");
+            setMenuOpen(false);
             button.focus();
+            event.preventDefault();
             event.stopPropagation();
         });
+        root.addEventListener("focusout", (event) => {
+            if (!root.contains(event.relatedTarget as Node | null)) {
+                setMenuOpen(false);
+            }
+        });
         const listener: EventListener = (event) => {
-            const target = event.target as Node;
-            if (!root.contains(target)) {
-                menu.hidden = true;
-                button.setAttribute("aria-expanded", "false");
+            if (!root.contains(event.target as Node)) {
+                setMenuOpen(false);
             }
         };
         document.addEventListener("click", listener);
         root.append(button, menu);
         event.append(root);
         this.records.set(reader, {
-            reader,
             hostWindow: this.getReaderHostWindow(reader),
             section: this.getSection(root),
             root,
-            button,
-            menu,
             listener,
         });
     }
@@ -205,9 +195,7 @@ export class PDF2zhReaderUI {
                 record.root.remove();
             }
             this.records.delete(reader);
-            if (
-                !record.root.ownerDocument.querySelector(`.${this.buttonClass}`)
-            ) {
+            if (!record.root.ownerDocument.getElementById(this.rootId)) {
                 record.root.ownerDocument
                     .getElementById(this.stylesheetId)
                     ?.remove();
@@ -225,10 +213,10 @@ export class PDF2zhReaderUI {
 
     private static loadStylesheet(document: Document): void {
         if (document.getElementById(this.stylesheetId)) return;
-        const stylesheet = document.createElement("link");
+        // The Reader content document cannot load the addon's chrome URLs.
+        const stylesheet = document.createElement("style");
         stylesheet.id = this.stylesheetId;
-        stylesheet.rel = "stylesheet";
-        stylesheet.href = `chrome://${addon.data.config.addonRef}/content/readerToolbar.css`;
+        stylesheet.textContent = readerToolbarStyles;
         document.head.append(stylesheet);
     }
 

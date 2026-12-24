@@ -12,6 +12,7 @@ class FakeElement {
     id = "";
     className = "";
     textContent = "";
+    src = "";
     type = "";
     hidden = false;
     ownerDocument: FakeDocument;
@@ -97,6 +98,8 @@ class FakeElement {
     click() {
         return this.listeners.get("click")?.({ target: this });
     }
+
+    focus() {}
 
     contains(target: FakeElement) {
         return (
@@ -270,6 +273,7 @@ function createIntegratedHarness() {
     const items = new Map<number, any>();
     const selectedItems: any[] = [];
     const invocations: any[] = [];
+    const openedPreferences: string[] = [];
     const registrations: Array<{
         name: string;
         handler: (event: any) => unknown;
@@ -311,7 +315,11 @@ function createIntegratedHarness() {
                 unregistrations.push([name, handler]);
             },
         },
-        Utilities: { Internal: { openPreferences() {} } },
+        Utilities: {
+            Internal: {
+                openPreferences: (pane: string) => openedPreferences.push(pane),
+            },
+        },
         logError() {},
         Promise: { delay: async () => {} },
     };
@@ -352,7 +360,21 @@ function createIntegratedHarness() {
     };
     const reader = sourceModule(
         "modules/pdf2zhReader.ts",
-        { "../utils/locale": locale },
+        {
+            "../utils/locale": locale,
+            "../../addon/content/readerToolbar.css": {
+                default: fs.readFileSync(
+                    new URL(
+                        "../addon/content/readerToolbar.css",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            },
+            "../../addon/content/icons/favicon@0.5x.svg": {
+                default: "data:image/svg+xml,test-icon",
+            },
+        },
         context,
     );
     const menuFactory = sourceModule(
@@ -388,6 +410,7 @@ function createIntegratedHarness() {
         items,
         selectedItems,
         invocations,
+        openedPreferences,
         registrations,
         unregistrations,
         registeredMenus,
@@ -481,6 +504,71 @@ test("Reader toolbar appends synchronously and routes only its item, output, and
         rerenderedNodes[0].parentElement?.classList.contains("section"),
         true,
     );
+});
+
+test("Reader renders a styled dropdown with a bundled icon and routes all three actions", async () => {
+    const run = createIntegratedHarness();
+    await run.hooks.onStartup();
+    const reader = createReader(73);
+    const document = reader.readerWindow.document;
+    const appendedNodes: FakeElement[] = [];
+    run.registrations[0].handler({
+        reader,
+        doc: document,
+        append: appendReaderSection(
+            document,
+            document.customSections,
+            appendedNodes,
+        ),
+    });
+
+    const stylesheet = document.getElementById(
+        "pdf2zh-reader-toolbar-stylesheet",
+    );
+    assert.equal(stylesheet?.tagName, "style");
+    assert.match(stylesheet.textContent, /-moz-window-dragging:\s*no-drag/);
+    const button = findElementByClass(
+        appendedNodes[0],
+        "pdf2zh-reader-toolbar-button",
+    );
+    const menu = document.getElementById("pdf2zh-reader-menu");
+    assert.ok(button && menu);
+    const icon = findElementByClass(button, "pdf2zh-reader-toolbar-icon");
+    assert.equal(icon?.src, "data:image/svg+xml,test-icon");
+    assert.ok(findElementByClass(button, "pdf2zh-reader-toolbar-chevron"));
+    assert.equal(button.getAttribute("aria-controls"), menu.id);
+    assert.equal(menu.hidden, true);
+
+    const attachment = { id: 73, libraryID: 9 };
+    run.items.set(73, attachment);
+    for (const output of ["dual", "mono"]) {
+        button.click();
+        assert.equal(menu.hidden, false);
+        assert.equal(button.getAttribute("aria-expanded"), "true");
+        const item = findElement(menu, `prefs-menu-reader-${output}`);
+        assert.ok(item);
+        item.click();
+        assert.equal(menu.hidden, true);
+        assert.equal(button.getAttribute("aria-expanded"), "false");
+    }
+    assert.deepEqual(
+        run.invocations.map(({ output, items }) => [output, items[0]]),
+        [
+            ["dual", attachment],
+            ["mono", attachment],
+        ],
+    );
+
+    button.click();
+    const settings = findElement(menu, "prefs-menu-reader-settings");
+    assert.ok(settings);
+    settings.click();
+    assert.deepEqual(run.openedPreferences, ["pdf2zh-pane"]);
+    assert.equal(menu.hidden, true);
+
+    button.click();
+    document.listeners.get("click")?.({ target: document.body });
+    assert.equal(menu.hidden, true);
 });
 
 test("Reader with no resolvable attachment never falls back to selected library items", () => {

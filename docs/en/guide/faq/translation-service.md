@@ -17,7 +17,7 @@ Choose **PDF2zh 2.x** and **SiliconFlow Free**, then leave **Local API pool IDs*
 | Provider returns 429 | Wait for the specified cooldown. Lower Max QPS and Max workers. Check per-minute token and shared account limits. |
 | Service unavailable (HTTP 503) | Check the service status and the availability of upstream accounts. For `queue_timeout`, see the account queue entry below. |
 | Gateway timeout (HTTP 504) | Check the gateway and proxy connection. Once connectivity returns, retry with the same PDF, model and settings and keep **Skip translation cache** off. |
-| Loading a local pool fails | Use the exact address printed by the launcher. Run both parts of 4.2.20 under the same system user, confirm the Server loaded the pool configuration and load the pools again. |
+| Loading a local pool fails | Use the exact address printed by the launcher. Run both parts of 4.2.21 under the same system user, confirm the Server loaded the pool configuration and load the pools again. |
 | Account queue timeout (`queue_timeout`) | Each request waits up to 60 seconds for an account, less if the read timeout is shorter. It stops without an automatic retry. Translate fewer papers at once or try later. A whole paper can take longer. |
 
 After a fatal body translation error, PDF2zh 2.x stops sending queued requests and processes replies already in flight. With caching enabled, validated batches and individual translations can be reused. Changes to the model, glossary or prompt can prevent a cache match.

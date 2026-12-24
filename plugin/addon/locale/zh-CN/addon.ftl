@@ -5,6 +5,7 @@ prefs-title = PDF2zh
 
 prefs-menu-translate-mono = 翻译为单语 PDF
 prefs-menu-translate-dual = 翻译为双语对照 PDF
+prefs-menu-reader-translate = 翻译
 prefs-menu-reader-dual = 双语对照版
 prefs-menu-reader-mono = 纯译文版
 prefs-menu-reader-settings = 设置
