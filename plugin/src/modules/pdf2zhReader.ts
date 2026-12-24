@@ -165,7 +165,11 @@ export class PDF2zhReaderUI {
                 )
                     return;
                 if (reader.type !== "pdf") return;
-                if (!reader._window || reader.itemID == null || !reader._iframeWindow)
+                if (
+                    !reader._window ||
+                    reader.itemID == null ||
+                    !reader._iframeWindow
+                )
                     return;
                 const document = reader._iframeWindow.document;
                 const customSections = document.querySelector(
@@ -202,9 +206,7 @@ export class PDF2zhReaderUI {
             }
             this.records.delete(reader);
             if (
-                !record.root.ownerDocument.querySelector(
-                    `.${this.buttonClass}`,
-                )
+                !record.root.ownerDocument.querySelector(`.${this.buttonClass}`)
             ) {
                 record.root.ownerDocument
                     .getElementById(this.stylesheetId)
@@ -230,7 +232,9 @@ export class PDF2zhReaderUI {
         document.head.append(stylesheet);
     }
 
-    private static getSection(root: HTMLDivElement): HTMLDivElement | undefined {
+    private static getSection(
+        root: HTMLDivElement,
+    ): HTMLDivElement | undefined {
         const parent = root.parentElement;
         return parent?.classList.contains("section")
             ? (parent as HTMLDivElement)

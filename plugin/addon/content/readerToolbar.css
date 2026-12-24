@@ -1,81 +1,83 @@
 #pdf2zh-reader-toolbar {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  color: CanvasText;
-  font: inherit;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    color: CanvasText;
+    font: inherit;
 }
 
 .pdf2zh-reader-toolbar-button {
-  color: inherit;
-  font: inherit;
+    color: inherit;
+    font: inherit;
 }
 
 .pdf2zh-reader-toolbar-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  vertical-align: middle;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    vertical-align: middle;
 }
 
 .pdf2zh-reader-menu {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 1000;
-  min-width: 12rem;
-  padding: 0.25rem;
-  color: CanvasText;
-  background-color: Canvas;
-  border: 1px solid ButtonBorder;
-  border-radius: 0.25rem;
-  font: inherit;
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 1000;
+    min-width: 12rem;
+    padding: 0.25rem;
+    color: CanvasText;
+    background-color: Canvas;
+    border: 1px solid ButtonBorder;
+    border-radius: 0.25rem;
+    font: inherit;
 }
 
 .pdf2zh-reader-menu-item {
-  display: block;
-  width: 100%;
-  padding: 0.375rem 0.625rem;
-  color: inherit;
-  background-color: transparent;
-  border: 0;
-  border-radius: 0.125rem;
-  text-align: start;
-  font: inherit;
-  transition: background-color 120ms ease, color 120ms ease;
+    display: block;
+    width: 100%;
+    padding: 0.375rem 0.625rem;
+    color: inherit;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0.125rem;
+    text-align: start;
+    font: inherit;
+    transition:
+        background-color 120ms ease,
+        color 120ms ease;
 }
 
 .pdf2zh-reader-menu-item:hover {
-  color: HighlightText;
-  background-color: Highlight;
+    color: HighlightText;
+    background-color: Highlight;
 }
 
 .pdf2zh-reader-toolbar-button:focus-visible,
 .pdf2zh-reader-menu-item:focus-visible {
-  outline: 2px solid Highlight;
-  outline-offset: 2px;
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
 }
 
 @media (forced-colors: active) {
-  #pdf2zh-reader-toolbar,
-  .pdf2zh-reader-toolbar-button,
-  .pdf2zh-reader-menu,
-  .pdf2zh-reader-menu-item {
-    forced-color-adjust: auto;
-  }
+    #pdf2zh-reader-toolbar,
+    .pdf2zh-reader-toolbar-button,
+    .pdf2zh-reader-menu,
+    .pdf2zh-reader-menu-item {
+        forced-color-adjust: auto;
+    }
 
-  .pdf2zh-reader-menu {
-    border-color: ButtonText;
-  }
+    .pdf2zh-reader-menu {
+        border-color: ButtonText;
+    }
 
-  .pdf2zh-reader-toolbar-button:focus-visible,
-  .pdf2zh-reader-menu-item:focus-visible {
-    outline-color: Highlight;
-  }
+    .pdf2zh-reader-toolbar-button:focus-visible,
+    .pdf2zh-reader-menu-item:focus-visible {
+        outline-color: Highlight;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pdf2zh-reader-menu-item {
-    transition: none;
-  }
+    .pdf2zh-reader-menu-item {
+        transition: none;
+    }
 }

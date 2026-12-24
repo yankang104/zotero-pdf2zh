@@ -65,8 +65,8 @@ class NativeYKTableTests(unittest.TestCase):
             installed = version("BabelDOC")
         except PackageNotFoundError:
             raise unittest.SkipTest("BabelDOC is not installed") from None
-        if installed != "0.8.2+yk.13":
-            raise unittest.SkipTest("Requires the YK BabelDOC 0.8.2+yk.13 engine")
+        if installed != "0.8.2+yk.14":
+            raise unittest.SkipTest("Requires the YK BabelDOC 0.8.2+yk.14 engine")
 
         from babeldoc.assets import assets
         from babeldoc.format.pdf.high_level import translate

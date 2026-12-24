@@ -1025,7 +1025,8 @@ class JobProgressPopup {
                     }),
                     copyText: `${update.fileName}\n\n${message}`,
                     serverUrl: this.serverUrl,
-                    fallbackAlert: (message) => this.sourceWindow.alert(message),
+                    fallbackAlert: (message) =>
+                        this.sourceWindow.alert(message),
                 });
             if (row) row.details = details;
             if (isConnectionFailure(update.error, true)) {

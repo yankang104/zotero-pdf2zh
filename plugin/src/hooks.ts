@@ -25,17 +25,20 @@ async function onStartup() {
     await Promise.all(
         Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
     );
-    Zotero.Reader.registerEventListener(
-        "renderToolbar",
-        readerToolbarHandler,
-    );
+    Zotero.Reader.registerEventListener("renderToolbar", readerToolbarHandler);
     if (!addon.data.alive) {
-        Zotero.Reader.unregisterEventListener("renderToolbar", readerToolbarHandler);
+        Zotero.Reader.unregisterEventListener(
+            "renderToolbar",
+            readerToolbarHandler,
+        );
         return;
     }
     await PDF2zhReaderUI.attachExistingReaders();
     if (!addon.data.alive) {
-        Zotero.Reader.unregisterEventListener("renderToolbar", readerToolbarHandler);
+        Zotero.Reader.unregisterEventListener(
+            "renderToolbar",
+            readerToolbarHandler,
+        );
         return;
     }
 }
@@ -67,7 +70,10 @@ async function onMainWindowUnload(win: Window): Promise<void> {
 
 function onShutdown(): void {
     addon.data.alive = false;
-    Zotero.Reader.unregisterEventListener("renderToolbar", readerToolbarHandler);
+    Zotero.Reader.unregisterEventListener(
+        "renderToolbar",
+        readerToolbarHandler,
+    );
     PDF2zhReaderUI.removeToolbars();
     for (const win of Zotero.getMainWindows()) {
         win.document.querySelector("#pdf2zh-yk-progress")?.remove();
