@@ -443,9 +443,13 @@ class _ReferenceSplitStrategy:
 
         self.layout_model._split_context = None
         points = self.strategy.determine_split_points(config)
+        if type(self.strategy) is PageCountStrategy:
+            # BabelDOC may combine a sentence-spanning citation into one
+            # oversized point, even when the requested limit is one page.
+            # Re-run the page-count planner so reference fragments can retain
+            # their context across the resulting parts.
+            points = _avoid_reference_splits(config, points, self.strategy.max_pages_per_part)
         if len(points) > 1:
-            if type(self.strategy) is PageCountStrategy:
-                points = _avoid_reference_splits(config, points, self.strategy.max_pages_per_part)
             self.layout_model._split_context = _ReferenceContext()
         return points
 
