@@ -2,11 +2,11 @@
 
 在 Zotero 里右键一篇论文，就能把译文存到原文旁边。想逐段核对，选**双语对照**，左边读原文，右边看译文。想在平板上只读中文，选**单语 PDF**。原文会保留。
 
-**4.2.21**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.21/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.21/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
+**4.2.22**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.22/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.22/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
 
 ![同一页左边是英文原文，右边是中文译文](docs/public/yk/bilingual.png)
 
-4.2.21 修复了 Zotero PDF 阅读器里翻译按钮的图标和下拉菜单，可直接将当前 PDF 翻译为双语对照版或纯译文版。BabelDOC 会在本地保护参考文献作者信息，并修正表格边缘字形归属。引擎和服务包按兼容的版本与校验值下载。
+4.2.22 修正了公式随翻译段落错位和被拆分的问题。行内公式作为整体占位内容随原段落翻译，独立公式和图片保留在原页位置，译文采用两端对齐。更新配套引擎以支持公式占位内容完整回放。
 
 ## 翻译第一篇论文
 
@@ -47,7 +47,7 @@ Windows x64 用户下载上面两个文件就够了。插件负责把译文放�
 - **能连接，翻译却失败**　连接成功只说明插件能访问服务端。用自己的 API 时，检查[模型、密钥和额度](docs/zh/guide/faq/translation-service.md)。
 - **翻译完成却找不到附件**　先看「打开网页监控 → 翻译历史」，有成品可以直接下载。重新翻译可能再次计费。
 
-[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.21 更新说明](docs/releases/v4.2.21.md)
+[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.22 更新说明](docs/releases/v4.2.22.md)
 
 ## 项目与来源
 
