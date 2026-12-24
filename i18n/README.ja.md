@@ -1,4 +1,4 @@
-# Zotero PDF2zh (YK) 4.2.20
+# Zotero PDF2zh (YK) 4.2.21
 
 Zotero で原文 PDF を右クリックすると、対訳版または翻訳版が同じ文献の添付ファイルに追加されます。
 
@@ -6,7 +6,7 @@ Zotero で原文 PDF を右クリックすると、対訳版または翻訳版�
 
 ## Windows x64 へのインストール
 
-[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.20/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.20/server.zip) · [v4.2.20](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.20)
+[Zotero XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.21/zotero-pdf-2-zh.xpi) · [Server ZIP](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.21/server.zip) · [v4.2.21](https://github.com/yankang104/zotero-pdf2zh/releases/tag/v4.2.21)
 
 1. [Zotero](https://www.zotero.org/download/) の「ツール → プラグイン」で歯車をクリックし、「ファイルからインストール」で `zotero-pdf-2-zh.xpi` を選びます。XPI は展開しません。
 2. `server.zip` を書き込み可能な新しいフォルダーにすべて展開します。**`server/Start-Server-Windows.cmd`** をダブルクリックし、「翻译环境已就绪」（準備完了）と表示されるまで待ちます。翻訳中はウィンドウを開いたままにします。

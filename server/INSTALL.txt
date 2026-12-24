@@ -1,4 +1,4 @@
-Zotero PDF2zh (YK) 4.2.20 · Windows x64
+Zotero PDF2zh (YK) 4.2.21 · Windows x64
 
 1. 打开 Zotero，进入「工具 → 插件」，点齿轮，选「从文件安装插件」。
    选中 zotero-pdf-2-zh.xpi，按提示完成安装。XPI 不用解压。
@@ -22,7 +22,7 @@ Zotero PDF2zh (YK) 4.2.20 · Windows x64
 若连接失败，在「设置 → PDF2zh → 服务连接」填写启动窗口显示的地址，点击「检查连接」。
 仍有问题请提供版本和第一条脱敏错误，切勿公开密钥、配置或私人文献。
 
-安装说明与其他平台  https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.20/docs/zh/guide/installation.md
+安装说明与其他平台  https://github.com/yankang104/zotero-pdf2zh/blob/v4.2.21/docs/zh/guide/installation.md
 问题反馈  https://github.com/yankang104/zotero-pdf2zh/issues
 YK 版由 yankang104 维护，基于 guaguastandup/zotero-pdf2zh，沿用 GNU AGPLv3。
-源码  https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.20
+源码  https://github.com/yankang104/zotero-pdf2zh/tree/v4.2.21

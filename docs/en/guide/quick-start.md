@@ -1,6 +1,6 @@
-# Zotero PDF2zh (YK) 4.2.20 on Windows x64
+# Zotero PDF2zh (YK) 4.2.21 on Windows x64
 
-[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.20/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.20/server.zip)
+[Download the XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.21/zotero-pdf-2-zh.xpi) · [Download server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.21/server.zip)
 
 1. In [Zotero Desktop](https://www.zotero.org/download/), open **Tools → Plugins**. Click the gear, choose **Install Plugin From File** and select `zotero-pdf-2-zh.xpi` without extracting it.
 2. Extract all of `server.zip` into a new writable folder. Double-click **`server/Start-Server-Windows.cmd`** and keep the window open. Wait for **翻译环境已就绪** (ready).

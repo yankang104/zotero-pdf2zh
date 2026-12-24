@@ -5,6 +5,7 @@ prefs-title = PDF2zh
 
 prefs-menu-translate-mono = Translate to Monolingual PDF
 prefs-menu-translate-dual = Translate to Bilingual PDF
+prefs-menu-reader-translate = Translate
 prefs-menu-reader-dual = Bilingual PDF
 prefs-menu-reader-mono = Translated PDF
 prefs-menu-reader-settings = Settings

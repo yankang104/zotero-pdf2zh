@@ -1,6 +1,6 @@
 # Python 依赖测试基线
 
-YK v4.2.20 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
+YK v4.2.21 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式都从 `server/config/venv.json.example` 读取以下翻译引擎版本。
 
 | 环境 | 关键依赖 |
 | --- | --- |
