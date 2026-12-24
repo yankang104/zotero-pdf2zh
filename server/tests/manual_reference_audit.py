@@ -5,7 +5,6 @@ writes use a temporary profile. Supply your own PDF; generated text is NOT a
 real translation. The resulting report records translation and glossary inputs.
 """
 import argparse
-import ast
 import json
 import os
 import re
@@ -33,7 +32,7 @@ def compact(value):
 
 
 def reference_translation(match):
-    parts = re.split(r'(<[^<>]+>|\{v\d+\})', match[2])
+    parts = re.split(r'(\{\d+:[^{}]+\}|<[^<>]+>)', match[2])
     for index in range(0, len(parts), 2):
         parts[index] = re.sub(
             r'[A-Za-z][A-Za-z -]*',
@@ -104,8 +103,7 @@ def main():
                     if '## Here is the input:' in text:
                         items = json.loads(text.split('## Here is the input:')[-1])
                         for item in items:
-                            if hint := item.get('formula_placeholders_hint'):
-                                self.formulas.extend(ast.literal_eval(hint).values())
+                            self.formulas.extend(re.findall(r'\{\d+:([^{}]+)\}', item['input']))
                         return json.dumps([{'id': item['id'], 'output': self.do_translate(item['input'])}
                                            for item in items], ensure_ascii=False)
                     if 'Now translate the following text:' in text:
@@ -129,7 +127,6 @@ def main():
                 capture_stages=args.capture_stages, qps=10000, pool_max_workers=4,
                 term_pool_max_workers=4, use_rich_pbar=False, skip_scanned_detection=True,
                 auto_extract_glossary=not args.no_terms, disable_same_text_fallback=True,
-                add_formula_placehold_hint=bool(args.expect_formula),
                 translate_references=not args.native,
             )
             try:
@@ -145,10 +142,10 @@ def main():
                       'fragment_count': getattr(model, 'fragment_count', 0),
                       'entry_inputs': entry_inputs,
                       'translation_inputs': translator.inputs, 'term_inputs': translator.terms,
-                      'formula_hints': translator.formulas}
+                      'formula_values': translator.formulas}
             (output / 'audit.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
             for expected in args.expect_formula:
-                assert any(compact(expected) in compact(hint) for hint in translator.formulas), (
+                assert any(compact(expected) in compact(value) for value in translator.formulas), (
                     f'Formula {expected!r} did not reach the translator as one placeholder'
                 )
             if args.expect_entries is not None or args.expect_text:
