@@ -538,6 +538,16 @@ test("Reader renders a styled dropdown with a bundled icon and routes all three 
     assert.ok(findElementByClass(button, "pdf2zh-reader-toolbar-chevron"));
     assert.equal(button.getAttribute("aria-controls"), menu.id);
     assert.equal(menu.hidden, true);
+    assert.deepEqual(
+        menu.children.map((item) =>
+            typeof item === "string" ? item : item.textContent,
+        ),
+        [
+            "prefs-menu-reader-mono",
+            "prefs-menu-reader-dual",
+            "prefs-menu-reader-settings",
+        ],
+    );
 
     const attachment = { id: 73, libraryID: 9 };
     run.items.set(73, attachment);
