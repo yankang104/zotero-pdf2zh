@@ -261,7 +261,10 @@
 .pdf2zh-journal .journal-target .journal-pair {
     --code-width: min(32%, 4.9em);
 }
-.pdf2zh-journal .journal-field:is(.pdf1x-config, .pdf2x-config) .journal-pair {
+.pdf2zh-journal .journal-service {
+    grid-column: 1 / -1;
+}
+.pdf2zh-journal .journal-service .journal-pair {
     --code-width: min(43%, 7.5em);
 }
 .pdf2zh-journal .journal-pair input {

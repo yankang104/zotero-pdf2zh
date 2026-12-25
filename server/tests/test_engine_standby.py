@@ -98,7 +98,7 @@ def test_standby_never_inherits_job_settings_or_api_credentials(monkeypatch):
 ])
 def test_layout_scope_is_derived_from_local_pdf(tmp_path, monkeypatch, library, ignore, origin, remote, enabled):
     monkeypatch.setattr(server, 'output_folder', str(tmp_path))
-    service = server.PDFTranslator(SimpleNamespace(enable_venv=False, port=0, wenyi_data_dir=tmp_path / 'wenyi'))
+    service = server.PDFTranslator(SimpleNamespace(enable_venv=False, port=0))
     data = {'engine': 'pdf2zh_next', 'fileName': 'a.pdf', 'next_service': 'bing',
             'layoutLibraryId': library, 'ignoreCache': ignore, 'fileContent': base64.b64encode(b'original').decode()}
     with service.app.test_request_context('/translate', json=data, headers={'Origin': origin} if origin else {},
@@ -114,7 +114,7 @@ def test_layout_scope_is_derived_from_local_pdf(tmp_path, monkeypatch, library, 
 @pytest.mark.parametrize('configured', [False, True])
 def test_ordinary_next_job_does_not_receive_pool_layout_lock(tmp_path, monkeypatch, configured):
     monkeypatch.setattr(server, 'output_folder', str(tmp_path))
-    service = server.PDFTranslator(SimpleNamespace(enable_venv=False, port=0, wenyi_data_dir=tmp_path / 'wenyi'))
+    service = server.PDFTranslator(SimpleNamespace(enable_venv=False, port=0))
     if configured:
         service.account_pools = SimpleNamespace(layout_concurrency=1)
     data = {

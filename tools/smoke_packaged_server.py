@@ -35,11 +35,7 @@ def smoke(root, expected_version):
     settings = fixture / 'config/translate_engine_model.py'
     settings.write_text('class OpenAICompatibleSettings:\n    pass\n', encoding='utf-8')
     server.prepare_path()
-    options = SimpleNamespace(
-        enable_venv=False, wenyi_data_dir=root / 'wenyi-data',
-        wenyi_cache_dir=root / 'wenyi-cache',
-    )
-    translator = server.PDFTranslator(options)
+    translator = server.PDFTranslator(SimpleNamespace(enable_venv=False))
     buffer = io.BytesIO()
     writer = PdfWriter()
     writer.add_blank_page(width=160, height=120)
@@ -54,39 +50,37 @@ def smoke(root, expected_version):
         return translator._complete_job_files(task_id, [result], 'done', config)
 
     translator._execute_translate_job = translate_offline
-    try:
-        with translator.app.test_client() as client:
-            with client.get('/health') as health:
-                body = health.get_json()
-                if (health.status_code != 200 or body['version'] != expected_version
-                        or body['llmApiProtocols'] != ['openai-compatible']):
-                    raise RuntimeError('Packaged /health did not report its stock capabilities')
-            settings.write_text(
-                'class OpenAICompatibleSettings:\n    openai_compatible_api_protocol: str | None = None\n',
-                encoding='utf-8',
-            )
-            with client.get('/health') as health:
-                protocols = health.get_json()['llmApiProtocols']
-                if health.status_code != 200 or set(protocols) != {
-                    'openai-compatible', 'openai-responses', 'anthropic-messages',
-                }:
-                    raise RuntimeError('Packaged /health did not report the selected runtime protocols')
-            with client.post('/translate', json={
-                'engine': 'pdf2zh_next', 'next_service': 'bing',
-                'fileName': 'release-smoke.pdf', 'mono': True, 'dual': False,
-                'fileContent': base64.b64encode(pdf).decode('ascii'),
-            }) as submitted:
-                body = submitted.get_json()
-                if submitted.status_code != 200 or body.get('status') != 'success':
-                    raise RuntimeError(f'Packaged /translate returned HTTP {submitted.status_code}')
-                artifacts = body['fileList']
-                if len(artifacts) != 1:
-                    raise RuntimeError(f'Expected one translated PDF, received {len(artifacts)}')
-            with client.get('/translatedFile/' + quote(artifacts[0], safe='')) as downloaded:
-                if downloaded.status_code != 200 or downloaded.data != pdf:
-                    raise RuntimeError('The packaged Server could not return the translated PDF')
-    finally:
-        translator.wenyi.close()
+    with translator.app.test_client() as client:
+        with client.get('/health') as health:
+            body = health.get_json()
+            if (health.status_code != 200 or body['version'] != expected_version
+                    or body['engines'] != ['pdf2zh_next']
+                    or body['llmApiProtocols'] != ['openai-compatible']):
+                raise RuntimeError('Packaged /health did not report its stock capabilities')
+        settings.write_text(
+            'class OpenAICompatibleSettings:\n    openai_compatible_api_protocol: str | None = None\n',
+            encoding='utf-8',
+        )
+        with client.get('/health') as health:
+            protocols = health.get_json()['llmApiProtocols']
+            if health.status_code != 200 or set(protocols) != {
+                'openai-compatible', 'openai-responses', 'anthropic-messages',
+            }:
+                raise RuntimeError('Packaged /health did not report the selected runtime protocols')
+        with client.post('/translate', json={
+            'engine': 'pdf2zh_next', 'next_service': 'bing',
+            'fileName': 'release-smoke.pdf', 'mono': True, 'dual': False,
+            'fileContent': base64.b64encode(pdf).decode('ascii'),
+        }) as submitted:
+            body = submitted.get_json()
+            if submitted.status_code != 200 or body.get('status') != 'success':
+                raise RuntimeError(f'Packaged /translate returned HTTP {submitted.status_code}')
+            artifacts = body['fileList']
+            if len(artifacts) != 1:
+                raise RuntimeError(f'Expected one translated PDF, received {len(artifacts)}')
+        with client.get('/translatedFile/' + quote(artifacts[0], safe='')) as downloaded:
+            if downloaded.status_code != 200 or downloaded.data != pdf:
+                raise RuntimeError('The packaged Server could not return the translated PDF')
     print('Packaged Server passed offline health, submission, and download')
 
 

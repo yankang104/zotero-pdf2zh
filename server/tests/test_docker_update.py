@@ -140,9 +140,9 @@ import os
 from utils.config import Config
 from utils.glossary_upload import temporary_glossary
 root = Path(os.environ['TMPDIR'])
-source = root / 'source.json'
-source.write_text('{"translators": []}')
-config = Config({'engine': 'pdf2zh', 'service': 'google'})
+source = root / 'source.toml'
+source.write_text('[google_detail]')
+config = Config({'engine': 'pdf2zh_next', 'next_service': 'google'})
 with config.runtime_config_file(str(source)) as path:
     config_path = Path(path)
     assert config_path.is_relative_to(root)

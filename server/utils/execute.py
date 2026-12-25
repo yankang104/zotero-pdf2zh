@@ -232,15 +232,11 @@ MAIN_PROGRESS_RE = re.compile(
 # Match step-like lines where only status message should be updated
 STEP_PROGRESS_RE = re.compile(r"(.+?)\(\d+/\d+\)\s+.*?(\d+)/(\d+)")
 
-# Legacy pdf2zh (1.x) progress format
-LEGACY_PROGRESS_RE = re.compile(r"(?:translate|Running|Parse).*?(\d+)/(\d+)", re.IGNORECASE)
-
 # Strip ANSI sequences before regex matching
 ANSI_ESCAPE = re.compile(r"(?:\x1B[@-_]|[\x80-\x9F])[0-?]*[ -/]*[@-~]")
 
 
-# 🌟 新增：专门针对 pdf2zh (tqdm) 进度条的精准捕获！
-# 特征：匹配竖线 "|" 加上 " 3/17 [" 这样的格式
+# Some Next subprocesses report progress with tqdm.
 PDF2ZH_TQDM_RE = re.compile(r"\|\s*(\d+)/(\d+)\s+\[")
 
 def _windows_visible_console_size():
@@ -517,12 +513,6 @@ def _parse_progress(text, task_id, *, update_task=None):
             })
             return True
 
-    match = LEGACY_PROGRESS_RE.search(clean)
-    if match:
-        curr, total = int(match.group(1)), int(match.group(2))
-        if total > 0:
-            report(task_id, {"progress": int(curr / total * 100), "status": "running"})
-        return True
     return False
 
 

@@ -145,6 +145,7 @@ function setup() {
     });
     const hooks = load("../src/hooks.ts", {
         "./modules/pdf2zh": factory,
+        "./modules/responsesBridge": { closeResponsesBridges() {} },
         "./modules/pdf2zhHelper": {
             PDF2zhHelperFactory: {
                 processWorker: (output: string) => commands.push(output),

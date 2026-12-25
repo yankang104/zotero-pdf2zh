@@ -23,7 +23,6 @@ goto parse
 
 :main
 where conda >nul 2>&1 || (echo 请先安装 conda 并加入 PATH。& exit /b 1)
-call :create_env zotero-pdf2zh-venv pdf2zh || goto failed
 call :create_env zotero-pdf2zh-next-venv pdf2zh_next || goto failed
 del /q "%REQFILE%"
 echo conda 环境创建并安装完成！

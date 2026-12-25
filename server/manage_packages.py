@@ -82,25 +82,16 @@ def doctor(engine: str, env_tool: str) -> bool:
         for name, version in versions.items():
             print(f"  {name:14s} {version or 'NOT INSTALLED'}")
 
-        compatible = True
-        if engine == "pdf2zh_next":
-            version = versions.get("bitstring")
-            compatible = bool(
-                version and SpecifierSet(">=4.3.0,<5").contains(version)
-            )
-            if compatible:
-                print(f"✅ bitstring {version} 满足 >=4.3.0,<5")
-            else:
-                print(f"❌ bitstring {version or '未安装'} 不满足 >=4.3.0,<5")
+        version = versions.get("bitstring")
+        compatible = bool(version and SpecifierSet(">=4.3.0,<5").contains(version))
+        if compatible:
+            print(f"✅ bitstring {version} 满足 >=4.3.0,<5")
+        else:
+            print(f"❌ bitstring {version or '未安装'} 不满足 >=4.3.0,<5")
 
         healthy, reason = managed_runtime_health(engine, python_path)
         if healthy:
-            if engine == "pdf2zh_next":
-                print("✅ 运行时依赖检查通过（包括 bitstring.BitStream 导入与构造）")
-            elif engine == "wenyi":
-                print("ℹ️ Wenyi 不运行额外运行时检查；启动错误由 CLI/bridge 报告。")
-            else:
-                print("✅ 旧引擎基本环境检查通过（未运行 Next 专用 BitStream 探测）")
+            print("✅ 运行时依赖检查通过（包括 bitstring.BitStream 导入与构造）")
         else:
             print(f"❌ 运行时依赖检查失败: {reason}")
 

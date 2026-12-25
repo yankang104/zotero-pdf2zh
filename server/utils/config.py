@@ -3,7 +3,6 @@
 # zotero-pdf2zh
 import json, toml
 import os
-import shutil
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,7 +10,6 @@ from urllib.parse import urlsplit
 from utils.table_mode import parse_table_mode, validate_table_runtime
 
 from utils.config_map import (
-    pdf2zh_config_map,
     pdf2zh_next_config_map,
     pdf2zh_next_service_aliases,
 )
@@ -22,14 +20,11 @@ from utils.deepseek_thinking import (
     remove_stale_thinking_fields,
     validate_winexe_runtime_if_selected,
 )
-from utils.wenyi_settings import WENYI_MODEL, normalize_wenyi_options, wenyi_api_key
 from utils.logging_setup import get_logger
 
 logger = get_logger("config")
 
-pdf2zh = 'pdf2zh'
 pdf2zh_next = 'pdf2zh_next'
-wenyi = 'wenyi'
 
 NATIVE_API_PROTOCOLS = ('openai-responses', 'anthropic-messages')
 CUSTOM_API_PROTOCOLS = ('openai-compatible', *NATIVE_API_PROTOCOLS)
@@ -92,10 +87,6 @@ def resolve_pdf2zh_next_service(service, api_type=None):
     return pdf2zh_next_service_aliases.get(service, service)
 
 
-def resolve_pdf2zh_service(service, api_type=None):
-    return "openailiked" if api_type == "openai-compatible" else service
-
-
 _CLEARED_PLACEHOLDERS = {'', 'null', 'none'}
 
 
@@ -110,42 +101,28 @@ def clear_saved_credential(config_file, engine, service):
     """清除配置文件里某个服务保存的 API Key。
 
     请求里不带 llm_api 时 server 会复用配置文件上次保存的 Key；插件删除某条
-    LLM API 配置后调用这里，把该服务残留在 config.json / config.toml 里的 Key
+    LLM API 配置后调用这里，把该服务残留在 config.toml 里的 Key
     改回占位值，避免用户以为已删除却仍在扣费。
     返回 True 表示确实清掉了一个非空 Key。
     """
     if not config_file:
         return False
-    if engine == pdf2zh:
-        config_map = pdf2zh_config_map.get(service) or {}
-    elif engine == pdf2zh_next:
-        service = resolve_pdf2zh_next_service(service)
-        config_map = pdf2zh_next_config_map.get(service) or {}
-    else:
+    if engine != pdf2zh_next:
         return False
+    service = resolve_pdf2zh_next_service(service)
+    config_map = pdf2zh_next_config_map.get(service) or {}
     mapped_key = config_map.get('apiKey')
     if not mapped_key:
         return False
 
     try:
         with open(config_file, 'r', encoding='utf-8') as f:
-            config = json.load(f) if engine == pdf2zh else toml.load(f)
+            config = toml.load(f)
     except FileNotFoundError:
         return False
 
-    if engine == pdf2zh:
-        container = None
-        for translator in config.get('translators') or []:
-            if isinstance(translator, dict) and translator.get('name') == service:
-                envs = translator.get('envs')
-                if not isinstance(envs, dict):
-                    envs = translator['envs'] = {}
-                container = envs
-                break
-        placeholder = ''
-    else:
-        container = config.get(f'{service}_detail')
-        placeholder = 'null'
+    container = config.get(f'{service}_detail')
+    placeholder = 'null'
 
     if not isinstance(container, dict) or _is_cleared_value(container.get(mapped_key)):
         return False
@@ -155,10 +132,7 @@ def clear_saved_credential(config_file, engine, service):
     try:
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=Path(config_file).parent, delete=False) as f:
             temporary = f.name
-            if engine == pdf2zh:
-                json.dump(config, f, indent=4, ensure_ascii=False)
-            else:
-                toml.dump(config, f)
+            toml.dump(config, f)
         os.replace(temporary, config_file)
     finally:
         if temporary and os.path.exists(temporary):
@@ -287,9 +261,9 @@ def _integer_field(data, name, default, minimum, maximum=None):
 
 class Config:
     def __init__(self, request_data):
-        self.engine = request_data.get('engine', 'pdf2zh')
-        if self.engine not in [pdf2zh, pdf2zh_next, wenyi]:
-            raise ValueError("Unsupported translation engine")
+        self.engine = request_data.get('engine', pdf2zh_next)
+        if self.engine != pdf2zh_next:
+            raise ValueError("此版本仅支持 pdf2zh_next，请使用配套插件。")
 
         raw_api = request_data.get('llm_api') or {}
         if not isinstance(raw_api, dict):
@@ -299,19 +273,12 @@ class Config:
             raise ValueError("不支持的 LLM API 接口类型。")
         custom_api = self.api_type in CUSTOM_API_PROTOCOLS
 
-        if self.engine == wenyi:
-            self.service = 'deepseek'
-            self.wenyi_options = normalize_wenyi_options(request_data.get('wenyi', {}))
-        else:
-            default_service = 'bing' if self.engine == pdf2zh else 'siliconflowfree'
-            service = request_data.get('service')
-            if self.engine == pdf2zh_next:
-                service = request_data.get('next_service') or service
-            self.service = (
-                service if isinstance(service, str) and service.strip()
-                and (custom_api or len(service) >= 3)
-                else default_service
-            )
+        service = request_data.get('next_service') or request_data.get('service')
+        self.service = (
+            service if isinstance(service, str) and service.strip()
+            and (custom_api or len(service) >= 3)
+            else 'siliconflowfree'
+        )
 
         self.sourceLang = request_data.get('sourceLang', 'en')
         if self.sourceLang in [None, ''] or len(self.sourceLang) < 2:
@@ -328,14 +295,6 @@ class Config:
         if self.skip_last_pages < 0:
             self.skip_last_pages = 0
 
-        self.thread_num = request_data.get('threadNum', 8)
-        try: 
-            self.thread_num = int(self.thread_num)
-            if self.thread_num < 1:
-                self.thread_num = 8
-        except (ValueError, TypeError):
-            self.thread_num = 8
-        
         self.qps = _integer_field(request_data, 'qps', 4, 1)
         self.pool_size = _integer_field(request_data, 'poolSize', 0, 0, 1000)
 
@@ -345,20 +304,15 @@ class Config:
         self.pdf_white_margin = int(request_data.get('pdf_white_margin', 0))
 
         self.mono = stringToBoolean(request_data.get('mono', True))
-        self.dual = stringToBoolean(request_data.get('dual', self.engine != wenyi))
+        self.dual = stringToBoolean(request_data.get('dual', True))
         self.mono_cut = stringToBoolean(request_data.get('mono_cut', False))
         self.dual_cut = stringToBoolean(request_data.get('dual_cut', False))
         self.crop_compare = stringToBoolean(request_data.get('crop_compare', False))
         self.compare = stringToBoolean(request_data.get('compare', False))
-        # pdf2zh 1.x
-        self.babeldoc = stringToBoolean(request_data.get('babeldoc', False))
-        self.skip_font_subsets = stringToBoolean(request_data.get('skipSubsetFonts', False))
-        self.font_file = request_data.get('fontFile', '') # pdf2zh 对应的字体路径
-        # pdf2zh 2.x
         self.font_family = request_data.get('fontFamily', 'auto') # pdf2zh_next对应的字体选择
         self.typography = None
         styles = request_data.get('typography')
-        if self.engine == pdf2zh_next and styles is not None:
+        if styles is not None:
             if styles == '':
                 styles = {}
             if isinstance(styles, str):
@@ -382,7 +336,7 @@ class Config:
         self.translate_table_text = stringToBoolean(request_data.get('translateTableText', False))
         extra = raw_api.get('extraData') or {}
         requested_math = request_data.get('mathCompatibility', extra.get('mathCompatibility', False) if isinstance(extra, dict) else False)
-        self.math_compatibility = stringToBoolean(requested_math) and self.engine == pdf2zh_next
+        self.math_compatibility = stringToBoolean(requested_math)
         self.table_mode = parse_table_mode(request_data.get('tableMode'))
         validate_table_runtime(self.table_mode, engine=self.engine)
         if self.table_mode is not None:
@@ -391,24 +345,16 @@ class Config:
         self.only_include_translated_page = stringToBoolean(request_data.get('onlyIncludeTranslatedPage', False))
 
         raw_api = dict(raw_api)
-        for field in (() if self.engine == wenyi else ('apiKey', 'apiUrl', 'model')):
+        for field in ('apiKey', 'apiUrl', 'model'):
             if raw_api.get(field) is None:
                 raw_api[field] = ''
             if not isinstance(raw_api[field], str):
                 raise ValueError(f"LLM API 的 {field} 必须是文本。")
-        if self.api_type in NATIVE_API_PROTOCOLS and self.engine != pdf2zh_next:
-            raise ValueError("Responses 和 Messages 协议需要 pdf2zh_next 引擎。")
         if self.api_type in NATIVE_API_PROTOCOLS and not raw_api['apiKey'].strip():
             raise ValueError("请填写自定义服务的 API Key。")
         self.replace_api_config = raw_api.get('configMode') == 'replace'
-        self.engine_service = (
-            resolve_pdf2zh_service(self.service, self.api_type)
-            if self.engine == pdf2zh else
-            resolve_pdf2zh_next_service(self.service, self.api_type)
-        )
+        self.engine_service = resolve_pdf2zh_next_service(self.service, self.api_type)
         if custom_api:
-            if self.engine == wenyi:
-                raise ValueError("Wenyi 使用 DeepSeek 配置。")
             if not self.replace_api_config:
                 raise ValueError("自定义服务需要完整配置，请更新插件并重新保存服务。")
             url = urlsplit(str(raw_api.get('apiUrl') or '').strip())
@@ -416,32 +362,23 @@ class Config:
                 raise ValueError("请为自定义服务填写有效的 HTTP(S) API URL。")
             if not str(raw_api.get('model') or '').strip():
                 raise ValueError("请为自定义服务填写模型名称。")
-        known = pdf2zh_config_map if self.engine == pdf2zh else pdf2zh_next_config_map
-        if self.engine != wenyi and self.engine_service not in {*known, 'bing', 'google', 'argos'}:
+        if self.engine_service not in {*pdf2zh_next_config_map, 'bing', 'google'}:
             raise ValueError("未知的翻译服务，请在插件中将自定义服务保存为 OpenAI-compatible 接口。")
         logger.info("Translation engine=%s, qps=%s", self.engine, self.qps)
 
-        if self.engine == wenyi:
-            # Keep the key in request memory only; ignore all provider overrides.
-            self.llm_api = {
-                'model': WENYI_MODEL,
-                'apiKey': wenyi_api_key(request_data.get('llm_api')),
-            }
-        else:
-            self.llm_api = {
-                'apiKey': raw_api.get('apiKey', ''),
-                'apiUrl': raw_api.get('apiUrl', ''),
-                'model': raw_api.get('model', ''),
-                'threadnum': raw_api.get('threadNum', self.thread_num), # TODO, 为每个服务单独配置线程数, 暂时不实现
-                'extraData': raw_api.get('extraData', {})
-            }
+        self.llm_api = {
+            'apiKey': raw_api.get('apiKey', ''),
+            'apiUrl': raw_api.get('apiUrl', ''),
+            'model': raw_api.get('model', ''),
+            'extraData': raw_api.get('extraData', {})
+        }
         # 面向用户的提示（会随任务信息返回给插件展示）
         self.warnings = []
         self.failover_names = []
         self.failover_pool = []
         if request_data.get('llm_failover') is True:
             backups = request_data.get('llm_fallbacks', [])
-            if self.engine != pdf2zh_next or not isinstance(backups, list) or raw_api.get('service') != self.service:
+            if not isinstance(backups, list) or raw_api.get('service') != self.service:
                 raise ValueError('自动切换要求使用 Next 引擎并指定匹配的主服务。')
             if backups:
                 for api in (raw_api, *backups):
@@ -454,7 +391,7 @@ class Config:
                 self.warnings.append('暂无可用备用服务，本次只使用主服务。')
         # In failover mode each provider has its own allowance, including the primary.
         self.rpm = 0 if self.failover_pool else _provider_rpm(
-            raw_api, self.engine_service if self.engine == pdf2zh_next else None
+            raw_api, self.engine_service
         )
         self.requires_rpm = bool(self.rpm or any('rpm' in entry for entry in self.failover_pool))
 
@@ -472,37 +409,19 @@ class Config:
             return None
 
         service = self.engine_service
-        if self.engine == pdf2zh:
-            config_map = pdf2zh_config_map.get(service, {})
-            mapped_key = config_map.get('apiKey')
-            if not mapped_key:
-                return None
-            try:
-                with open(config_file, 'r', encoding='utf-8') as f:
-                    saved_config = json.load(f)
-            except (OSError, ValueError):
-                return None
-            saved_key = ''
-            for translator in saved_config.get('translators') or []:
-                if isinstance(translator, dict) and translator.get('name') == service:
-                    envs = translator.get('envs')
-                    if isinstance(envs, dict):
-                        saved_key = envs.get(mapped_key) or ''
-                    break
-        else:
-            service = resolve_pdf2zh_next_service(service)
-            config_map = pdf2zh_next_config_map.get(service, {})
-            mapped_key = config_map.get('apiKey')
-            if not mapped_key:
-                return None
-            try:
-                with open(config_file, 'r', encoding='utf-8') as f:
-                    saved_config = toml.load(f)
-            except (OSError, ValueError):
-                return None
-            detail = saved_config.get(f'{service}_detail')
-            saved_key = detail.get(mapped_key) if isinstance(detail, dict) else ''
-            saved_key = saved_key or ''
+        service = resolve_pdf2zh_next_service(service)
+        config_map = pdf2zh_next_config_map.get(service, {})
+        mapped_key = config_map.get('apiKey')
+        if not mapped_key:
+            return None
+        try:
+            with open(config_file, 'r', encoding='utf-8') as f:
+                saved_config = toml.load(f)
+        except (OSError, ValueError):
+            return None
+        detail = saved_config.get(f'{service}_detail')
+        saved_key = detail.get(mapped_key) if isinstance(detail, dict) else ''
+        saved_key = saved_key or ''
 
         if not isinstance(saved_key, str):
             return None
@@ -528,258 +447,171 @@ class Config:
         prefix = f'pdf2zh-config-{lease.task_id}-' if lease else 'pdf2zh-config-'
         with tempfile.TemporaryDirectory(prefix=prefix) as directory:
             path = Path(directory) / Path(source_file).name
-            if self.engine == pdf2zh_next:
-                # Send the legacy watermark preference in the child environment.
-                # A runtime which dropped that field must not see it in its TOML.
-                # Pool jobs start clean, including term engines and saved credentials.
-                settings = {} if getattr(self, 'pool_plan', None) else toml.load(str(source_file))
-                pdf = settings.get('pdf', {})
-                pdf.pop('watermark_output_mode', None)
-                settings.get('basic', {}).pop('translation_report', None)
-                settings.get('basic', {}).pop('llm_failover_file', None)
-                if self.failover_pool:
-                    # Never inherit a saved provider, key, or term engine from the server.
-                    settings = {k: v for k, v in settings.items() if k in ('translation', 'pdf', 'basic')}
-                    path.with_name('providers.json').write_text(
-                        json.dumps(self.failover_pool, allow_nan=False), encoding='utf-8')
-                with path.open('w', encoding='utf-8') as stream:
-                    toml.dump(settings, stream)
-            else:
-                shutil.copyfile(source_file, path)
+            # Send the legacy watermark preference in the child environment.
+            # A runtime which dropped that field must not see it in its TOML.
+            # Pool jobs start clean, including term engines and saved credentials.
+            settings = {} if getattr(self, 'pool_plan', None) else toml.load(str(source_file))
+            pdf = settings.get('pdf', {})
+            pdf.pop('watermark_output_mode', None)
+            settings.get('basic', {}).pop('translation_report', None)
+            settings.get('basic', {}).pop('llm_failover_file', None)
+            if self.failover_pool:
+                # Never inherit a saved provider, key, or term engine from the server.
+                settings = {k: v for k, v in settings.items() if k in ('translation', 'pdf', 'basic')}
+                path.with_name('providers.json').write_text(
+                    json.dumps(self.failover_pool, allow_nan=False), encoding='utf-8')
+            with path.open('w', encoding='utf-8') as stream:
+                toml.dump(settings, stream)
             self.update_config_file(str(path))
             yield str(path)
 
     def update_config_file(self, config_file):
         service = self.engine_service
-        engine = self.engine
-        if engine == pdf2zh:
-            # 更新llm api config
-            config_map = pdf2zh_config_map.get(service, {})
-            with open(config_file, 'r', encoding='utf-8') as f:
-                old_config = json.load(f)
+        service = resolve_pdf2zh_next_service(service)
+        config_map = pdf2zh_next_config_map.get(service, {})
+        with open(config_file, 'r', encoding='utf-8') as f:
+            old_config = toml.load(f)
 
-            new_config = old_config.copy()
-            if self.replace_api_config:
-                for entry in new_config.get('translators', []):
-                    if entry.get('name') == service:
-                        entry['envs'] = {}
+        if self.replace_api_config:
+            old_config[f'{service}_detail'] = {}
 
-            # 更新字体
-            if os.path.exists(self.font_file):
-                new_config['NOTO_FONT_PATH'] = self.font_file
-                logger.info("✏️ 更新字体路径: %s", self.font_file)
+        if service == 'openai':
+            validate_openai_none(self.llm_api, old_config)
 
-            if not config_map:
-                # Font configuration is independent of translator credentials.
-                with open(config_file, 'w', encoding='utf-8') as f:
-                    json.dump(new_config, f, indent=4, ensure_ascii=False)
-                return
+        # A previous DeepSeek V4 attempt may have written 2.9-only fields.
+        # For every non-DeepSeek request, scrub those fields before an older
+        # runtime gets a chance to parse the shared config.toml.
+        if service != 'deepseek':
+            old_deepseek_detail = old_config.get('deepseek_detail')
+            if isinstance(old_deepseek_detail, dict):
+                remove_stale_thinking_fields(old_deepseek_detail, '')
 
-            # 我们假设config.json文件的格式没有问题
-            translator = None
-            for t in new_config['translators']:
-                if t.get('name') == service:
-                    translator = t
-                    break
-            
-            if translator is None:
-                logger.info("✏️ 服务 '%s' 在先前配置中不存在, 创建新配置", service)
-                translator = {'name': service, 'envs': {}}
-                new_config['translators'].append(translator)
-            else:
-                if not isinstance(translator.get('envs'), dict): 
-                    translator['envs'] = {}
-
-            translator_keys = []
-            if 'extraData' in config_map:
-                for key in config_map['extraData']:
-                    translator_keys.append(key)
-
-            # 先对三个基本的参数进行映射, 如果存在映射关系, 则更新
-            keys = ['apiKey', 'apiUrl', 'model'] 
-            for key in keys:
-                if key in self.llm_api and key in config_map:
-                    value = self.llm_api[key]
-                    mapped_key = config_map[key]
-                    if self.replace_api_config or value not in (None, "", [], {}):
-                        translator['envs'][mapped_key] = value
-                        translator_keys.append(mapped_key)
-                        logger.info("✏️ 更新 %s: %s = %s", key, mapped_key, _safe_log_value(mapped_key, value))
-                    else:
-                        translator_keys.append(mapped_key)
-                        logger.info("✏️ 跳过 %s: %s = %s (empty or null)", key, mapped_key, value)
-
-            # 将用户设置的extraData也进行映射, 如果存在映射关系, 则更新
-            if 'extraData' in self.llm_api and isinstance(self.llm_api['extraData'], dict):
-                for key, value in self.llm_api['extraData'].items():
-                    if key == "mathCompatibility":
-                        continue  # Server-only flag, never a translator setting.
-                    if value not in (None, "", [], {}):
-                        translator['envs'][key] = value
-                        translator_keys.append(key)
-                        logger.info("✏️ 更新 extraData: %s = %s", key, _safe_log_value(key, value))
-                    else:
-                        logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
-
-            # 将所有不在translator_keys中的key删除
-            for key in list(translator['envs']):
-                if key not in translator_keys:
-                    del translator['envs'][key]
-                    logger.info("✏️ 删除旧 %s", key)
-
-            with open(config_file, 'w', encoding='utf-8') as f:
-                json.dump(new_config, f, indent=4, ensure_ascii=False)
-                logger.info("✏️ 更新 config file: %s", config_file)
-            
-        elif engine == pdf2zh_next: # toml文件, 格式参考server/config/config.toml.example
-            service = resolve_pdf2zh_next_service(service)
-            config_map = pdf2zh_next_config_map.get(service, {})
-            with open(config_file, 'r', encoding='utf-8') as f:
-                old_config = toml.load(f)
-
-            if self.replace_api_config:
-                old_config[f'{service}_detail'] = {}
-
-            if service == 'openai':
-                validate_openai_none(self.llm_api, old_config)
-
-            # A previous DeepSeek V4 attempt may have written 2.9-only fields.
-            # For every non-DeepSeek request, scrub those fields before an older
-            # runtime gets a chance to parse the shared config.toml.
-            if service != 'deepseek':
-                old_deepseek_detail = old_config.get('deepseek_detail')
-                if isinstance(old_deepseek_detail, dict):
-                    remove_stale_thinking_fields(old_deepseek_detail, '')
-
-            # extraData is the generic plugin transport. DeepSeek V4 uses it to
-            # carry the user's intent, but the server normalizes the values here
-            # and execute.py later maps them to the exact upstream CLI flags.
-            effective_deepseek_model = ''
-            if service == 'deepseek':
-                effective_deepseek_model = normalize_deepseek_extra_data(
-                    self.llm_api,
-                    old_config,
+        # extraData is the generic plugin transport. DeepSeek V4 uses it to
+        # carry the user's intent, but the server normalizes the values here
+        # and execute.py later maps them to the exact upstream CLI flags.
+        effective_deepseek_model = ''
+        if service == 'deepseek':
+            effective_deepseek_model = normalize_deepseek_extra_data(
+                self.llm_api,
+                old_config,
+            )
+            if is_deepseek_thinking_model(effective_deepseek_model):
+                extra_data = self.llm_api.get("extraData") or {}
+                thinking_mode = extra_data.get(
+                    "deepseek_thinking_mode", "disabled"
                 )
-                if is_deepseek_thinking_model(effective_deepseek_model):
-                    extra_data = self.llm_api.get("extraData") or {}
-                    thinking_mode = extra_data.get(
-                        "deepseek_thinking_mode", "disabled"
-                    )
-                    # winexe bypasses execute_with_progress(), so protect that
-                    # execution path here. uv/conda/system runtimes are checked
-                    # against the exact executable immediately before launch.
-                    write_thinking_fields = validate_winexe_runtime_if_selected(
-                        config_file,
-                        effective_deepseek_model,
-                        thinking_mode=thinking_mode,
-                    )
-                    if not write_thinking_fields:
-                        extra_data.pop("deepseek_thinking_mode", None)
-                        extra_data.pop("deepseek_reasoning_effort", None)
-                        self.llm_api["extraData"] = extra_data
-
-            new_config = old_config.copy() # 我们假设config.toml文件的格式没有问题
-
-            # Keep request-scoped pdf2zh_next options in config.toml so they work
-            # even when there is no dedicated CLI wiring in server.py.
-            translation_config = new_config.setdefault('translation', {})
-            translation_config['rpm'] = self.rpm
-            translation_config['pool_max_workers'] = self.pool_size if self.pool_size > 0 else 'null'
-            translation_config['save_auto_extracted_glossary'] = self.save_auto_extracted_glossary
-            translation_config['no_auto_extract_glossary'] = self.disable_glossary
-            pdf_config = new_config.setdefault('pdf', {})
-            pdf_config['only_include_translated_page'] = self.only_include_translated_page
-            pdf_config['translate_table_text'] = self.translate_table_text
-            # False resets the lower-priority user file. CLI enables the chosen switches.
-            pdf_config.update(no_mono=False, no_dual=False, use_alternating_pages_dual=False,
-                              dual_translate_first=False)
-            if self.failover_pool:
-                new_config[f'{service}_detail'] = self.failover_pool[0]['detail']
-                with open(config_file, 'w', encoding='utf-8') as f:
-                    toml.dump(new_config, f)
-                return
-            if not config_map:
-                # Services such as Bing have no provider-specific credentials.
-                with open(config_file, 'w', encoding='utf-8') as f:
-                    toml.dump(new_config, f)
-                return
-
-            translator = None 
-            if f'{service}_detail' in new_config:
-                translator = new_config[f'{service}_detail']
-            else:
-                logger.info("✏️ 服务 '%s' 在先前配置中不存在, 创建新配置", service)
-                translator = {}
-                new_config[f'{service}_detail'] = translator
-
-            if service == 'deepseek':
-                remove_stale_thinking_fields(translator, effective_deepseek_model)
-                if self.llm_api['extraData'].get('deepseek_thinking_mode') != 'enabled':
-                    # An effort saved by the previous request must not survive
-                    # disabling thinking (or switching to a non-V4 model).
-                    translator.pop('deepseek_reasoning_effort', None)
-            elif service == 'openai':
-                # Older zotero-pdf2zh releases exposed the correctly spelled
-                # key, while pdf2zh_next intentionally retains the historical
-                # "temprature" typo. Migrate both saved TOML and persisted
-                # plugin extraData without affecting OpenAI-compatible services.
-                _normalize_openai_send_temperature_key(translator)
-                _normalize_openai_send_temperature_key(
-                    self.llm_api.get('extraData')
+                # winexe bypasses execute_with_progress(), so protect that
+                # execution path here. uv/conda/system runtimes are checked
+                # against the exact executable immediately before launch.
+                write_thinking_fields = validate_winexe_runtime_if_selected(
+                    config_file,
+                    effective_deepseek_model,
+                    thinking_mode=thinking_mode,
                 )
-            
-            translator_keys = ['translate_engine_type', 'support_llm']
-            if 'extraData' in config_map:
-                for key in config_map['extraData']:
-                    translator_keys.append(key)
+                if not write_thinking_fields:
+                    extra_data.pop("deepseek_thinking_mode", None)
+                    extra_data.pop("deepseek_reasoning_effort", None)
+                    self.llm_api["extraData"] = extra_data
 
-            keys = ['apiKey', 'apiUrl', 'model']
-            for key in keys:
-                if key in self.llm_api and key in config_map:
-                    value = self.llm_api[key]
-                    mapped_key = config_map[key]
-                    if self.replace_api_config or value not in (None, "", [], {}):
-                        translator[mapped_key] = value
-                        translator_keys.append(mapped_key)
-                        logger.info("✏️ 更新 %s: %s = %s", key, mapped_key, _safe_log_value(mapped_key, value))
-                    else:
-                        translator_keys.append(mapped_key)
-                        logger.info("✏️ 跳过 %s: %s = %s (empty or null)", key, mapped_key, value)
-            
-            native_protocol = self.api_type in NATIVE_API_PROTOCOLS
-            protected_fields = {'mathCompatibility', 'openai_compatible_api_protocol', 'rpm'}
-            if native_protocol:
-                protected_fields.update(config_map[key] for key in keys)
-                protected_fields.update(('translate_engine_type', 'support_llm'))
-            # 将用户设置的extraData也进行映射, 如果存在映射关系, 则更新
-            if 'extraData' in self.llm_api and isinstance(self.llm_api['extraData'], dict):
-                for key, value in self.llm_api['extraData'].items():
-                    if key in protected_fields:
-                        continue
-                    coerced = coerce_pdf2zh_next_extra_value(key, value)
-                    if coerced not in (None, "", [], {}):
-                        translator[key] = coerced
-                        translator_keys.append(key)
-                        logger.info("✏️ 更新 extraData: %s = %s", key, _safe_log_value(key, coerced))
-                    else:
-                        logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
+        new_config = old_config.copy() # 我们假设config.toml文件的格式没有问题
 
-            if native_protocol:
-                # A per-job default must override any saved Next engine default.
-                send_effort = translator.setdefault('openai_compatible_send_reasoning_effort', False)
-                effort = translator.get('openai_compatible_reasoning_effort')
-                if send_effort and not str(effort or '').strip():
-                    raise ValueError("请先为当前 LLM API 选择思考强度。")
-
-            # 将translator中, 所有不在translator_keys中的key删除
-            for key in list(translator.keys()):
-                if key not in translator_keys: 
-                    del translator[key]
-                    logger.info("✏️ 删除旧 %s", key)
-
+        # Keep request-scoped pdf2zh_next options in config.toml so they work
+        # even when there is no dedicated CLI wiring in server.py.
+        translation_config = new_config.setdefault('translation', {})
+        translation_config['rpm'] = self.rpm
+        translation_config['pool_max_workers'] = self.pool_size if self.pool_size > 0 else 'null'
+        translation_config['save_auto_extracted_glossary'] = self.save_auto_extracted_glossary
+        translation_config['no_auto_extract_glossary'] = self.disable_glossary
+        pdf_config = new_config.setdefault('pdf', {})
+        pdf_config['only_include_translated_page'] = self.only_include_translated_page
+        pdf_config['translate_table_text'] = self.translate_table_text
+        # False resets the lower-priority user file. CLI enables the chosen switches.
+        pdf_config.update(no_mono=False, no_dual=False, use_alternating_pages_dual=False,
+                          dual_translate_first=False)
+        if self.failover_pool:
+            new_config[f'{service}_detail'] = self.failover_pool[0]['detail']
             with open(config_file, 'w', encoding='utf-8') as f:
                 toml.dump(new_config, f)
-                logger.info("✏️ 更新 config file: %s", config_file)
+            return
+        if not config_map:
+            # Services such as Bing have no provider-specific credentials.
+            with open(config_file, 'w', encoding='utf-8') as f:
+                toml.dump(new_config, f)
+            return
 
+        translator = None
+        if f'{service}_detail' in new_config:
+            translator = new_config[f'{service}_detail']
         else:
-            logger.warning("✏️ 不支持的引擎类型: %s", engine)
+            logger.info("✏️ 服务 '%s' 在先前配置中不存在, 创建新配置", service)
+            translator = {}
+            new_config[f'{service}_detail'] = translator
+
+        if service == 'deepseek':
+            remove_stale_thinking_fields(translator, effective_deepseek_model)
+            if self.llm_api['extraData'].get('deepseek_thinking_mode') != 'enabled':
+                # An effort saved by the previous request must not survive
+                # disabling thinking (or switching to a non-V4 model).
+                translator.pop('deepseek_reasoning_effort', None)
+        elif service == 'openai':
+            # Older zotero-pdf2zh releases exposed the correctly spelled
+            # key, while pdf2zh_next intentionally retains the historical
+            # "temprature" typo. Migrate both saved TOML and persisted
+            # plugin extraData without affecting OpenAI-compatible services.
+            _normalize_openai_send_temperature_key(translator)
+            _normalize_openai_send_temperature_key(
+                self.llm_api.get('extraData')
+            )
+
+        translator_keys = ['translate_engine_type', 'support_llm']
+        if 'extraData' in config_map:
+            for key in config_map['extraData']:
+                translator_keys.append(key)
+
+        keys = ['apiKey', 'apiUrl', 'model']
+        for key in keys:
+            if key in self.llm_api and key in config_map:
+                value = self.llm_api[key]
+                mapped_key = config_map[key]
+                if self.replace_api_config or value not in (None, "", [], {}):
+                    translator[mapped_key] = value
+                    translator_keys.append(mapped_key)
+                    logger.info("✏️ 更新 %s: %s = %s", key, mapped_key, _safe_log_value(mapped_key, value))
+                else:
+                    translator_keys.append(mapped_key)
+                    logger.info("✏️ 跳过 %s: %s = %s (empty or null)", key, mapped_key, value)
+
+        native_protocol = self.api_type in NATIVE_API_PROTOCOLS
+        protected_fields = {'mathCompatibility', 'openai_compatible_api_protocol', 'rpm'}
+        if native_protocol:
+            protected_fields.update(config_map[key] for key in keys)
+            protected_fields.update(('translate_engine_type', 'support_llm'))
+        # 将用户设置的extraData也进行映射, 如果存在映射关系, 则更新
+        if 'extraData' in self.llm_api and isinstance(self.llm_api['extraData'], dict):
+            for key, value in self.llm_api['extraData'].items():
+                if key in protected_fields:
+                    continue
+                coerced = coerce_pdf2zh_next_extra_value(key, value)
+                if coerced not in (None, "", [], {}):
+                    translator[key] = coerced
+                    translator_keys.append(key)
+                    logger.info("✏️ 更新 extraData: %s = %s", key, _safe_log_value(key, coerced))
+                else:
+                    logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
+
+        if native_protocol:
+            # A per-job default must override any saved Next engine default.
+            send_effort = translator.setdefault('openai_compatible_send_reasoning_effort', False)
+            effort = translator.get('openai_compatible_reasoning_effort')
+            if send_effort and not str(effort or '').strip():
+                raise ValueError("请先为当前 LLM API 选择思考强度。")
+
+        # 将translator中, 所有不在translator_keys中的key删除
+        for key in list(translator.keys()):
+            if key not in translator_keys:
+                del translator[key]
+                logger.info("✏️ 删除旧 %s", key)
+
+        with open(config_file, 'w', encoding='utf-8') as f:
+            toml.dump(new_config, f)
+            logger.info("✏️ 更新 config file: %s", config_file)

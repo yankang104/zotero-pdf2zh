@@ -6,11 +6,6 @@ pref("__prefsPrefix__.targetLang", "zh-CN");
 pref("__prefsPrefix__.sourceLangSelect", "en");
 pref("__prefsPrefix__.targetLangSelect", "zh-CN");
 
-pref("__prefsPrefix__.engine", "pdf2zh_next");
-pref("__prefsPrefix__.engineSelect", "pdf2zh_next");
-
-pref("__prefsPrefix__.service", "bing");
-pref("__prefsPrefix__.serviceSelect", "bing");
 pref("__prefsPrefix__.next_service", "siliconflowfree");
 pref("__prefsPrefix__.next_serviceSelect", "siliconflowfree");
 pref("__prefsPrefix__.accountPoolId", "");
@@ -19,7 +14,6 @@ pref("__prefsPrefix__.llmFailover", false);
 pref("__prefsPrefix__.llmFailoverConsent", false);
 
 pref("__prefsPrefix__.skipLastPages", 0);
-pref("__prefsPrefix__.threadNum", 4);
 pref("__prefsPrefix__.qps", 10);
 pref("__prefsPrefix__.poolSize", 0);
 pref("__prefsPrefix__.rename", true);
@@ -28,12 +22,6 @@ pref("__prefsPrefix__.renamePrefixLength", 20);
 pref("__prefsPrefix__.renameTemplate", "{titlePrefix}-{year}-{service}-{type}");
 pref("__prefsPrefix__.showProgress", true);
 
-// pdf1x
-pref("__prefsPrefix__.skipSubsetFonts", false);
-pref("__prefsPrefix__.babeldoc", false);
-pref("__prefsPrefix__.fontFile", "");
-
-// pdf2x
 pref("__prefsPrefix__.fontFamily", "auto");
 pref("__prefsPrefix__.typography", "");
 // Match BabelDOC's default: original page/content first. In LR mode this means original on the left.
@@ -54,15 +42,6 @@ pref("__prefsPrefix__.translateTableText", false);
 pref("__prefsPrefix__.prettierTables", false);
 pref("__prefsPrefix__.ignoreCache", false);
 pref("__prefsPrefix__.onlyIncludeTranslatedPage", false);
-
-// Wenyi plugin defaults; keep the CLI's own preset unchanged.
-pref("__prefsPrefix__.wenyi.prompt_genre", "academic");
-pref("__prefsPrefix__.wenyi.book_understanding", "false");
-pref("__prefsPrefix__.wenyi.translation_mode", "standard");
-pref("__prefsPrefix__.wenyi.polish", "false");
-pref("__prefsPrefix__.wenyi.review", "false");
-pref("__prefsPrefix__.wenyi.annotation_alignment", "false");
-pref("__prefsPrefix__.wenyi.bilingual_order", "target_first");
 
 // Open the selected translation after import.
 pref("__prefsPrefix__.mono-open", false);

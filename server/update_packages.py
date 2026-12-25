@@ -25,7 +25,7 @@ def main() -> int:
         "--engine",
         choices=[*ENGINE_ENV_NAMES, "all"],
         default="pdf2zh_next",
-        help="默认更新 pdf2zh_next；也可指定 pdf2zh、wenyi 或 all。",
+        help="更新 pdf2zh_next 和配套依赖。",
     )
     parser.add_argument(
         "--env-tool",

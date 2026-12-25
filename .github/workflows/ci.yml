@@ -104,7 +104,7 @@ jobs:
                   from unittest.mock import patch
                   from utils.venv import VirtualEnvManager
 
-                  names={'pdf2zh':'zotero-pdf2zh-venv','pdf2zh_next':'zotero-pdf2zh-next-venv'}
+                  names={'pdf2zh_next':'zotero-pdf2zh-next-venv'}
                   uv=VirtualEnvManager('missing.json', names, 'uv', skip_install=True)
                   conda=VirtualEnvManager('missing.json', names, 'conda', skip_install=True)
                   auto=VirtualEnvManager('missing.json', names, 'auto', skip_install=True)
@@ -124,7 +124,7 @@ jobs:
                   auto._existing = lambda engine, tool, *, conda_lookup_timeout=None: fake_uv if tool == 'uv' else fake_conda
                   auto._requirements_ok = lambda engine, tool, python: tool == 'conda'
                   auto.install_packages = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('repair should not run before healthy conda is discovered'))
-                  selected_python, _ = auto.get_python_and_env('pdf2zh')
+                  selected_python, _ = auto.get_python_and_env('pdf2zh_next')
                   assert selected_python.samefile(fake_conda[2])
                   print('Environment manager semantics OK')
                   PY

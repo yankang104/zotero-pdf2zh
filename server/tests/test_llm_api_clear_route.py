@@ -24,7 +24,6 @@ class LlmApiClearRouteTests(unittest.TestCase):
             port=0,
             max_concurrent_jobs=1,
             max_pending_jobs=1,
-            wenyi_data_dir=Path(self.output) / "wenyi",
         )
         self.translator = server.PDFTranslator(options)
         self.legacy = Path(self.output) / "config.json"
@@ -34,7 +33,6 @@ class LlmApiClearRouteTests(unittest.TestCase):
                 server,
                 "config_path",
                 {
-                    server.pdf2zh: self.legacy,
                     server.pdf2zh_next: self.next,
                 },
             )
@@ -97,8 +95,7 @@ class LlmApiClearRouteTests(unittest.TestCase):
         # Requests without a custom protocol still address the built-in service.
         response = self.clear("groq")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json["cleared"], [server.pdf2zh, server.pdf2zh_next])
-        legacy["translators"][0]["envs"]["GROQ_API_KEY"] = ""
+        self.assertEqual(response.json["cleared"], [server.pdf2zh_next])
         current["groq_detail"]["groq_api_key"] = "null"
         self.assertEqual(json.loads(self.legacy.read_text(encoding="utf-8")), legacy)
         self.assertEqual(toml.load(str(self.next)), current)
@@ -135,13 +132,13 @@ class LlmApiClearRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertEqual(response.json["status"], "error")
         self.assertEqual(response.json["failed"], [server.pdf2zh_next])
-        self.assertEqual(response.json["cleared"], [server.pdf2zh])
+        self.assertEqual(response.json["cleared"], [])
         self.assertNotIn(private, response.get_data(as_text=True))
         self.assertEqual(self.next.read_text(encoding="utf-8"), invalid)
         env = json.loads(self.legacy.read_text(encoding="utf-8"))["translators"][0][
             "envs"
         ]
-        self.assertEqual(env["DEEPSEEK_API_KEY"], "")
+        self.assertEqual(env["DEEPSEEK_API_KEY"], "sample")
         self.assertNotIn(private, "\n".join(capture.output))
 
     def test_replace_failure_preserves_original_and_removes_temporary_file(self):
@@ -229,10 +226,10 @@ class LlmApiClearRouteTests(unittest.TestCase):
             '[deepseek_detail]\ndeepseek_api_key = "sample"\n', encoding="utf-8"
         )
         response = self.clear()
-        self.assertEqual(response.status_code, 500)
-        self.assertEqual(response.json["status"], "error")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["status"], "success")
+        self.assertEqual(self.legacy.read_text(encoding="utf-8"), "invalid json")
         self.assertEqual(response.json["cleared"], [server.pdf2zh_next])
-        self.assertEqual(response.json["failed"], [server.pdf2zh])
         self.assertEqual(
             toml.load(str(self.next))["deepseek_detail"]["deepseek_api_key"], "null"
         )

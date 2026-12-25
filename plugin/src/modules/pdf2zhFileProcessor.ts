@@ -1,4 +1,3 @@
-import { getString } from "../utils/locale";
 import { formatFailover, type TaskPayload } from "./pdf2zhTaskClient";
 import { FileProcessingError, isConnectionFailure } from "./pdf2zhServerErrors";
 import type {
@@ -37,11 +36,6 @@ export async function processSingleFile(
     isDisconnected?: () => boolean,
 ): Promise<FileOutcome> {
     const { fileName, item, config, endpoint } = task;
-    if (config.engine === "wenyi" && endpoint !== "translate") {
-        throw new FileProcessingError(
-            getString("operation-error-wenyi-translate-only"),
-        );
-    }
     const fileData = await operations.prepareFileData(item);
     const reportNotSubmitted = (): FileOutcome => {
         onProgress?.({ phase: "file-not-submitted", fileName, endpoint });

@@ -18,7 +18,6 @@ class DockerPackageTests(unittest.TestCase):
         self.files = {
             'server/server.py': b'print("release snapshot")',
             'server/requirements.txt': b'toml',
-            'server/config/config.json.example': b'{}',
             'server/config/config.toml.example': b'',
             'server/config/venv.json.example': b'{}',
             'server/utils/engine_sources.py': b'print("engine pin")',

@@ -4,7 +4,7 @@
 
 按[安装指南](./installation.md)安装 XPI，解压 `server.zip`，双击 `server/Start-Server-Windows.cmd`。首次启动时保持联网，等窗口显示「翻译环境已就绪」。之后双击同一文件即可。下方命令只供维护自建环境时使用。
 
-启动器根据 `requirements.txt` 准备 Python 3.12 和 Server 依赖，再按 `config/venv.json.example` 安装 YK Next `2.10.2+yk.17`、BabelDOC `0.8.2+yk.15` 和 PyMuPDF `1.28.2`。两个 YK 引擎从对应的 GitHub 发布下载并核对 SHA-256。BabelDOC 使用 CPython 3.11 以上兼容的 `abi3` wheel。字体和版面模型保存在用户缓存中。中途断网时，恢复网络后在原目录重启即可。旧版 `pdf2zh` 和文译按需使用各自的环境。
+启动器根据 `requirements.txt` 准备 Python 3.12 和 Server 依赖，再按 `config/venv.json.example` 安装 YK Next `2.10.2+yk.17`、BabelDOC `0.8.2+yk.15` 和 PyMuPDF `1.28.2`。两个 YK 引擎从对应的 GitHub 发布下载并核对 SHA-256。BabelDOC 使用 CPython 3.11 以上兼容的 `abi3` wheel。字体和版面模型保存在用户缓存中。中途断网时，恢复网络后在原目录重启即可。
 
 桌面启动器指定 `uv`。手动运行 Server 时，`--env_tool=auto` 可沿用已有 uv 或 Conda 环境。macOS 和 Linux 需要先准备 Rust、Cargo 和系统编译工具来构建 BabelDOC。
 
@@ -40,7 +40,7 @@ python update_packages.py
 
 它会自动沿用已有 uv/conda 环境；没有已有环境时优先使用 uv。BabelDOC 版本由随 Server 提供的配置统一指定，无需用户单独选择。
 
-这个命令只维护翻译环境。Server 的 crop-compare 使用启动 Server 的 Python 环境中的 PyMuPDF；请在该环境中运行 `python -m pip install -r requirements.txt`，或使用 `uv run --python 3.12 --with-requirements requirements.txt server.py` 启动。旧引擎 `pdf2zh==1.9.11` 的独立环境保留 `PyMuPDF<1.25.3` 约束。
+这个命令只维护翻译环境。Server 的 crop-compare 使用启动 Server 的 Python 环境中的 PyMuPDF；请在该环境中运行 `python -m pip install -r requirements.txt`，或使用 `uv run --python 3.12 --with-requirements requirements.txt server.py` 启动。
 
 流程：
 
@@ -71,36 +71,6 @@ python update_packages.py --network-timeout 8
 python update_packages.py --env-tool uv
 python update_packages.py --env-tool conda
 ```
-
-## Wenyi 独立环境
-
-完成任务并关闭 Server 后，在 `server` 目录安装或修复独立的 `zotero-wenyi-venv`：
-
-```shell
-python update_packages.py --engine wenyi
-python manage_packages.py status --engine wenyi
-```
-
-不带 `--engine` 的更新仍只针对 `pdf2zh_next`；`--engine all` 现在包含 Wenyi。
-
-首次使用和显式更新 Wenyi 时，会从 PyPI 或所选镜像安装当前 Python 和依赖约束允许的
-最新稳定版 `wenyi-cli`、`wenyi-core` 和 `wenyi-babeldoc-bridge`。
-依赖预检和实际安装都会启用 `--upgrade`，修复环境时也一样。
-不再需要通过 GitHub 查询版本，也不必为每次发包向插件仓库提交版本同步 PR。
-
-正常使用只核对声明的安装包是否存在，满足后直接复用，不检查或安装更新。
-依赖解析交给包管理器；Server 不额外导入 Wenyi 运行时、探测入口，也不套用
-`bitstring` 等 PDF2zh 专用检查。启动失败由实际运行的 CLI/bridge 报告。
-Server 配置迁移会移除旧的托管 Wenyi 包版本锁定，并保留用户额外添加的包；
-手动配置的外部 CLI/bridge 不会被自动修改。
-
-镜像同步可能滞后；要优先使用官方源：
-
-```shell
-python update_packages.py --engine wenyi --index-url https://pypi.org/simple
-```
-
-维护后重启 Server。首次使用见 [文译使用指南](./wenyi.md)。
 
 ## 高级诊断
 
@@ -167,7 +137,7 @@ DeepSeek V4 显式 Thinking 控制要求实际执行的 `pdf2zh_next` 支持：
 
 ## 配置文件升级
 
-升级前先备份 `config.json` 和 `config.toml`。服务端会保留已有值和自定义字段，补齐缺失的默认项，更新 `venv.json` 中项目托管的包约束，并保留用户添加的包。已有配置无法解析时请检查 `.invalid.bak` 备份。账号池配置需[单独迁移](./installation.md#从旧版升级)。
+升级前先备份 `config.toml`。服务端会保留已有值和自定义字段，补齐缺失的默认项，更新 `venv.json` 中项目托管的包约束，并保留用户添加的包。已有配置无法解析时请检查 `.invalid.bak` 备份。账号池配置需[单独迁移](./installation.md#从旧版升级)。
 
 ## 特殊 PDF 解析问题
 

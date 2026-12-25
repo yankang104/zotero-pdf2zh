@@ -80,12 +80,9 @@ RUN printf '%s\n' \
   'export TMPDIR=/app/server/config/.tmp' \
   'export ZOTERO_PDF2ZH_DELEGATED_NEXT=1' \
   'for example in /opt/pdf2zh-defaults/*.example; do cp "$example" /app/server/config/; done' \
-  '# 首次启动生成 config.toml/config.json/venv.json（如果缺失）' \
+  '# 首次启动生成 config.toml/venv.json（如果缺失）' \
   'if [ ! -f /app/server/config/config.toml ] && [ -f /opt/pdf2zh-defaults/config.toml.example ]; then' \
   '  cp /opt/pdf2zh-defaults/config.toml.example /app/server/config/config.toml' \
-  'fi' \
-  'if [ ! -f /app/server/config/config.json ] && [ -f /opt/pdf2zh-defaults/config.json.example ]; then' \
-  '  cp /opt/pdf2zh-defaults/config.json.example /app/server/config/config.json' \
   'fi' \
   'if [ ! -f /app/server/config/venv.json ] && [ -f /opt/pdf2zh-defaults/venv.json.example ]; then' \
   '  cp /opt/pdf2zh-defaults/venv.json.example /app/server/config/venv.json' \

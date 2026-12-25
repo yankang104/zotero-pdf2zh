@@ -88,7 +88,6 @@ jobs:
                       assert existing == ('conda', conda_dir, conda_python)
 
                       names = {
-                          'pdf2zh': 'zotero-pdf2zh-venv',
                           'pdf2zh_next': 'zotero-pdf2zh-next-venv',
                       }
                       manager = VirtualEnvManager('missing.json', names, 'conda', skip_install=True)

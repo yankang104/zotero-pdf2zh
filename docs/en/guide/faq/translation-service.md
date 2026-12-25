@@ -4,7 +4,7 @@
 
 ## Can I try a translation without a key?
 
-Choose **PDF2zh 2.x** and **SiliconFlow Free**, then leave **Local API pool IDs** empty. Try a short document you can share. The service can be unavailable or rate-limited. You can [connect your own provider](../configuration.md) at any time.
+Choose **SiliconFlow Free**, then leave **Local API pool IDs** empty. Try a short document you can share. The service can be unavailable or rate-limited. You can [connect your own provider](../configuration.md) at any time.
 
 ## Which setting should I check?
 

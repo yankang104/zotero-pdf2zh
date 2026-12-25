@@ -297,7 +297,7 @@ def rotate_log_file_if_needed(
     max_bytes: int = DEFAULT_LOG_MAX_BYTES,
     backup_count: int = 3,
 ) -> None:
-    """Rotate a standalone append-only log file (e.g. wenyi bridge.log) on startup."""
+    """Rotate a standalone append-only log file on startup."""
     try:
         log_path = Path(path)
         if not log_path.is_file() or log_path.stat().st_size < max_bytes:

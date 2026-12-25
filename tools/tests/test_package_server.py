@@ -13,7 +13,7 @@ spec.loader.exec_module(package)
 
 
 class PackageTests(unittest.TestCase):
-    def test_windows_bundle_pins_both_engines_and_excludes_unlisted_files(self):
+    def test_windows_bundle_pins_next_and_babeldoc_and_excludes_unlisted_files(self):
         root = Path(__file__).resolve().parents[2]
         original = (root / "server/config/venv.json.example").read_bytes()
         with tempfile.TemporaryDirectory() as directory:
@@ -35,8 +35,7 @@ class PackageTests(unittest.TestCase):
                 self.assertIn("pdf2zh_next==2.10.2+yk.17", pins)
                 self.assertIn("BabelDOC==0.8.2+yk.15", pins)
                 self.assertNotIn("BabelDOC==0.7.1", pins)
-            for engine in ("pdf2zh", "wenyi"):
-                self.assertEqual(config[engine], json.loads(original)[engine])
+            self.assertEqual(set(config), {"pdf2zh_next"})
             self.assertEqual(len(config["pdf2zh_next"]["wheels"]), 2)
             for name in config["pdf2zh_next"]["wheels"].values():
                 self.assertEqual(contents["server/wheels/" + name], name.encode("ascii"))
@@ -44,6 +43,14 @@ class PackageTests(unittest.TestCase):
             (wheel_dir / name).write_bytes(b"damaged")
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 package.add_windows_wheels({"server/config/venv.json.example": original}, wheel_dir)
+
+    def test_distribution_contains_only_next_engine_files(self):
+        files = package.package_contents(Path(__file__).resolve().parents[2])
+        self.assertIn('server/utils/next_engine.py', files)
+        self.assertFalse(any('wenyi' in name for name in files))
+        for name in ('server/utils/legacy_engine.py', 'server/utils/pdf2zh_font_retry.py',
+                     'server/config.yaml', 'server/config/config.json.example'):
+            self.assertNotIn(name, files)
 
     def test_private_files_are_excluded_even_if_tracked_and_local_data_is_untouched(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -82,7 +89,7 @@ class PackageTests(unittest.TestCase):
             {'server/utils/account_pool.py', 'server/doc/account-pools.md',
              'server/config/account_pools.json.example', 'server/config/account_pools.multi.json.example',
              'server/config/account_pools.six-pools.json.example'},
-            {'server/utils/legacy_engine.py', 'server/utils/translation_outputs.py'},
+            {'server/utils/next_engine.py', 'server/utils/translation_outputs.py'},
             {'server/Start-Server-Linux.desktop', 'server/Start-Server-Windows.cmd',
              'server/Start-Server-macOS.command'},
         )

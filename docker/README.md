@@ -1,7 +1,5 @@
 # zotero-pdf2zh Docker 使用说明
 
-> 如果你想使用 **pdf2zh**（而不是 **pdf2zh_next**）作为翻译引擎，请直接跳到文末章节：**“（可选）切换为 pdf2zh”**。
-
 ## 0. 先确认 Docker 就绪
 
 ```bash
@@ -85,96 +83,6 @@ docker start zotero-pdf2zh
 docker stop zotero-pdf2zh
 docker logs -f zotero-pdf2zh   # 查看实时日志/排错
 ```
-
----
-
-## （可选）切换为 `pdf2zh`
-
-> 默认镜像是 `pdf2zh_next`。如果你只想用 **1.x** `pdf2zh`（`byaidu/pdf2zh:1.9.6`），按下述最小改动即可。
-
-### 0）预拉取经典镜像
-
-```bash
-docker pull byaidu/pdf2zh:1.9.6
-```
-
-下面只给“改哪儿、怎么改”的最小改动，改完后重构即可。
-
----
-
-## 1) 修改 Dockerfile
-
-**A. 更换镜像变量，改为1.x**
-
-找到：
-
-```dockerfile
-    ZOTERO_PDF2ZH_FROM_IMAGE=zotero-pdf2zh-next:yk
-```
-
-改为：
-
-```dockerfile
-    ZOTERO_PDF2ZH_FROM_IMAGE=byaidu/pdf2zh:1.9.6
-```
-
-**B. 替换 Next 包装器**
-
-在 `docker/Dockerfile` 中找到写入 `/usr/local/bin/pdf2zh_next` 的整段 `RUN printf`。
-整块修改为：
-
-```dockerfile
-RUN printf '%s\n' \
-  '#!/usr/bin/env bash' \
-  'set -euo pipefail' \
-  'img="${ZOTERO_PDF2ZH_FROM_IMAGE:-byaidu/pdf2zh:1.9.6}"' \
-  'cid="$(cat /etc/hostname)"' \
-  'exec docker run --rm --volumes-from "${cid}" -e TZ -e http_proxy -e https_proxy -e HF_ENDPOINT "$img" pdf2zh "$@"' \
-  > /usr/local/bin/pdf2zh && chmod +x /usr/local/bin/pdf2zh
-```
-
-> 其它构建和启动步骤保持不变。
-
-## 2) 修改 `docker-compose.yaml`
-
-移除 `pdf2zh-engine` 服务及 `pdf2zh-server.depends_on`，保留 Server 服务。找到
-
-```yaml
-ZOTERO_PDF2ZH_FROM_IMAGE: ${ZOTERO_PDF2ZH_FROM_IMAGE:-zotero-pdf2zh-next:yk}
-```
-
-改为：
-
-```yaml
-ZOTERO_PDF2ZH_FROM_IMAGE: byaidu/pdf2zh:1.9.6
-```
-
-如需挂字体（可选，字体文件与 `docker-compose.yaml` 同级）：
-
-```yaml
-volumes:
-    - ./translated:/app/server/translated
-    - ./config:/app/server/config
-    - ./LXGWWenKai-Regular.ttf:/app/LXGWWenKai-Regular.ttf:ro # 可选
-    - /var/run/docker.sock:/var/run/docker.sock
-```
-
-## 3) 重构启动（在 `docker` 目录）
-
-```bash
-docker compose down
-docker compose up -d --build
-```
-
-常用命令：
-
-```cmd
-docker start zotero-pdf2zh
-docker stop zotero-pdf2zh
-docker logs -f zotero-pdf2zh   # 查看实时日志/排错
-```
-
-> 插件里把 **翻译引擎** 选成 `pdf2zh`（经典版）。
 
 ---
 

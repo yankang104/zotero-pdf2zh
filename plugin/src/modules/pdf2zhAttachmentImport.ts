@@ -118,11 +118,7 @@ export class AttachmentImporter {
             item,
             type,
             serverUrl: config.serverUrl,
-            service:
-                preservedService ||
-                (config.engine === "pdf2zh"
-                    ? config.service
-                    : config.next_service),
+            service: preservedService || config.next_service,
             options: this.operations.getPDFOptions(type),
             localPath: typeof filePath === "string" ? filePath : undefined,
             outputDir: typeof outputDir === "string" ? outputDir : undefined,

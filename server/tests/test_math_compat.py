@@ -24,12 +24,13 @@ class MathCompatibilityTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_explicit_opt_in_and_legacy_engine_unchanged(self):
+    def test_explicit_opt_in_and_legacy_engine_rejected(self):
         self.assertFalse(Config({"engine":"pdf2zh_next"}).math_compatibility)
         self.assertTrue(Config({"engine":"pdf2zh_next", "mathCompatibility":True}).math_compatibility)
         self.assertTrue(Config({"engine":"pdf2zh_next", "llm_api":{
             "extraData":{"mathCompatibility":"true"}}}).math_compatibility)
-        self.assertFalse(Config({"engine":"pdf2zh", "mathCompatibility":True}).math_compatibility)
+        with self.assertRaisesRegex(ValueError, 'pdf2zh_next'):
+            Config({"engine":"pdf2zh", "mathCompatibility":True})
         self.assertFalse(Config({"engine":"pdf2zh_next", "mathCompatibility":False,
             "llm_api":{"extraData":{"mathCompatibility":"true"}}}).math_compatibility)
 

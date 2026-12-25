@@ -18,7 +18,7 @@ FLASH_PATCH_FLAG = "--zotero-deepseek-flash-patch"
 # table_runner 子进程安装校验绕过补丁。flag 机制同 FLASH_PATCH_FLAG。
 EFFORT_PATCH_FLAG = "--zotero-deepseek-effort-patch"
 
-# Keep DeepSeek choices aligned with the plugin and Wenyi.
+# Keep DeepSeek choices aligned with the plugin.
 DEEPSEEK_EFFORT_VALUES = ("low", "high", "max")
 
 _RUNTIME_CAPABILITY_CACHE: dict[tuple[str, ...], bool] = {}

@@ -18,24 +18,6 @@ export interface TranslationInvocation {
     sourceWindow?: Window;
 }
 
-export interface WenyiOptions {
-    prompt_genre?: "academic" | "literary";
-    pipeline?: {
-        book_understanding?: boolean;
-        translation_mode?: "standard" | "three_draft_synthesis";
-        polish?: boolean;
-        review?: boolean;
-        annotation_alignment?: boolean;
-    };
-    output?: {
-        bilingual_order?: "target_first" | "source_first";
-    };
-    model?: {
-        thinking?: boolean;
-        reasoning_effort?: "low" | "high" | "max";
-    };
-}
-
 export type AccountPoolSelection = (
     | { id: string; ids?: never }
     | { ids: string[]; id?: never }
@@ -50,11 +32,9 @@ export interface ServerConfig {
     recoverableJobs?: true;
     serverCapabilities?: import("./pdf2zhServerErrors").ServerCapabilities;
     serverUrl: string;
-    threadNum: string;
     qps: string;
     poolSize: string;
-    engine: string;
-    service: string;
+    engine: "pdf2zh_next";
     next_service: string;
 
     skipLastPages: string;
@@ -65,12 +45,6 @@ export interface ServerConfig {
     dual: string;
     compare: string;
 
-    // pdf1x专用配置
-    babeldoc: string;
-    skipSubsetFonts: string;
-    fontFile: string;
-
-    // pdf2x专用配置
     ocr: string;
     autoOcr: string;
     transFirst: string;
@@ -90,7 +64,6 @@ export interface ServerConfig {
     tableMode?: import("./pdf2zhTableMode").TableMode | "";
     ignoreCache: string;
     onlyIncludeTranslatedPage: string;
-    wenyi?: WenyiOptions;
 }
 
 export interface PDFOperationOptions {

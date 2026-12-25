@@ -182,7 +182,12 @@ test("saving default clears an old send flag with no effort", () => {
 });
 
 test("OpenAI-Liked uses the same reasoning control as a custom gateway", () => {
-    const data = saveApiConfig("medium", {}, "openailiked", "openai-responses");
+    const data = saveApiConfig(
+        "medium",
+        {},
+        "openailiked",
+        "openai-compatible",
+    );
     assert.equal(data.apiType, undefined);
     assert.equal(data.extraData.openai_compatible_reasoning_effort, "medium");
     assert.equal(data.extraData.openai_compatible_send_reasoning_effort, true);
@@ -657,6 +662,52 @@ test("the model probe uses the selected protocol, effort and gateway prefix", as
     }
 });
 
+test("saved OpenAI and OpenAI-Liked profiles can switch to Responses and back", async () => {
+    for (const service of ["openai", "openailiked"]) {
+        const oldUrl = "https://example.test/gateway/v1/chat/completions";
+        const { control, requests, save } = openCustomEditor(
+            "",
+            oldUrl,
+            {},
+            service,
+        );
+        const protocol = control("custom-api-type")!;
+        assert.equal(protocol.hidden, false);
+        assert.equal(protocol.value, "openai-compatible");
+        control("model")!.value = "test-model";
+        protocol.value = "openai-responses";
+        protocol.emit("change");
+        control("custom-reasoning-effort")!.value = "high";
+        await control("probe-model")!.emit("click");
+        const request = requests[0] as any;
+        assert.equal(request.url, "https://example.test/gateway/v1/responses");
+        assert.equal(request.body.input, "Reply with OK.");
+        assert.equal(request.body.reasoning.effort, "high");
+        const data = save();
+        assert.equal(data.apiType, "openai-responses");
+        assert.equal(data.service, service);
+        assert.equal(data.extraData.openai_compatible_reasoning_effort, "high");
+        const reopened = openCustomEditor(
+            data.apiType,
+            data.apiUrl,
+            data.extraData,
+            service,
+        );
+        assert.equal(
+            reopened.control("custom-api-type")!.value,
+            "openai-responses",
+        );
+        assert.equal(
+            reopened.control("custom-reasoning-effort")!.value,
+            "high",
+        );
+        reopened.control("model")!.value = "test-model";
+        reopened.control("custom-api-type")!.value = "openai-compatible";
+        reopened.control("custom-api-type")!.emit("change");
+        assert.equal(reopened.save().apiType, undefined);
+    }
+});
+
 test("OpenAI reasoning controls save the native flags, not the compatible-provider flags", () => {
     const data = saveApiConfig("high", {}, "openai");
     assert.equal(data.extraData.openai_reasoning_effort, "high");
@@ -677,7 +728,7 @@ test("native OpenAI restores its saved effort beside its preset protocol", () =>
         },
         "openai",
     );
-    assert.equal(control("fixed-protocol")!.hidden, false);
+    assert.equal(control("fixed-protocol")!.hidden, true);
     assert.equal(control("custom-reasoning")!.hidden, false);
     assert.equal(control("custom-reasoning-effort")!.value, "high");
 });
@@ -1201,4 +1252,29 @@ test("a DeepSeek model probe starts with thinking disabled", async () => {
     assert.deepEqual(first.thinking, { type: "disabled" });
     assert.equal(first.reasoning_effort, undefined);
     assert.equal(control("probe-result")!.attributes.get("data-state"), "good");
+});
+
+test("Responses uses OpenAI's default URL but requires an explicit gateway for OpenAI-Liked", async () => {
+    for (const service of ["openai", "openailiked"]) {
+        const { control, requests, save, alerts } = openCustomEditor(
+            "openai-responses",
+            "",
+            {},
+            service,
+        );
+        control("model")!.value = "test-model";
+        control("apiUrl")!.value = "";
+        await control("probe-model")!.emit("click");
+        if (service === "openai") {
+            assert.equal(
+                (requests[0] as any).url,
+                "https://api.openai.com/v1/responses",
+            );
+            assert.equal(save().apiUrl, "https://api.openai.com/v1");
+        } else {
+            assert.equal(requests.length, 0);
+            assert.equal(save(), undefined);
+            assert.equal(alerts.length, 1);
+        }
+    }
 });

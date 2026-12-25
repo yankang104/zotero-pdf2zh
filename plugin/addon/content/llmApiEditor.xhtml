@@ -101,7 +101,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                                 <option value="openai-responses">
                                     OpenAI Responses
                                 </option>
-                                <option value="anthropic-messages">
+                                <option
+                                    id="messages-option"
+                                    value="anthropic-messages"
+                                >
                                     Anthropic Messages
                                 </option>
                             </select>
@@ -755,7 +758,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     deleteCustomModel: "删除自定义模型",
                     apiKey: "API 密钥",
                     rpm: "每分钟请求上限（RPM，可选）",
-                    rpmHint: "仅用于 Next 翻译。留空不为此服务设置额外上限。",
+                    rpmHint: "留空时，不为此服务设置额外上限。",
                     rpmInvalid: "请为 RPM 输入正整数，或留空取消上限。",
                     deleteApiKey: "删除 API Key 记录",
                     baseUrl: "接口地址（Base URL）",
@@ -775,9 +778,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "选择内置服务，或输入自定义名称并填写服务商提供的 API 地址。",
                     customApiType: "API 协议",
                     customResponsesHint:
-                        "仅支持 pdf2zh_next。可填写 API 根地址或完整的 /responses 地址。",
+                        "可填 API 根地址或完整的 /responses 地址。本机旧版 Server 可通过 Zotero 转接单个服务。",
                     customAnthropicHint:
-                        "仅支持 pdf2zh_next。可填写 API 根地址或完整的 /messages 地址。",
+                        "可填 API 根地址或完整的 /messages 地址。",
                     customReasoningEffort: "思考强度",
                     thinkingMode: "思考模式",
                     deepseekEffortInvalid:
@@ -821,7 +824,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "无法确认当前 Server 能控制 deepseek-flash 的思考设置。继续使用该模型可能开启思考并增加费用。\n\n点「确定」改用 deepseek-v4-flash 并保存。点「取消」返回编辑。",
                     extraFieldsHint:
                         "当前服务支持的额外字段：{fields}。不填则使用上游默认值。点「添加参数」后从下拉列表选择，也可选「自定义」手动输入。",
-                    customServiceModelRequired: "请填写自定义服务的模型名称。",
+                    customServiceModelRequired: "请填写模型名称。",
                     customServiceUrlInvalid:
                         "请输入以 http:// 或 https:// 开头的 API URL。API Key 请填在单独的密钥栏。",
                     extraFieldsHintEmpty:
@@ -845,7 +848,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     apiKey: "API Key",
                     rpm: "Requests per minute (RPM, optional)",
                     rpmHint:
-                        "Next translations only. Leave blank for no additional limit on this provider.",
+                        "Leave blank for no additional limit on this provider.",
                     rpmInvalid:
                         "Enter a positive whole number for RPM or leave it blank to remove the limit.",
                     deleteApiKey: "Delete API Key history",
@@ -866,9 +869,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "Uses OpenAI Chat Completions. Enter the provider's API base URL.",
                     customApiType: "API protocol",
                     customResponsesHint:
-                        "Requires pdf2zh_next. Enter the API base URL or the full /responses URL.",
+                        "Use the API base URL or full /responses URL. Older local servers can use one provider through Zotero.",
                     customAnthropicHint:
-                        "Requires pdf2zh_next. Enter the API base URL or the full /messages URL.",
+                        "Enter the API base URL or the full /messages URL.",
                     customReasoningEffort: "Reasoning effort",
                     thinkingMode: "Thinking mode",
                     deepseekEffortInvalid:
@@ -901,8 +904,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "Thinking control for deepseek-flash could not be confirmed on this Server. Using the model may enable thinking and increase costs.\n\nChoose OK to switch to deepseek-v4-flash and save. Choose Cancel to keep editing.",
                     extraFieldsHint:
                         "Supported extra fields for this service: {fields}. Leave unset to use upstream defaults. Click Add, then pick from the dropdown, or choose Custom to type a key.",
-                    customServiceModelRequired:
-                        "Enter the model name for the custom service.",
+                    customServiceModelRequired: "Enter the model name.",
                     customServiceUrlInvalid:
                         "Enter an API URL starting with http:// or https://. Put the API key in its own field.",
                     extraFieldsHintEmpty:
@@ -1716,11 +1718,18 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 updateSelectOptions("apiKeySelect", list, currentVal, true);
             }
 
+            function openAiPreset(service) {
+                return service === "openai" || service === "openailiked";
+            }
+
             function selectedApiType(service) {
-                return DEFAULT_SERVICES[service]
-                    ? CHAT_API_TYPE
-                    : document.getElementById("custom-api-type").value ||
-                          CHAT_API_TYPE;
+                const protocol =
+                    document.getElementById("custom-api-type").value ||
+                    CHAT_API_TYPE;
+                if (!Object.hasOwn(DEFAULT_SERVICES, service)) return protocol;
+                if (openAiPreset(service) && protocol === "openai-responses")
+                    return protocol;
+                return undefined;
             }
 
             function compatibleEffortValues(apiType) {
@@ -1744,23 +1753,26 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 );
                 const custom =
                     force || !value || !Object.hasOwn(DEFAULT_SERVICES, value);
-                const apiType = selectedApiType(value);
+                const selectable = custom || openAiPreset(value);
+                const menu = document.getElementById("custom-api-type");
+                const messages = document.getElementById("messages-option");
+                messages.hidden = messages.disabled = !custom;
+                if (!custom && menu.value === "anthropic-messages")
+                    menu.value = CHAT_API_TYPE;
+                const apiType = selectedApiType(value) || CHAT_API_TYPE;
                 const rpmService = value.trim();
                 document.getElementById("rpm-group").hidden =
                     Object.hasOwn(DEFAULT_SERVICES, rpmService) &&
                     !window.arguments?.[0]?.rpmServices?.includes(rpmService);
                 hint.textContent = t(CUSTOM_API_TYPE_HINTS[apiType]);
-                hint.style.display = custom ? "block" : "none";
-                document.getElementById("custom-api-type").hidden = !custom;
-                document.getElementById("fixed-protocol").hidden = custom;
-                document.getElementById("protocol-name").textContent = [
-                    "openailiked",
-                    "openai",
-                ].includes(value)
-                    ? "OpenAI Chat Completions"
-                    : DEFAULT_SERVICES[value]?.name || t("builtinProtocol");
+                hint.style.display =
+                    custom || apiType === "openai-responses" ? "block" : "none";
+                menu.hidden = !selectable;
+                document.getElementById("fixed-protocol").hidden = selectable;
+                document.getElementById("protocol-name").textContent =
+                    DEFAULT_SERVICES[value]?.name || t("builtinProtocol");
                 document.getElementById("custom-reasoning").hidden =
-                    !custom && !["openailiked", "openai"].includes(value);
+                    !selectable;
 
                 const select = document.getElementById(
                     "custom-reasoning-effort",
@@ -1784,7 +1796,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 
             function savedCompatibleEffort() {
                 const extra = currentData.extraData;
-                const isOpenAI = currentData.service === "openai";
+                const isOpenAI =
+                    currentData.service === "openai" && !currentData.apiType;
                 const send = String(
                     extra?.[
                         isOpenAI
@@ -2261,7 +2274,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 // 自动改写为 deepseek-v4-flash。
                 let m = document.getElementById("model").value;
                 const k = document.getElementById("apiKey").value;
-                const u = document.getElementById("apiUrl").value.trim();
+                let u = document.getElementById("apiUrl").value.trim();
                 const a = document.getElementById("activate").checked;
 
                 if (s === "deepseek" && DEPRECATED_DEEPSEEK_MODELS.has(m)) {
@@ -2319,8 +2332,11 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 }
 
                 const customService = !Object.hasOwn(DEFAULT_SERVICES, s);
-                const apiType = customService ? selectedApiType(s) : undefined;
-                if (customService) {
+                const apiType = selectedApiType(s);
+                if (apiType === "openai-responses" && s === "openai" && !u) {
+                    u = DEFAULT_SERVICES.openai.urls[0];
+                }
+                if (apiType) {
                     if (!m.trim()) {
                         alert(t("customServiceModelRequired"));
                         return;
@@ -2339,7 +2355,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         return;
                     }
                 }
-                if (s === "openai") {
+                if (s === "openai" && !apiType) {
+                    for (const key of COMPATIBLE_EFFORT_FIELDS)
+                        delete extraDataObject[key];
                     delete extraDataObject.openai_reasoning_effort;
                     delete extraDataObject.openai_send_reasoning_effort;
                     const effort = document.getElementById(
@@ -2362,7 +2380,15 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         }
                     }
                 }
-                if (customService || s === "openailiked") {
+                if (
+                    customService ||
+                    s === "openailiked" ||
+                    apiType === "openai-responses"
+                ) {
+                    if (s === "openai") {
+                        delete extraDataObject.openai_reasoning_effort;
+                        delete extraDataObject.openai_send_reasoning_effort;
+                    }
                     const effort = document.getElementById(
                         "custom-reasoning-effort",
                     ).value;

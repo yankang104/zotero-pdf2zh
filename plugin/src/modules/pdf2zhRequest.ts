@@ -12,7 +12,6 @@ import {
 } from "./pdf2zhServerErrors";
 import { supportsTableMode } from "./pdf2zhTableMode";
 import type { ServerConfig } from "./pdf2zhTypes";
-import { wenyiModelOptions } from "./wenyiConfig";
 
 export function checkProviders(
     plan: ProviderSnapshot[] | null | undefined,
@@ -51,6 +50,7 @@ interface PdfRequest {
     requestBody: Record<string, unknown>;
     // No table option: leave the server's existing notice state alone.
     tableFallback?: boolean;
+    responsesBridge?: ProviderSnapshot;
 }
 
 // Return null only when a direct submission needs a health query. The caller
@@ -83,7 +83,6 @@ export function buildPdfRequest(
     };
     if (
         translatesPdf &&
-        config.engine === "pdf2zh_next" &&
         !config.accountPool &&
         isLoopbackServer(config.serverUrl) &&
         Number.isSafeInteger(layoutLibraryId) &&
@@ -95,7 +94,6 @@ export function buildPdfRequest(
         if (
             !isLoopbackServer(config.serverUrl) ||
             (capabilities && capabilities.accountPool !== true) ||
-            config.engine !== "pdf2zh_next" ||
             !translatesPdf ||
             !Number.isSafeInteger(config.accountPool.libraryId) ||
             (config.accountPool.libraryId ?? 0) < 1
@@ -121,55 +119,21 @@ export function buildPdfRequest(
           : providers;
     const [provider] = resolved;
     const plan =
-        config.engine === "pdf2zh_next" &&
-        translatesPdf &&
-        config.failoverPlan !== null
-            ? resolved
-            : null;
-    if (config.engine === "wenyi") {
-        if (
-            provider?.service !== "deepseek" ||
-            typeof provider.apiKey !== "string" ||
-            !provider.apiKey.trim()
-        ) {
-            throw new FileProcessingError(
-                getString("operation-error-wenyi-key-required"),
-            );
-        }
-        // Only authentication and the two shared thinking controls apply.
-        requestBody.wenyi = {
-            ...config.wenyi,
-            model: wenyiModelOptions(provider.extraData),
-        };
-        requestBody.llm_api = {
-            service: "deepseek",
-            apiKey: provider.apiKey.trim(),
-        };
-        return { requestBody };
-    }
-
+        translatesPdf && config.failoverPlan !== null ? resolved : null;
     const apiType = provider?.apiType;
     const usesCustomChat = apiType === "openai-compatible";
     const native = apiType && !usesCustomChat;
     if (native && !translatesPdf) {
         // The Server validates the selected service even for PDF-only jobs.
-        requestBody[config.engine === "pdf2zh" ? "service" : "next_service"] =
-            "bing";
+        requestBody.next_service = "bing";
     } else if (provider) {
-        if (native && config.engine !== "pdf2zh_next") {
-            throw new FileProcessingError(
-                getString("custom-service-protocol-engine-required"),
-            );
-        }
         // Do not strip RPM from the caller's snapshot.
         const { rpm: _rpm, ...withoutRpm } = provider;
         requestBody.llm_api = plan ? provider : withoutRpm;
     }
 
-    const requestedTableMode = config.engine === "pdf2zh_next" && tableMode;
-    const wantsFlashPatch =
-        config.engine === "pdf2zh_next" &&
-        needsDeepSeekFlashPatch(requestBody.llm_api);
+    const requestedTableMode = tableMode;
+    const wantsFlashPatch = needsDeepSeekFlashPatch(requestBody.llm_api);
     const wantsNativeProtocol = native && translatesPdf;
     const needsCapabilities =
         (plan && (plan.length > 1 || plan[0]?.rpm !== undefined)) ||
@@ -189,22 +153,33 @@ export function buildPdfRequest(
             getString("custom-service-server-required"),
         );
     }
+    let responsesBridge: ProviderSnapshot | undefined;
     if (
         wantsNativeProtocol &&
         (!Array.isArray(capabilities.llmApiProtocols) ||
             !capabilities.llmApiProtocols.includes(apiType))
     ) {
-        throw new FileProcessingError(
-            getString("custom-service-protocol-server-required"),
-        );
+        if (
+            apiType !== "openai-responses" ||
+            !isLoopbackServer(config.serverUrl) ||
+            resolved.length !== 1
+        ) {
+            throw new FileProcessingError(
+                getString("custom-service-protocol-server-required"),
+            );
+        }
+        responsesBridge = provider;
+        // Only the temporary, local credentials may be sent to an old Server.
+        delete requestBody.llm_api;
+        requestBody.next_service = "openailiked";
     }
     if (wantsFlashPatch && !supportsDeepSeekFlashPatch(capabilities)) {
         throw new FileProcessingError(
             getString("operation-error-flash-server"),
         );
     }
-    if (!requestedTableMode) return { requestBody };
+    if (!requestedTableMode) return { requestBody, responsesBridge };
     const tableFallback = !supportsTableMode(requestedTableMode, capabilities);
     if (!tableFallback) requestBody.tableMode = requestedTableMode;
-    return { requestBody, tableFallback };
+    return { requestBody, tableFallback, responsesBridge };
 }

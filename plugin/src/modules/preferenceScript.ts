@@ -20,11 +20,6 @@ import {
 } from "./llmApiPreferences";
 import axios from "axios";
 import { clearSavedServerCredentials } from "./credentialClear";
-import {
-    wenyiBilingualOrder,
-    wenyiPipelineOptions,
-    wenyiPromptGenre,
-} from "./wenyiConfig";
 import { getString } from "../utils/locale";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import {
@@ -47,7 +42,6 @@ import {
 
 const PREF_UI_TEXT = {
     zh: {
-        invalidFont: "文件类型无效，请选择 .ttf、.otf、.woff 或 .woff2 文件。",
         colService: "服务",
         colModel: "模型",
         colApiUrl: "API URL",
@@ -71,8 +65,6 @@ const PREF_UI_TEXT = {
             `✓ 连接成功！\n\nServer 地址: ${url}\nServer 版本: ${version}\n状态: 正常运行`,
     },
     en: {
-        invalidFont:
-            "Invalid file type. Select a .ttf, .otf, .woff, or .woff2 file.",
         colService: "Service",
         colModel: "Model",
         colApiUrl: "API URL",
@@ -99,12 +91,7 @@ const PREF_UI_TEXT = {
     },
 } as const;
 
-const SERVICE_PREFS_BY_ENGINE = {
-    pdf2zh: "service",
-    pdf2zh_next: "next_service",
-} as const;
-
-type ServiceMenuSnapshot = ReadonlyMap<string, ReadonlySet<string>>;
+type ServiceMenuSnapshot = ReadonlySet<string>;
 
 function preferenceUiLanguage(): "zh" | "en" {
     const locale = String(Zotero.locale || "en-US").toLowerCase();
@@ -128,7 +115,7 @@ export async function registerPrefsScripts(_window: Window) {
     }
     ensureLLMApiCache();
     bindPrefEvents();
-    initializeEngineConfig();
+    initializeRenameStyle();
     // A virtual table needs a visible container to measure its rows and columns.
     const advanced = _window.document.getElementById(
         `zotero-prefpane-${config.addonRef}-advanced`,
@@ -343,18 +330,16 @@ function bindPrefEvents() {
             updateFailoverPreview(doc);
         });
     }
-    for (const pref of ["service", "next_service"]) {
-        for (const suffix of ["", "Select"]) {
-            const element = doc.getElementById(
-                `zotero-prefpane-${config.addonRef}-${pref}${suffix}`,
-            );
-            element?.addEventListener(suffix ? "command" : "input", (event) => {
-                const value = (event.currentTarget as HTMLInputElement).value;
-                setPref(pref, value);
-                updateServiceConfigHint();
-                updateFailoverPreview(doc);
-            });
-        }
+    for (const suffix of ["", "Select"]) {
+        const element = doc.getElementById(
+            `zotero-prefpane-${config.addonRef}-next_service${suffix}`,
+        );
+        element?.addEventListener(suffix ? "command" : "input", (event) => {
+            const value = (event.currentTarget as HTMLInputElement).value;
+            setPref("next_service", value);
+            updateServiceConfigHint();
+            updateFailoverPreview(doc);
+        });
     }
     const translateTableCheckbox = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-translateTableText`,
@@ -396,17 +381,6 @@ function bindPrefEvents() {
             menu.value = current;
         menu.setAttribute("data-pdf2zh-langs", "ready");
     }
-    // ********************* Engine *********************
-    doc
-        .querySelector(`#zotero-prefpane-${config.addonRef}-engine`)
-        ?.addEventListener("change", (e) => {
-            const value = (e.target as HTMLInputElement).value;
-            if (value) {
-                setPref("engine", value);
-                handleEngineChange(value);
-            }
-        });
-
     const renameStyleSelect = doc.querySelector(
         `#zotero-prefpane-${config.addonRef}-renameStyle`,
     );
@@ -429,79 +403,6 @@ function bindPrefEvents() {
             handleRenameStyleChange(value);
         }
     });
-
-    doc
-        .querySelector(`#zotero-prefpane-${config.addonRef}-engineSelect`)
-        ?.addEventListener("command", (e) => {
-            const value = (e.currentTarget as XUL.MenuList).value;
-            if (value) {
-                setPref("engine", value);
-                handleEngineChange(value);
-            }
-        });
-
-    for (const key of ["prompt_genre", "bilingual_order"] as const) {
-        doc
-            .querySelector(`#zotero-prefpane-${config.addonRef}-wenyi-${key}`)
-            ?.addEventListener("command", (event) => {
-                setPref(
-                    `wenyi.${key}`,
-                    (event.currentTarget as XUL.MenuList).value,
-                );
-            });
-    }
-
-    // Keep the existing string preferences instead of using boolean preference bindings.
-    for (const key of [
-        "book_understanding",
-        "translation_mode",
-        "polish",
-        "review",
-        "annotation_alignment",
-    ] as const) {
-        doc
-            .querySelector(`#zotero-prefpane-${config.addonRef}-wenyi-${key}`)
-            ?.addEventListener("command", (event) => {
-                const checked = (event.target as XUL.Checkbox).checked;
-                setPref(
-                    `wenyi.${key}`,
-                    key === "translation_mode"
-                        ? checked
-                            ? "three_draft_synthesis"
-                            : "standard"
-                        : String(checked),
-                );
-                handleEngineChange(String(getPref("engine")));
-            });
-    }
-
-    // ********************* pdf1.x字体 *********************
-    doc
-        .querySelector(`#zotero-prefpane-${config.addonRef}-fontFile-clear`)
-        ?.addEventListener("click", () => {
-            setPref("fontFile", "");
-        });
-    doc
-        .getElementById(`zotero-prefpane-${config.addonRef}-fontFile`)
-        ?.addEventListener("change", function (event) {
-            const file = (event.target as HTMLInputElement).files?.[0];
-            ztoolkit.log("Selected font file:", getPref("fontFile"));
-            if (file) {
-                const validExtensions = [".ttf", ".otf", ".woff", ".woff2"];
-                const extension = file.name
-                    .slice(file.name.lastIndexOf("."))
-                    .toLowerCase();
-                if (!validExtensions.includes(extension)) {
-                    alert(prefText("invalidFont"));
-                    setPref("fontFile", "");
-
-                    ztoolkit.log("Selected font file1:", file);
-                } else {
-                    setPref("fontFile", file.mozFullPath);
-                    ztoolkit.log("Selected font file2:", getPref("fontFile"));
-                }
-            }
-        });
 
     // 术语表模板: source/target 必填列 + 可选 tgt_lng(按目标语言过滤,
     // 如 zh_CN)。示例行仅演示格式, 用户上传前自行替换。
@@ -1037,11 +938,7 @@ function updateLLMApiTableUI(
 
 function poolSelected() {
     const id = getPref("accountPoolId");
-    return (
-        getPref("engine") === "pdf2zh_next" &&
-        typeof id === "string" &&
-        Boolean(id.trim())
-    );
+    return typeof id === "string" && Boolean(id.trim());
 }
 
 function updateFailoverPreview(doc: Document) {
@@ -1059,17 +956,14 @@ function updateFailoverPreview(doc: Document) {
         `zotero-prefpane-${config.addonRef}-llmFailoverPreview`,
     );
     if (!preview) return;
-    preview.hidden =
-        pooled ||
-        getPref("engine") !== "pdf2zh_next" ||
-        getPref("llmFailover") !== true;
+    preview.hidden = pooled || getPref("llmFailover") !== true;
     if (preview.hidden) return;
     const { primary, backups, excluded } = failoverCandidates(
         String(getPref("next_service") || ""),
         addon.data.llmApis.map.values(),
     );
     const label = (api: LLMApiData) =>
-        [api.service, api.model].filter(Boolean).join(" · ");
+        [providerLabel(api), api.model].filter(Boolean).join(" · ");
     const count = backups.length + (primary ? 1 : 0);
     const lines = [getString("failover-count", { args: { count } })];
     lines.push(
@@ -1091,27 +985,16 @@ function updateServiceConfigHint() {
         `zotero-prefpane-${config.addonRef}-serviceConfigHint`,
     ) as HTMLElement | null;
     if (!hint) return;
-    const engine = String(getPref("engine") || "pdf2zh_next");
-    if (
-        engine === "pdf2zh_next" &&
-        String(getPref("accountPoolId") || "").trim()
-    ) {
+    if (String(getPref("accountPoolId") || "").trim()) {
         hint.style.display = "none";
         return;
     }
-    const service =
-        engine === "wenyi"
-            ? "deepseek"
-            : String(
-                  getPref(engine === "pdf2zh" ? "service" : "next_service") ||
-                      "",
-              );
+    const service = String(getPref("next_service") || "");
     const configured = llmApiManager.getActiveLLMApiByService(service);
     const noKey = [
         "siliconflowfree",
         "bing",
         "google",
-        "argos",
         "ollama",
         "xinference",
         "claudecode",
@@ -1131,23 +1014,13 @@ function nativeServiceOptions(select: XUL.MenuList) {
 }
 
 function snapshotServiceMenus(): ServiceMenuSnapshot {
-    const menus = new Map<string, Set<string>>();
     const window = addon.data.prefs?.window;
-    if (!window || window.closed) return menus;
-    for (const pref of Object.values(SERVICE_PREFS_BY_ENGINE)) {
-        const select = window.document.getElementById(
-            `zotero-prefpane-${config.addonRef}-${pref}Select`,
-        ) as XUL.MenuList | null;
-        if (select) menus.set(pref, nativeServiceOptions(select));
-    }
-    return menus;
-}
-
-function supportsCustomApi(apiType: LLMApiData["apiType"], engine: string) {
-    return Boolean(
-        apiType &&
-            (engine === "pdf2zh_next" || apiType === "openai-compatible"),
-    );
+    const select =
+        !window?.closed &&
+        (window?.document.getElementById(
+            `zotero-prefpane-${config.addonRef}-next_serviceSelect`,
+        ) as XUL.MenuList | null);
+    return select ? nativeServiceOptions(select) : new Set();
 }
 
 function refreshServiceOptions(
@@ -1156,69 +1029,41 @@ function refreshServiceOptions(
 ) {
     const window = addon.data.prefs?.window;
     const doc = window?.closed ? undefined : window?.document;
-    const engine = getPref("engine");
-    const activatedService = api?.activate ? api.service : undefined;
-    const apiType = api?.apiType;
-    const apis = Array.from(addon.data.llmApis?.map.values() || []);
-    const activeApiTypes = new Map(
-        apis
-            .filter((entry) => entry.activate)
-            .map((entry) => [entry.service, entry.apiType]),
+    const id = `zotero-prefpane-${config.addonRef}-next_service`;
+    const select = doc?.getElementById(`${id}Select`) as
+        | XUL.MenuList
+        | null
+        | undefined;
+    const existing = new Set(
+        select ? nativeServiceOptions(select) : serviceMenus,
     );
-    // The legacy Server uses the case-sensitive "ModelScope" key for this preset.
-    const unsupportedLegacyPreset =
-        engine === "pdf2zh" && activatedService === "modelscope" && !apiType;
-    for (const [optionEngine, pref] of Object.entries(
-        SERVICE_PREFS_BY_ENGINE,
-    )) {
-        const id = `zotero-prefpane-${config.addonRef}-${pref}`;
-        const select = doc?.getElementById(`${id}Select`) as
-            | XUL.MenuList
+    if (select) {
+        select
+            .querySelectorAll("[data-custom-service]")
+            .forEach((option) => option.remove());
+        for (const entry of addon.data.llmApis?.map.values() || []) {
+            if (!entry.apiType || existing.has(entry.service)) continue;
+            const option = select.appendItem(entry.service, entry.service);
+            option.setAttribute("data-custom-service", "true");
+            existing.add(entry.service);
+        }
+    }
+    let current = String(getPref("next_service") || "");
+    if (
+        api?.activate &&
+        api.service &&
+        getPref("llmFailover") !== true &&
+        (api.apiType || existing.has(api.service))
+    ) {
+        current = api.service;
+        setPref("next_service", current);
+        const input = doc?.getElementById(id) as
+            | HTMLInputElement
             | null
             | undefined;
-        let current = getPref(pref)?.toString() || "";
-        const nativeOptions = select
-            ? nativeServiceOptions(select)
-            : serviceMenus?.get(pref);
-        const existing = new Set(nativeOptions);
-        if (select) {
-            select
-                .querySelectorAll("[data-custom-service]")
-                .forEach((option) => option.remove());
-            for (const entry of apis) {
-                if (
-                    !entry.apiType ||
-                    !supportsCustomApi(
-                        activeApiTypes.get(entry.service) ?? entry.apiType,
-                        optionEngine,
-                    ) ||
-                    existing.has(entry.service)
-                )
-                    continue;
-                const option = select.appendItem(entry.service, entry.service);
-                option.setAttribute("data-custom-service", "true");
-                existing.add(entry.service);
-            }
-        }
-        if (
-            engine === optionEngine &&
-            !(engine === "pdf2zh_next" && getPref("llmFailover") === true) &&
-            activatedService &&
-            !unsupportedLegacyPreset &&
-            (apiType
-                ? supportsCustomApi(apiType, optionEngine)
-                : nativeOptions?.has(activatedService))
-        ) {
-            current = activatedService;
-            setPref(pref, current);
-            const input = doc?.getElementById(id) as
-                | HTMLInputElement
-                | null
-                | undefined;
-            if (input) input.value = current;
-        }
-        if (select && existing.has(current)) select.value = current;
+        if (input) input.value = current;
     }
+    if (select && existing.has(current)) select.value = current;
     if (doc) updateFailoverPreview(doc);
 }
 
@@ -1226,6 +1071,21 @@ function setButtonDisabled(button: XUL.Button, disabled: boolean) {
     if (button) {
         button.disabled = disabled;
     }
+}
+
+// Only the table and the failover preview include the protocol. The service
+// key is shared with older profiles and the translation-service menu.
+function providerLabel(api: LLMApiData) {
+    if (api.apiType === "openai-responses") return `${api.service} · Responses`;
+    if (api.apiType === "anthropic-messages")
+        return `${api.service} · Messages`;
+    if (
+        api.apiType === "openai-compatible" ||
+        api.service === "openai" ||
+        api.service === "openailiked"
+    )
+        return `${api.service} · Chat`;
+    return api.service || "";
 }
 
 function getRowData(index: number) {
@@ -1237,7 +1097,7 @@ function getRowData(index: number) {
     }
     return {
         key: llmApi.key || "",
-        service: llmApi.service || "",
+        service: providerLabel(llmApi),
         model: llmApi.model || "",
         apiUrl: llmApi.apiUrl || "",
         apiKey: llmApi.apiKey ? "••••" : "—",
@@ -1259,9 +1119,7 @@ function getLLMApiSelection() {
         .filter(Boolean);
 }
 
-// ------------ pdf2zh 1.x & pdf2zh 2.x switch ------------
-// 初始化引擎配置显示
-function initializeEngineConfig() {
+function initializeRenameStyle() {
     const { window } = addon.data.prefs ?? {};
     if (!window) {
         ztoolkit.log("Window object not found");
@@ -1269,14 +1127,6 @@ function initializeEngineConfig() {
     }
     // 延迟执行，确保DOM完全加载
     setTimeout(() => {
-        const engineSelect = window.document.querySelector(
-            `#zotero-prefpane-${config.addonRef}-engineSelect`,
-        ) as XUL.MenuList | null;
-        if (engineSelect) {
-            const currentEngine =
-                engineSelect.value || String(getPref("engine"));
-            handleEngineChange(currentEngine);
-        }
         const renameStyleSelect = window.document.querySelector(
             `#zotero-prefpane-${config.addonRef}-renameStyle`,
         ) as XUL.MenuList | null;
@@ -1324,63 +1174,6 @@ function handleRenameStyleChange(style: string) {
         window.document.getElementsByClassName("rename-template");
     for (const el of templateInputs as any as HTMLElement[]) {
         el.style.display = showTemplate ? "" : "none";
-    }
-}
-
-// 引擎切换处理函数
-function handleEngineChange(engine: string) {
-    updateServiceConfigHint();
-    ztoolkit.log("引擎切换处理函数", engine);
-    const { window } = addon.data.prefs ?? {};
-    if (!window) {
-        ztoolkit.log("窗口对象不存在");
-        return;
-    }
-    updateFailoverPreview(window.document);
-    if (engine === "wenyi") {
-        const genre = window.document.querySelector<XUL.MenuList>(
-            `#zotero-prefpane-${config.addonRef}-wenyi-prompt_genre`,
-        );
-        if (genre) {
-            genre.value = wenyiPromptGenre(getPref);
-        }
-        const pipeline = wenyiPipelineOptions(getPref);
-        for (const [key, value] of Object.entries(pipeline)) {
-            const element = window.document.querySelector<XUL.Checkbox>(
-                `#zotero-prefpane-${config.addonRef}-wenyi-${key}`,
-            );
-            if (element) {
-                element.checked =
-                    key === "translation_mode"
-                        ? value === "three_draft_synthesis"
-                        : value === true;
-            }
-        }
-        const polish = window.document.querySelector<XUL.Checkbox>(
-            `#zotero-prefpane-${config.addonRef}-wenyi-polish`,
-        );
-        if (polish) {
-            polish.disabled =
-                pipeline.translation_mode === "three_draft_synthesis";
-        }
-        const order = window.document.querySelector<XUL.MenuList>(
-            `#zotero-prefpane-${config.addonRef}-wenyi-bilingual_order`,
-        );
-        if (order) {
-            order.value = wenyiBilingualOrder(getPref);
-        }
-    }
-    for (const [className, visible] of Object.entries({
-        "pdf1x-config": engine === "pdf2zh",
-        "pdf2x-config": engine === "pdf2zh_next",
-        "wenyi-config": engine === "wenyi",
-        "legacy-pdf-config": engine !== "wenyi",
-    })) {
-        for (const element of window.document.querySelectorAll(
-            `.${className}`,
-        ) as unknown as HTMLElement[]) {
-            element.style.display = visible ? "" : "none";
-        }
     }
 }
 

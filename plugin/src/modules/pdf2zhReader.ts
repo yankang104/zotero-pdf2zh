@@ -73,12 +73,12 @@ export class PDF2zhReaderUI {
 
         const commands: { label: string; output?: TranslationOutput }[] = [
             {
-                label: getString("prefs-menu-reader-dual"),
-                output: "dual",
-            },
-            {
                 label: getString("prefs-menu-reader-mono"),
                 output: "mono",
+            },
+            {
+                label: getString("prefs-menu-reader-dual"),
+                output: "dual",
             },
             {
                 label: getString("prefs-menu-reader-settings"),

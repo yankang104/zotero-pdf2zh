@@ -49,6 +49,5 @@ create_env() {
     fi
 }
 
-create_env zotero-pdf2zh-venv pdf2zh
 create_env zotero-pdf2zh-next-venv pdf2zh_next
 echo "uv 环境创建并安装完成！"

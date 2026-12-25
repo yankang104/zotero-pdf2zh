@@ -3,6 +3,7 @@ import { getString } from "../utils/locale";
 import { version as pluginVersion } from "../../package.json";
 import type { ProviderSnapshot } from "./pdf2zhFailover";
 import { getActiveProvider, getProviderCandidates } from "./llmApiPreferences";
+import { openResponsesBridge } from "./responsesBridge";
 import { buildPdfRequest, checkProviders } from "./pdf2zhRequest";
 import { isPoolCatalog, poolIds, poolIssue, poolSelection } from "./pdf2zhPool";
 import { sourcePages } from "./errorCatalog";
@@ -26,10 +27,8 @@ import {
     BatchResult,
     ReportProgress,
 } from "./pdf2zhTypes";
-import { translationConfig } from "./wenyiConfig";
 import axios from "axios";
 import { readGlossaryFile } from "./pdf2zhGlossary";
-import { supportsWenyi } from "./pdf2zhWenyiSupport";
 import {
     FileProcessingError,
     ServerRequestError,
@@ -197,15 +196,7 @@ export class PDF2zhHelperFactory {
                 task.config.serverUrl = health.serverUrl;
                 task.config.recoverableJobs = health.recoverableJobs;
                 task.config.serverCapabilities = health.capabilities;
-                // Wenyi 引擎需要 server 明确声明支持(/health engines 字段):
-                // 旧 server 收到 wenyi 任务只会给出晦涩报错, 这里前置拦截。
-                if (task.config.engine === "wenyi" && !supportsWenyi(health)) {
-                    throw new Error(getString("operation-error-wenyi-server"));
-                }
-                if (
-                    (glossaryStored || glossaryPath) &&
-                    task.config.engine === "pdf2zh_next"
-                ) {
+                if (glossaryStored || glossaryPath) {
                     if (!health.supportsGlossaryUpload) {
                         throw new Error(getString("glossary-error-server"));
                     }
@@ -375,7 +366,6 @@ export class PDF2zhHelperFactory {
     private static snapshotProviders(
         config: ServerConfig,
     ): ProviderSnapshot[] | null {
-        if (config.engine !== "pdf2zh_next") return null;
         if (config.accountPool) return [];
         if (getPref("llmFailover") !== true) {
             const selected = getActiveProvider(config.next_service);
@@ -394,20 +384,14 @@ export class PDF2zhHelperFactory {
         config: ServerConfig,
         translatesPdf: boolean,
     ): ProviderSnapshot[] {
-        if (config.engine === "pdf2zh_next" && translatesPdf) {
+        if (translatesPdf) {
             const plan =
                 config.failoverPlan === undefined
                     ? this.snapshotProviders(config)
                     : config.failoverPlan;
             if (plan) return plan; // An empty preflight selection is frozen too.
         }
-        const service =
-            config.engine === "wenyi"
-                ? "deepseek"
-                : config.engine === "pdf2zh"
-                  ? config.service
-                  : config.next_service;
-        const active = getActiveProvider(service);
+        const active = getActiveProvider(config.next_service);
         return active ? [active] : [];
     }
 
@@ -481,7 +465,7 @@ export class PDF2zhHelperFactory {
         const providers = this.requestProviders(config, translatesPdf);
         const input = { fileData, config, translatesPdf, providers };
         const serverUrl = this.normalizeServerUrl(config.serverUrl);
-        const { requestBody, tableFallback } =
+        const { requestBody, tableFallback, responsesBridge } =
             buildPdfRequest(input, config.serverCapabilities) ??
             buildPdfRequest(
                 input,
@@ -501,39 +485,45 @@ export class PDF2zhHelperFactory {
                 .show();
         }
         let cancel: (() => Promise<void>) | undefined;
-        return submitTask(
-            {
-                serverUrl: config.serverUrl,
-                recoverableJobs: config.recoverableJobs,
-            },
-            endpoint,
-            requestBody,
-            pluginVersion,
-            {
-                isDisconnected,
-                onWarnings: (payload) =>
-                    this.notifyServerWarnings(payload, config),
-                onAccepted: (taskId, canCancel) => {
-                    cancel = () => cancelTask(config.serverUrl, taskId);
-                    onProgress?.({
-                        phase: "accepted",
-                        fileName: fileData.fileName,
-                        endpoint,
-                        cancel: canCancel ? cancel : undefined,
-                    });
+        const bridge = responsesBridge && openResponsesBridge(responsesBridge);
+        try {
+            if (bridge) requestBody.llm_api = bridge.provider;
+            return await submitTask(
+                {
+                    serverUrl: config.serverUrl,
+                    recoverableJobs: config.recoverableJobs,
                 },
-                onRunning: ({ percent, message, canCancel, cancelling }) =>
-                    onProgress?.({
-                        phase: "running",
-                        fileName: fileData.fileName,
-                        endpoint,
-                        percent,
-                        detail: message,
-                        cancel: canCancel ? cancel : undefined,
-                        cancelling,
-                    }),
-            },
-        );
+                endpoint,
+                requestBody,
+                pluginVersion,
+                {
+                    isDisconnected,
+                    onWarnings: (payload) =>
+                        this.notifyServerWarnings(payload, config),
+                    onAccepted: (taskId, canCancel) => {
+                        cancel = () => cancelTask(config.serverUrl, taskId);
+                        onProgress?.({
+                            phase: "accepted",
+                            fileName: fileData.fileName,
+                            endpoint,
+                            cancel: canCancel ? cancel : undefined,
+                        });
+                    },
+                    onRunning: ({ percent, message, canCancel, cancelling }) =>
+                        onProgress?.({
+                            phase: "running",
+                            fileName: fileData.fileName,
+                            endpoint,
+                            percent,
+                            detail: message,
+                            cancel: canCancel ? cancel : undefined,
+                            cancelling,
+                        }),
+                },
+            );
+        } finally {
+            bridge?.close();
+        }
     }
 
     static notifyServerWarnings(
@@ -704,38 +694,25 @@ export class PDF2zhHelperFactory {
 
     // ************* Config *************
     static getServerConfig(output: TranslationOutput): ServerConfig {
-        const engine = getPref("engine")?.toString() || "";
-        const babeldoc = this.isTrue(getPref("babeldoc"));
-        // The native 1.x engine emits alternating pages. Its existing compare
-        // output pairs those pages. Next and 1.x BabelDOC render side by side.
-        const legacyCompare =
-            output === "dual" && engine === "pdf2zh" && !babeldoc;
         const config: ServerConfig = {
             serverUrl: getPref("new_serverip")?.toString() || "",
 
-            service: getPref("service")?.toString() || "",
-            next_service: getPref("next_service")?.toString() || "",
-            engine,
+            next_service:
+                getPref("next_service")?.toString() || "siliconflowfree",
+            engine: "pdf2zh_next",
 
             sourceLang: getPref("sourceLang")?.toString() || "",
             targetLang: getPref("targetLang")?.toString() || "",
 
             skipLastPages: getPref("skipLastPages")?.toString() || "",
-            threadNum: getPref("threadNum")?.toString() || "",
             qps: getPref("qps")?.toString() || "10",
             poolSize: getPref("poolSize")?.toString() || "0",
 
             // generate
             mono: String(output === "mono"),
-            dual: String(output === "dual" && !legacyCompare),
-            compare: String(legacyCompare),
+            dual: String(output === "dual"),
+            compare: "false",
 
-            // pdf1x专用配置
-            babeldoc: String(babeldoc),
-            skipSubsetFonts: getPref("skipSubsetFonts")?.toString() || "",
-            fontFile: getPref("fontFile")?.toString() || "",
-
-            // pdf2x专用配置
             fontFamily: getPref("fontFamily")?.toString() || "",
             dualMode: "LR",
             transFirst: getPref("transFirst")?.toString() || "",
@@ -762,22 +739,20 @@ export class PDF2zhHelperFactory {
             onlyIncludeTranslatedPage:
                 getPref("onlyIncludeTranslatedPage")?.toString() || "",
         };
-        if (engine === "pdf2zh_next") {
-            const pool = getPref("accountPoolId");
-            if (typeof pool === "string" && pool.trim()) {
-                const ids = poolIds(pool);
-                const split = getPref("poolBatchSplit") === true;
-                const issue = poolIssue(ids, split);
-                if (issue) throw new FileProcessingError(getString(issue));
-                config.accountPool = poolSelection(ids, split);
-                config.next_service = ids.join("+");
-            }
-            const typography = getPref("typography");
-            if (typeof typography === "string" && typography.trim()) {
-                config.typography = typography.trim();
-            }
+        const pool = getPref("accountPoolId");
+        if (typeof pool === "string" && pool.trim()) {
+            const ids = poolIds(pool);
+            const split = getPref("poolBatchSplit") === true;
+            const issue = poolIssue(ids, split);
+            if (issue) throw new FileProcessingError(getString(issue));
+            config.accountPool = poolSelection(ids, split);
+            config.next_service = ids.join("+");
         }
-        return translationConfig(config, getPref);
+        const typography = getPref("typography");
+        if (typeof typography === "string" && typography.trim()) {
+            config.typography = typography.trim();
+        }
+        return config;
     }
 
     // **************** Utils ****************

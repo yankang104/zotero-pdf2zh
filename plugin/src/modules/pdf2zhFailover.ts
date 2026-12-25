@@ -122,6 +122,25 @@ export function providerSnapshot(api: LLMApiData) {
     const supportsRpm = api.apiType
         ? protocols.has(api.apiType)
         : rpmServices.includes(api.service);
+    // Keep the editor's native OpenAI fields intact when switching protocols.
+    const extraData = JSON.parse(JSON.stringify(api.extraData || {}));
+    if (api.service === "openai" && api.apiType === "openai-responses") {
+        for (const field of [
+            "timeout",
+            "temperature",
+            "send_temperature",
+            "send_temprature",
+            "enable_json_mode",
+            "reasoning_effort",
+            "send_reasoning_effort",
+        ]) {
+            const key = `openai_${field}`;
+            if (!Object.hasOwn(extraData, key)) continue;
+            const target = `openai_compatible_${field.replace("temprature", "temperature")}`;
+            extraData[target] ??= extraData[key];
+            delete extraData[key];
+        }
+    }
     return {
         service: api.service,
         model: api.model,
@@ -134,7 +153,7 @@ export function providerSnapshot(api: LLMApiData) {
             Number.isSafeInteger(rpm) &&
             rpm > 0 && { rpm }),
         // Entries originate from JSON preferences. Copy nested parameters too.
-        extraData: JSON.parse(JSON.stringify(api.extraData || {})),
+        extraData,
     };
 }
 

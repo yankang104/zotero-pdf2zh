@@ -16,7 +16,7 @@ DEPLOYMENT = (
 )
 REQUIRED = {
     'server/server.py', 'server/requirements.txt', 'server/utils/engine_sources.py',
-    'server/config/config.json.example', 'server/config/config.toml.example',
+    'server/config/config.toml.example',
     'server/config/venv.json.example',
 }
 

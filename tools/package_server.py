@@ -16,11 +16,11 @@ ROOT_FILES = {'server.py', 'requirements.txt', 'INSTALL.txt', 'index.html', 'fav
 UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-macOS.command', 'Start-Server-Linux.desktop'}
 LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
-EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example',
+EXAMPLES = {'config.toml.example', 'venv.json.example',
             'account_pools.json.example', 'account_pools.multi.json.example', 'account_pools.six-pools.json.example'}
 RELEASE_UTILS = {
     'account_pool.py',
-    'asset_warmup.py', 'doctor_service.py', 'engine_sources.py', 'engine_standby.py', 'failover.py', 'legacy_engine.py',
+    'asset_warmup.py', 'doctor_service.py', 'engine_sources.py', 'engine_standby.py', 'failover.py',
     'log_tee.py', 'logging_setup.py', 'next_engine.py', 'port_discovery.py',
     'server_prefs.py', 'table_native.py', 'translation_outputs.py',
 }

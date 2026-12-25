@@ -22,7 +22,6 @@ from utils.environment_lifecycle import managed_runtime_health
 from utils.environment_lifecycle import maybe_prompt_existing_user_update
 from utils.environment_lifecycle import resolve_environment_python
 from utils.environment_lifecycle import transactional_install_or_update
-from utils.environment_lifecycle import validate_environment
 from utils.task_manager import task_manager
 
 DEFAULT_MIRROR_SOURCE = "https://mirrors.ustc.edu.cn/pypi/simple"
@@ -41,8 +40,7 @@ class VirtualEnvManager:
     """Resolve and maintain separate translation-engine environments.
 
     Updates install packages in the current uv/conda environment. Existing
-    environments are reused without checking for newer packages. Wenyi checks
-    only declared package metadata; its CLI and bridge own runtime validation.
+    environments are reused without checking for newer packages.
 
     Environment-manager selection is also strict: ``uv`` means uv only and
     ``conda`` means conda only. ``auto`` only discovers an existing manager; for a fresh install it picks
@@ -150,15 +148,9 @@ class VirtualEnvManager:
 
         PDF2zh version specifiers describe fresh installs or explicit updates;
         users who declined an optional update can keep an older working runtime.
-        Wenyi checks only declared package presence and versions, leaving its
-        runtime dependencies to the package manager and the CLI/bridge.
         """
         try:
             _, required_packages = load_requirements(engine, env_tool, self.config_path)
-            if engine == "wenyi":
-                return bool(required_packages) and validate_environment(
-                    engine, python_path, required_packages
-                )
             if required_packages:
                 code = (
                     "from packaging.requirements import Requirement; "
@@ -167,7 +159,7 @@ class VirtualEnvManager:
                     "\nfor raw in reqs:\n"
                     "    req=Requirement(raw)\n"
                     "    installed=version(req.name)\n"
-                    "    if req.name.lower() in ('bitstring', 'tencentcloud-sdk-python-tmt'):\n"
+                    "    if req.name.lower() == 'bitstring':\n"
                     "        assert req.specifier.contains(installed), (raw, installed)\n"
                 )
                 result = subprocess.run(
@@ -272,7 +264,7 @@ class VirtualEnvManager:
             existing = self._existing(engine, envtool, conda_lookup_timeout=conda_lookup_timeout)
             if not existing:
                 continue
-            if (self.skip_install and engine != "wenyi") or self._requirements_ok(
+            if self.skip_install or self._requirements_ok(
                 engine, envtool, existing[2]
             ):
                 return existing, repair_candidates
@@ -374,7 +366,9 @@ class VirtualEnvManager:
             if index + 1 < len(command):
                 module_index = index + 1
         module = str(command[module_index]) if module_index is not None else executable_name
-        engine = "pdf2zh_next" if module == "pdf2zh_next" else "pdf2zh"
+        if module != "pdf2zh_next":
+            raise ValueError("Only pdf2zh_next is supported")
+        engine = module
         if allow_install and not self.ensure_env(engine):
             raise RuntimeError(
                 f"无法准备可用的 {engine} 托管翻译环境。Server 本身仍可运行，"
@@ -396,15 +390,12 @@ class VirtualEnvManager:
         envtool, env_dir, python_path = existing
         bin_dir = env_dir / ("Scripts" if self.is_windows else "bin")
 
-        if module in {"pdf2zh", "pdf2zh_next"}:
-            arguments = command[module_index + 1:] if module_index is not None else command[1:]
-            executable = bin_dir / (module + (".exe" if self.is_windows else ""))
-            if executable.exists():
-                final_cmd = [str(executable), *arguments]
-            else:
-                final_cmd = [str(python_path), "-u", "-m", module, *arguments]
+        arguments = command[module_index + 1:] if module_index is not None else command[1:]
+        executable = bin_dir / (module + (".exe" if self.is_windows else ""))
+        if executable.exists():
+            final_cmd = [str(executable), *arguments]
         else:
-            final_cmd = [str(python_path), "-u", *command]
+            final_cmd = [str(python_path), "-u", "-m", module, *arguments]
 
         env = managed_python_env()
         env["PYTHONUNBUFFERED"] = "1"

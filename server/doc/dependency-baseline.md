@@ -6,9 +6,8 @@ YK v4.2.22 的 uv 和 Conda 托管环境默认使用 Python 3.12。两种方式�
 | --- | --- |
 | Server / crop-compare | PyMuPDF 1.28.2（`server/requirements.txt`） |
 | YK Next 翻译环境 | pdf2zh_next 2.10.2+yk.17、BabelDOC 0.8.2+yk.15、PyMuPDF 1.28.2 |
-| pdf2zh 旧翻译环境 | 保留 pdf2zh 1.9.11，遵循其 PyMuPDF <1.25.3 约束 |
 
-YK Next `2.10.2+yk.17` 固定使用 `babeldoc==0.8.2+yk.15`。其 wheel 使用 CPython 3.11 以上兼容的 `abi3` 接口。该版本的 BabelDOC 要求 `PyMuPDF>=1.26.7,<2`，与旧 pdf2zh 的约束不兼容，请分开安装。其他传递依赖仍由包管理器解析。
+YK Next `2.10.2+yk.17` 固定使用 `babeldoc==0.8.2+yk.15`。其 wheel 使用 CPython 3.11 以上兼容的 `abi3` 接口。该版本的 BabelDOC 要求 `PyMuPDF>=1.26.7,<2`。其他传递依赖仍由包管理器解析。
 
 ## 安装来源与平台要求
 
@@ -19,7 +18,7 @@ YK Next `2.10.2+yk.17` 固定使用 `babeldoc==0.8.2+yk.15`。其 wheel 使用 C
 - Windows x64 初次启动时会从 YK 引擎发布页下载 Next 通用 wheel 和 BabelDOC CPython 3.12 原生 wheel，并按清单核对 SHA-256。已准备好的环境会复用。
 - 其他平台的源码构建依赖与此版本配套的 BabelDOC 源码和 Rust、Cargo 及系统编译工具；该本地 Windows 交付不提供其他平台安装包。
 
-升级保留插件的 YK ID、已有偏好、模型服务配置与文件操作。原有配置可随各自的安装目录继续保留。要在新目录复用手动保存的服务设置，请在启动前备份并复制原有 `config/config.json` 和 `config/config.toml`。不要将含密钥的配置打入分发包。旧 pdf2zh 与文译仍使用独立环境。
+升级保留插件的 YK ID、已有偏好、模型服务配置与文件操作。原有配置可随各自的安装目录继续保留。要在新目录复用手动保存的服务设置，请在启动前备份并复制原有 `config/config.toml`。不要将含密钥的配置打入分发包。
 
 ### 维护者构建 Windows 引擎并打包 Server
 

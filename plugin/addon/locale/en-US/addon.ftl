@@ -44,8 +44,6 @@ operation-error-translate = Select the original PDF or its parent item.
 operation-error-translation-already-running = This PDF is already being translated in this format. Check the active task.
 
 operation-error-no-selection = Select an item or PDF attachment first.
-operation-error-wenyi-translate-only = Wenyi only supports PDF translation.
-operation-error-wenyi-key-required = Wenyi needs a DeepSeek API key. Add and activate a DeepSeek entry in Translation Service Configuration.
 operation-error-unknown = The operation failed without an error message. Check the Server log.
 operation-error-single-file = Could not process { $fileName }
 
@@ -118,13 +116,13 @@ glossary-error-format = Select a nonempty glossary CSV.
 glossary-error-read = Could not read the glossary. Select a UTF-8 CSV again in the plugin settings.
 glossary-error-size = The glossary must be no larger than 1 MiB.
 glossary-error-server = This Server cannot use a custom glossary. Connect to one that supports uploads, or clear the selected glossary.
-operation-error-wenyi-server = This Server does not support Wenyi. Connect to one that supports Wenyi, or choose a different engine in the plugin settings.
 glossary-template-saved = Template saved: {$path} — fill in your terms and upload it in the plugin settings.
 glossary-template-failed = Failed to save template: {$error}
 
 custom-service-server-required = This Server cannot use the custom model configuration. Update the Server or choose a built-in provider.
-custom-service-protocol-engine-required = This API protocol requires the PDF2zh_next engine.
 custom-service-protocol-server-required = Update the Server to use the selected API protocol.
+responses-bridge-config-required = Check the model name, API URL and API key in your Responses profile under LLM API settings.
+responses-bridge-unavailable = Could not forward Responses requests. Check that Zotero's local HTTP server is running or use a translation Server with native Responses support.
 failover-consent = If translation fails, document text may be sent to other active providers. The Server will receive the credentials for all eligible providers. Each provider may charge for requests. Enable automatic switching?
 failover-count = Eligible providers ({ $count })
 failover-primary = Primary

@@ -62,7 +62,6 @@ class TaskDeliveryTests(TestCase):
             max_concurrent_jobs=1,
             max_pending_jobs=1,
             max_upload_mib=1,
-            wenyi_data_dir=Path(self.output) / "wenyi",
         )
         self.translator = server.PDFTranslator(self.options)
         self.client = self.translator.app.test_client()
@@ -78,7 +77,7 @@ class TaskDeliveryTests(TestCase):
         self.started.append(task_id)
         if not self.release.wait(5):
             raise RuntimeError("test did not release the offline worker")
-        root = self.output if config.engine == "wenyi" else config.output_dir
+        root = config.output_dir
         result = Path(root) / "sample.zh.mono.pdf"
         result.write_bytes(getattr(self, "result_bytes", PDF))
         return self.translator._complete_job_files(task_id, [result], "done", config)
@@ -94,8 +93,6 @@ class TaskDeliveryTests(TestCase):
             json={
                 "engine": engine,
                 "next_service": "bing",
-                **({"llm_api": {"service": "deepseek", "apiKey": "offline-test-key"}}
-                   if engine == "wenyi" else {}),
                 "fileName": filename,
                 "fileContent": base64.b64encode(pdf).decode("ascii"),
                 "mono": True,
@@ -216,43 +213,6 @@ class TaskDeliveryTests(TestCase):
             self.wait_for_cleanup(1)
         self.assertEqual(self.restart_record(task_id)["result"]["errorCode"], "TRANSLATION_REPORT_INVALID")
 
-    def test_legacy_products_keep_page_order_and_reuse_the_converted_layout(self):
-        del self.translator._execute_translate_job
-        settings = Path(self.output, "config.json")
-        settings.write_text('{"translators": []}', encoding="utf-8")
-        self.enterContext(patch.dict(server.config_path, pdf2zh=str(settings)))
-
-        def run_legacy(command, task_id, options, manager):
-            job = Path(command[command.index("--output") + 1])
-            side_by_side = "--babeldoc" in command
-            prefix = "sample.zh." if side_by_side else "sample-"
-            (job / (prefix + "mono.pdf")).write_bytes(PDF)
-            with pymupdf.open() as document:
-                page = document.new_page(width=400 if side_by_side else 200, height=100)
-                page.insert_text((20, 50), "ORIGINAL")
-                if not side_by_side:
-                    page = document.new_page(width=200, height=100)
-                page.insert_text((220 if side_by_side else 20, 50), "TRANSLATED")
-                document.save(job / (prefix + "dual.pdf"))
-
-        self.enterContext(patch.object(server, "execute_with_progress", side_effect=run_legacy))
-        cropper = self.translator.cropper
-        for babeldoc, mode, suffix in ((False, "LR", "sample-dual-compare.pdf"), (True, "TB", "sample.zh.compare.pdf")):
-            with self.subTest(babeldoc=babeldoc), patch.object(cropper, "pdf_dual_mode", wraps=cropper.pdf_dual_mode) as convert:
-                response = self.submit(engine="pdf2zh", asynchronous=False, babeldoc=babeldoc,
-                                       dual=True, dualMode=mode, compare=True, transFirst=False)
-                self.assertEqual(response.json["status"], "success", response.json)
-                self.assertEqual([self.translator.get_filetype(name) for name in response.json["fileList"]],
-                                 ["mono", "dual", "compare"])
-                self.assertTrue(response.json["fileList"][-1].endswith(suffix))
-                convert.assert_called_once()
-                with pymupdf.open(response.json["filePaths"][1]) as document:
-                    self.assertEqual(len(document), 2 if babeldoc else 1)
-                with pymupdf.open(response.json["filePaths"][-1]) as document:
-                    self.assertEqual(len(document), 1)
-                    self.assertLess(document[0].search_for("ORIGINAL")[0].x0,
-                                    document[0].search_for("TRANSLATED")[0].x0)
-
     def test_translation_uses_one_output_plan_from_submission_to_delivery(self):
         self.use_next_runtime(None, supported=False)
         with patch.object(server, "plan_outputs", wraps=server.plan_outputs) as plan_outputs:
@@ -291,8 +251,7 @@ class TaskDeliveryTests(TestCase):
             for label in ("FIRST", "SECOND"):
                 document.new_page(width=200, height=100).insert_text((20, 50), label)
             uploaded = document.tobytes()
-        with patch.object(self.translator, "translate_pdf") as legacy, \
-                patch.object(self.translator, "translate_pdf_next") as next_engine:
+        with patch.object(self.translator, "translate_pdf_next") as next_engine:
             for route, filename in (("/compare", "sample.TB_dual.pdf"), ("/crop-compare", "sample-dual-cut.pdf")):
                 response = self.submit(route=route, filename=filename, pdf=uploaded, asynchronous=False)
                 self.assertEqual(response.json["status"], "success", response.json)
@@ -300,7 +259,6 @@ class TaskDeliveryTests(TestCase):
                 with pymupdf.open(response.json["filePaths"][0]) as document:
                     self.assertEqual(len(document), 1)
                     self.assertLess(document[0].search_for("FIRST")[0].x0, document[0].search_for("SECOND")[0].x0)
-            legacy.assert_not_called()
             next_engine.assert_not_called()
 
     def test_standalone_compare_routes_use_only_the_requested_dual_layout(self):
@@ -465,8 +423,16 @@ class TaskDeliveryTests(TestCase):
         self.assertTrue(recovered[0].name.endswith('.TB_dual.pdf'))
         self.assertEqual(recovered[0].read_bytes(), PDF)
 
+    def test_no_recovery_before_next_approves_the_output(self):
+        workspace = server._JobFiles(self.output)
+        self.addCleanup(workspace.cleanup)
+        (workspace.directory / 'unverified.pdf').write_bytes(PDF)
+        (workspace.directory / 'unverified.glossary.csv').write_text('source,target')
+        workspace.preserve_outputs(save_glossary=True)
+        self.assertFalse(list(Path(self.output).glob('job-*')))
+
     def test_recovery_uses_approved_paths_not_the_callers_mutable_list(self):
-        workspace = server._JobFiles(self.output, 'input.pdf')
+        workspace = server._JobFiles(self.output)
         self.addCleanup(workspace.cleanup)
         verified = workspace.directory / 'verified.pdf'
         unrelated = workspace.directory / 'unrelated.pdf'
@@ -525,10 +491,10 @@ class TaskDeliveryTests(TestCase):
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(self.started, [first.json["taskId"]])
 
-    def test_wenyi_uses_server_uuid_with_an_opaque_client_submission_id(self):
+    def test_next_uses_server_uuid_with_an_opaque_client_submission_id(self):
         request_id = "Zotero_client_job_" + "z" * 16
         self.release.set()
-        response = self.submit(request_id=request_id, engine="wenyi")
+        response = self.submit(request_id=request_id)
         self.assertEqual(response.status_code, 200, response.json)
         self.wait_for_cleanup(1)
         task_id = response.json["taskId"]
@@ -552,7 +518,7 @@ class TaskDeliveryTests(TestCase):
         self.assertEqual(state, "failed")
         self.assertEqual(len(list(Path(self.output).glob("job-*.pdf"))), 1)
 
-    def test_sync_client_and_poll_agree_on_cancel_during_publication(self):
+    def test_sync_client_and_poll_agree_when_cancel_is_too_late_during_next_publication(self):
         client = self.translator.app.test_client()
         publish = self.translator._success_files_payload
         observed = []
@@ -568,13 +534,14 @@ class TaskDeliveryTests(TestCase):
 
         self.release.set()
         with patch.object(self.translator, "_success_files_payload", cancel_after_publish):
-            response = self.submit(engine="wenyi", asynchronous=False)
-        self.assertEqual(observed, [200, 200, ("cancelling", False)])
-        self.assertEqual(response.json["status"], "cancelled")
+            response = self.submit(asynchronous=False)
+        self.assertEqual(observed, [409, 409, ("running", False)])
+        self.assertEqual(response.json["status"], "success")
         task = client.get(f"/api/tasks/{self.started[0]}").json["task"]
-        self.assertEqual(task["state"], "cancelled")
+        self.assertEqual(task["state"], "succeeded")
         self.assertTrue(task["finished"])
-        self.assertTrue((Path(self.output) / "sample.zh.mono.pdf").exists())
+        self.assertEqual(task["result"]["fileList"], response.json["fileList"])
+        self.assertEqual(len(list(Path(self.output).glob("job-*.pdf"))), 1)
 
     def test_cancel_waiting_translation_releases_slot_without_starting_engine(self):
         first = self.submit().json['taskId']

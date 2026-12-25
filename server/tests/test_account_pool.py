@@ -202,7 +202,7 @@ def service(tmp_path, monkeypatch):
     monkeypatch.setattr(server, 'output_folder', str(tmp_path))
     monkeypatch.setattr(server, 'config_folder', str(tmp_path))
     args = SimpleNamespace(enable_venv=False, enable_winexe=False, max_concurrent_jobs=2,
-                           wenyi_data_dir=tmp_path / 'wenyi', host='127.0.0.1')
+                           host='127.0.0.1')
     app = server.PDFTranslator(args)
     with make_server(args.host, 0, app.app, threaded=True, request_handler=server._QuietAccessHandler) as http:
         args.port = http.server_port

@@ -88,7 +88,7 @@ function compileModule(text: string) {
 
 const preferenceModule = compileModule(
     source +
-        "\nObject.assign(exports, {bindPrefEvents, openLLMApiEditDialog});",
+        "\nObject.assign(exports, {bindPrefEvents, openLLMApiEditDialog, getRowData});",
 );
 const managerModule = compileModule(
     fs.readFileSync(
@@ -305,6 +305,7 @@ function preferences(engine: string, savedApis: LLMApiData[] = []) {
     repository.loadLLMApisFromPrefs();
     return {
         repository,
+        getRowData: module.getRowData,
         get probeBaseUrl() {
             return probeBaseUrl;
         },
@@ -558,7 +559,7 @@ test("saving an active custom API selects it for PDF2zh_next", async () => {
     assert.equal(ui.hint.style.display, "none");
 });
 
-test("the active API protocol determines which engine can select a custom service", async () => {
+test("Next selects active custom services regardless of the previously saved engine", async () => {
     for (const [engine, apiType] of [
         ["pdf2zh_next", "openai-responses"],
         ["pdf2zh", "anthropic-messages"],
@@ -573,10 +574,7 @@ test("the active API protocol determines which engine can select a custom servic
             "my-gateway",
         );
         assert.equal(ui.prefs.service, "bing");
-        assert.equal(
-            ui.prefs.next_service,
-            engine === "pdf2zh_next" ? "my-gateway" : "openai",
-        );
+        assert.equal(ui.prefs.next_service, "my-gateway");
         assert.equal(JSON.parse(String(ui.prefs.llmApis))[1].apiType, apiType);
     }
 });
@@ -586,8 +584,8 @@ test("saving an active custom API after Preferences closes still saves the servi
     const save = ui.save(gatewayApi);
     ui.closePreferences();
     await save;
-    assert.equal(ui.prefs.service, "my-gateway");
-    assert.equal(ui.prefs.next_service, "openai");
+    assert.equal(ui.prefs.service, "bing");
+    assert.equal(ui.prefs.next_service, "my-gateway");
     assert.equal(JSON.parse(String(ui.prefs.llmApis))[0].activate, true);
 });
 
@@ -600,13 +598,13 @@ test("saving an active built-in API after Preferences closes still selects it", 
     assert.equal(ui.prefs.service, "bing");
 });
 
-test("activating an API from the table selects it for PDF2zh 1.x", () => {
+test("activating an API from the table selects it for Next after upgrading", () => {
     const ui = preferences("pdf2zh", [deepSeekApi]);
     ui.activate();
-    assert.equal(ui.prefs.service, "deepseek");
-    assert.equal(ui.serviceSelect.value, "deepseek");
-    assert.equal(ui.service.value, "deepseek");
-    assert.equal(ui.prefs.next_service, "openai");
+    assert.equal(ui.prefs.service, "bing");
+    assert.equal(ui.nextServiceSelect.value, "deepseek");
+    assert.equal(ui.nextService.value, "deepseek");
+    assert.equal(ui.prefs.next_service, "deepseek");
     assert.equal(JSON.parse(String(ui.prefs.llmApis))[0].activate, true);
 });
 
@@ -630,7 +628,7 @@ test("activating a built-in API uses the current engine's listed services", () =
     ]);
     ui.activate();
     assert.equal(ui.prefs.service, "bing");
-    assert.equal(ui.prefs.next_service, "openai");
+    assert.equal(ui.prefs.next_service, "AliyunDashScope");
     assert.equal(JSON.parse(String(ui.prefs.llmApis))[0].activate, true);
 });
 
@@ -641,11 +639,11 @@ const modelScopeApi = {
     model: "test-model",
 };
 
-test("legacy PDF2zh keeps its selected service when native modelscope is activated", () => {
+test("stale engine preferences cannot prevent activating native modelscope", () => {
     const ui = preferences("pdf2zh", [modelScopeApi]);
     ui.activate();
     assert.equal(ui.prefs.service, "bing");
-    assert.equal(ui.serviceSelect.value, "bing");
+    assert.equal(ui.nextServiceSelect.value, "modelscope");
     assert.equal(JSON.parse(String(ui.prefs.llmApis))[0].activate, true);
 });
 
@@ -655,18 +653,37 @@ test("PDF2zh_next selects its native modelscope service", () => {
     assert.equal(ui.prefs.next_service, "modelscope");
 });
 
-test("legacy PDF2zh can select an OpenAI-compatible API named modelscope", () => {
+test("Next can select an OpenAI-compatible API named modelscope", () => {
     const ui = preferences("pdf2zh", [
         { ...modelScopeApi, apiType: "openai-compatible" },
     ]);
     ui.activate();
-    assert.equal(ui.prefs.service, "modelscope");
+    assert.equal(ui.prefs.next_service, "modelscope");
 });
 
-test("Wenyi continues to look for a DeepSeek API after a custom API is saved", async () => {
+test("a stale Wenyi preference cannot override the selected custom API", async () => {
     const ui = preferences("wenyi");
     await ui.save(gatewayApi);
     assert.equal(ui.prefs.service, "bing");
+    assert.equal(ui.prefs.next_service, "my-gateway");
+    assert.equal(ui.hint.style.display, "none");
+});
+
+test("the existing service column identifies the selected OpenAI protocol without renaming the profile", async () => {
+    const profile = {
+        ...gatewayApi,
+        service: "openai",
+        key: "OPENAI",
+        apiType: undefined,
+    };
+    const ui = preferences("pdf2zh", [profile]);
+    assert.equal(ui.getRowData(0).service, "openai · Chat");
+    await ui.edit("OPENAI", { ...profile, apiType: "openai-responses" });
+    assert.equal(ui.getRowData(0).service, "openai · Responses");
     assert.equal(ui.prefs.next_service, "openai");
-    assert.equal(ui.hint.style.display, "block");
+    assert.equal(
+        ui.repository.getActiveProvider("openai").apiType,
+        "openai-responses",
+    );
+    assert.equal(JSON.parse(String(ui.prefs.llmApis)).length, 1);
 });

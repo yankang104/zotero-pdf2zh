@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from io import StringIO
@@ -19,6 +20,41 @@ from utils.config import Config
 
 
 class RequestConfigTest(unittest.TestCase):
+    def test_plugin_keeps_all_next_services_in_order_and_each_resolves(self):
+        pane = Path(__file__).resolve().parents[2] / 'plugin/addon/content/preferences.xhtml'
+        root = ElementTree.fromstring(
+            '<root xmlns:html="http://www.w3.org/1999/xhtml">' + pane.read_text(encoding='utf-8') + '</root>'
+        )
+        menus = {item.get('id'): item for item in root.iter('menulist')}
+        prefix = 'zotero-prefpane-__addonRef__-'
+        self.assertNotIn(prefix + 'engineSelect', menus)
+        self.assertNotIn(prefix + 'serviceSelect', menus)
+        services = [item.get('value') for item in menus[prefix + 'next_serviceSelect'].iter('menuitem')]
+        self.assertEqual(services, [
+            'siliconflowfree', 'bing', 'google', 'openailiked', 'AliyunDashScope', 'deepseek',
+            'openai', 'gemini', 'silicon', 'zhipu', 'modelscope', 'qwen-mt', 'deepl', 'tencent',
+            'grok', 'dify', 'ollama', 'xinference', 'anythingllm', 'azure-openai', 'azure', 'groq', 'claudecode',
+        ])
+        for service in services:
+            with self.subTest(service=service):
+                self.assertEqual(Config({'next_service': service}).service, service)
+
+    def test_only_next_is_available_and_legacy_jobs_cannot_be_misrouted(self):
+        self.assertEqual(Config({}).engine, 'pdf2zh_next')
+        for engine in ('pdf2zh', 'wenyi', 'unknown'):
+            with self.subTest(engine=engine), self.assertRaisesRegex(ValueError, 'pdf2zh_next'):
+                Config({'engine': engine})
+
+    def test_existing_openai_service_can_select_responses_without_changing_its_name(self):
+        for name in ('openai', 'openailiked', 'Custom gateway'):
+            cfg = Config({'engine': 'pdf2zh_next', 'next_service': name, 'llm_api': {
+                'service': name, 'apiType': 'openai-responses', 'apiUrl': 'https://example.test/v1',
+                'apiKey': 'offline', 'configMode': 'replace', 'model': 'test',
+            }})
+            self.assertEqual(cfg.service, name)
+            self.assertEqual(cfg.engine_service, 'openaicompatible')
+            self.assertEqual(cfg.api_type, 'openai-responses')
+
     def test_rpm_is_request_scoped_and_overrides_saved_values(self):
         source = self.source('pdf2zh_next')
         with source.open('a') as stream:
@@ -34,9 +70,9 @@ class RequestConfigTest(unittest.TestCase):
                 self.assertNotIn('rpm', settings['openaicompatible_detail'])
         self.assertEqual(toml.load(source)['translation']['rpm'], 99)
 
-    def test_rpm_is_next_only(self):
+    def test_retired_engines_cannot_accept_rpm_requests(self):
         for engine in ('pdf2zh', 'wenyi'):
-            with self.subTest(engine=engine), self.assertRaisesRegex(ValueError, 'RPM'):
+            with self.subTest(engine=engine), self.assertRaisesRegex(ValueError, 'pdf2zh_next'):
                 Config({'engine': engine, 'llm_api': {'service': 'deepseek', 'apiKey': 'test-key', 'rpm': 12}})
 
     def test_selected_next_worker_receives_only_the_requested_rpm(self):
@@ -103,7 +139,8 @@ class RequestConfigTest(unittest.TestCase):
             cfg = Config({"engine": "pdf2zh_next", "typography": value})
             self.assertEqual(getattr(cfg, "typography", None), profile)
         self.assertFalse(Config({"engine": "pdf2zh_next"}).typography)
-        self.assertFalse(Config({"engine": "pdf2zh", "typography": profile}).typography)
+        with self.assertRaisesRegex(ValueError, 'pdf2zh_next'):
+            Config({"engine": "pdf2zh", "typography": profile})
         with self.assertRaises(ValueError):
             Config({"engine": "pdf2zh_next", "typography": "[]"})
 
@@ -151,19 +188,14 @@ class RequestConfigTest(unittest.TestCase):
         return Config(dict(engine=engine, service=name, next_service=name, llm_api=api))
 
     def source(self, engine):
-        path = Path(self.directory) / ('settings.json' if engine == 'pdf2zh' else 'settings.toml')
-        if engine == 'pdf2zh':
-            data = {'translators': [{'name': 'openailiked', 'envs': {'OPENAILIKED_API_KEY': 'old-secret', 'old_field': 3}}]}
-            path.write_text(json.dumps(data))
-        else:
-            path.write_text(toml.dumps({'openaicompatible_detail': {
-                'openai_compatible_api_key': 'old-secret', 'openai_compatible_timeout': 99,
-                'openai_compatible_enable_json_mode': True, 'old_field': 3}}))
+        path = Path(self.directory) / 'settings.toml'
+        path.write_text(toml.dumps({'openaicompatible_detail': {
+            'openai_compatible_api_key': 'old-secret', 'openai_compatible_timeout': 99,
+            'openai_compatible_enable_json_mode': True, 'old_field': 3}}))
         return path
 
     def provider(self, path, engine):
-        if engine == 'pdf2zh':
-            return json.loads(Path(path).read_text())['translators'][0]['envs']
+
         return toml.load(path)['openaicompatible_detail']
 
     def next_launcher_fixture(self):
@@ -198,28 +230,27 @@ parser.parse_args()
         return [sys.executable, '-m', 'pdf2zh_next'], env, model
 
     def test_five_extra_fields_then_two_and_then_empty(self):
-        for engine in ('pdf2zh', 'pdf2zh_next'):
-            with self.subTest(engine=engine):
-                path = self.source(engine)
-                first = {f'field{i}': i for i in range(5)}
-                self.config(engine, extra=first).update_config_file(path)
-                self.config(engine, extra={'field0': False, 'field1': 0}).update_config_file(path)
-                detail = self.provider(path, engine)
-                self.assertIs(detail['field0'], False)
-                self.assertEqual(detail['field1'], 0)
-                for key in ('field2', 'field3', 'field4', 'old_field', 'openai_compatible_timeout', 'openai_compatible_enable_json_mode'):
-                    self.assertNotIn(key, detail)
-                self.config(engine, extra={}).update_config_file(path)
-                self.assertFalse(any(key.startswith('field') for key in self.provider(path, engine)))
+        engine = 'pdf2zh_next'
+        path = self.source(engine)
+        first = {f'field{i}': i for i in range(5)}
+        self.config(engine, extra=first).update_config_file(path)
+        self.config(engine, extra={'field0': False, 'field1': 0}).update_config_file(path)
+        detail = self.provider(path, engine)
+        self.assertIs(detail['field0'], False)
+        self.assertEqual(detail['field1'], 0)
+        for key in ('field2', 'field3', 'field4', 'old_field', 'openai_compatible_timeout', 'openai_compatible_enable_json_mode'):
+            self.assertNotIn(key, detail)
+        self.config(engine, extra={}).update_config_file(path)
+        self.assertFalse(any(key.startswith('field') for key in self.provider(path, engine)))
 
     def test_empty_key_does_not_reuse_saved_credential(self):
-        for engine in ('pdf2zh', 'pdf2zh_next'):
-            path = self.source(engine)
-            key = 'OPENAILIKED_API_KEY' if engine == 'pdf2zh' else 'openai_compatible_api_key'
-            config = self.config(engine, apiKey='')
-            self.assertIsNone(config.detect_saved_credential_reuse(path))
-            with config.runtime_config_file(path) as runtime:
-                self.assertEqual(self.provider(runtime, engine)[key], '')
+        engine = 'pdf2zh_next'
+        path = self.source(engine)
+        key = 'openai_compatible_api_key'
+        config = self.config(engine, apiKey='')
+        self.assertIsNone(config.detect_saved_credential_reuse(path))
+        with config.runtime_config_file(path) as runtime:
+            self.assertEqual(self.provider(runtime, engine)[key], '')
 
     def test_builtin_provider_replaces_optional_fields_too(self):
         path = Path(self.directory) / 'openai.toml'
@@ -231,24 +262,24 @@ parser.parse_args()
         self.assertEqual(toml.load(path)['openai_detail'], {'openai_api_key': 'new-key', 'openai_model': 'model', 'openai_base_url': ''})
 
     def test_parallel_jobs_keep_independent_settings_and_cleanup(self):
-        for engine in ('pdf2zh', 'pdf2zh_next'):
-            path = self.source(engine)
-            before = path.read_bytes()
-            barrier = Barrier(2)
-            def job(name):
-                config = self.config(engine, name=name, apiKey=name)
-                with config.runtime_config_file(path) as runtime:
-                    barrier.wait(timeout=5)
-                    contents = Path(runtime).read_text()
-                    self.assertIn(name, contents)
-                    other = 'secret-b' if name == 'secret-a' else 'secret-a'
-                    self.assertNotIn(other, contents)
-                    return runtime
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                paths = list(executor.map(job, ['secret-a', 'secret-b']))
-            self.assertNotEqual(*paths)
-            self.assertTrue(all(not Path(p).exists() for p in paths))
-            self.assertEqual(path.read_bytes(), before)
+        engine = 'pdf2zh_next'
+        path = self.source(engine)
+        before = path.read_bytes()
+        barrier = Barrier(2)
+        def job(name):
+            config = self.config(engine, name=name, apiKey=name)
+            with config.runtime_config_file(path) as runtime:
+                barrier.wait(timeout=5)
+                contents = Path(runtime).read_text()
+                self.assertIn(name, contents)
+                other = 'secret-b' if name == 'secret-a' else 'secret-a'
+                self.assertNotIn(other, contents)
+                return runtime
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            paths = list(executor.map(job, ['secret-a', 'secret-b']))
+        self.assertNotEqual(*paths)
+        self.assertTrue(all(not Path(p).exists() for p in paths))
+        self.assertEqual(path.read_bytes(), before)
 
     def test_failed_engine_still_cleans_private_config(self):
         path = self.source('pdf2zh_next')
@@ -268,11 +299,9 @@ parser.parse_args()
         with self.assertRaises(ValueError):
             Config({'engine': 'pdf2zh_next', 'next_service': 'misspelled-service'})
         self.assertEqual(self.config().engine_service, 'openaicompatible')
-        self.assertEqual(self.config('pdf2zh').engine_service, 'openailiked')
 
     def test_short_custom_service_name_is_preserved(self):
         for engine, api_type, adapter in (
-            ('pdf2zh', 'openai-compatible', 'openailiked'),
             ('pdf2zh_next', 'openai-compatible', 'openaicompatible'),
             ('pdf2zh_next', 'openai-responses', 'openaicompatible'),
             ('pdf2zh_next', 'anthropic-messages', 'openaicompatible'),
@@ -283,10 +312,8 @@ parser.parse_args()
                 self.assertEqual(config.service, '林夕')
 
     def test_blank_service_and_short_noncustom_name_keep_defaults(self):
-        for engine, default in (('pdf2zh', 'bing'), ('pdf2zh_next', 'siliconflowfree')):
-            with self.subTest(engine=engine):
-                self.assertEqual(self.config(engine, name=' ').service, default)
-                self.assertEqual(Config({'engine': engine, 'service': 'xy'}).service, default)
+        self.assertEqual(self.config(name=' ').service, 'siliconflowfree')
+        self.assertEqual(Config({'next_service': 'xy'}).service, 'siliconflowfree')
 
     def test_native_api_protocols_require_next(self):
         for protocol in ('openai-responses', 'anthropic-messages'):
@@ -372,51 +399,7 @@ parser.parse_args()
         with self.assertRaisesRegex(ValueError, 'apiKey'):
             self.config(apiKey=123)
 
-    def test_imported_legacy_engine_uses_instance_options(self):
-        import server
-
-        options = SimpleNamespace(enable_venv=False, wenyi_data_dir=Path(self.directory, 'wenyi'))
-        translator = server.PDFTranslator(options)
-        source = self.source('pdf2zh')
-        for babeldoc, lang_in, lang_out, names in (
-            (False, 'zh-CN', 'en', ('paper-mono.pdf', 'paper-dual.pdf')),
-            (True, 'en', 'zh-CN', ('paper.zh.mono.pdf', 'paper.zh.dual.pdf')),
-        ):
-            with self.subTest(babeldoc=babeldoc):
-                config = self.config(engine='pdf2zh')
-                config.babeldoc = babeldoc
-                config.sourceLang, config.targetLang = lang_in, lang_out
-                config.output_dir = self.directory
-                config.skip_font_subsets = True
-                paths = [Path(self.directory, name) for name in names]
-                options.enable_venv = babeldoc
-                translator.env_manager = object()
-
-                def execute(command, task_id, args_seen, manager):
-                    self.assertIs(args_seen, translator._args)
-                    self.assertIs(manager, translator.env_manager if options.enable_venv else None)
-                    self.assertEqual(task_id, 'job')
-                    runtime = command[command.index('--config') + 1]
-                    self.assertTrue(Path(runtime).is_file())
-                    self.assertEqual(command, [
-                        'pdf2zh', 'paper.pdf', '--t', '8', '--output', self.directory,
-                        '--service', 'openailiked', '--lang-in', 'en' if babeldoc else 'zh',
-                        '--lang-out', 'zh' if babeldoc else 'en', '--config', runtime,
-                        '--skip-subset-fonts', *(['--babeldoc'] if babeldoc else []),
-                    ])
-                    for path in paths:
-                        self.write_pdf(path)
-
-                with patch.dict(server.config_path, pdf2zh=str(source)), \
-                        patch.object(server, 'execute_with_progress', side_effect=execute) as runner:
-                    result = translator.translate_pdf('paper.pdf', config, 'job')
-                runner.assert_called_once()
-                self.assertEqual(result, [str(path) for path in paths])
-                self.assertEqual((config.sourceLang, config.targetLang), (lang_in, lang_out))
-                if not babeldoc:
-                    self.assertIs(config.dual_source_trans_first, False)
-
-    def test_both_engines_write_a_side_by_side_pdf(self):
+    def test_next_layouts_write_a_side_by_side_pdf(self):
         import pymupdf
         import server
         from utils.translation_outputs import convert_dual_layout, native_dual_mode, write_side_by_side
@@ -429,12 +412,12 @@ parser.parse_args()
                 page = document.new_page(width=200, height=100)
                 page.insert_text((20, 50), label, fontsize=12)
             document.save(alternating)
-        legacy = SimpleNamespace(
-            engine='pdf2zh', babeldoc=False, trans_first=False,
+        alternating_config = SimpleNamespace(
+            engine='pdf2zh_next', trans_first=False,
             dual_source_trans_first=False, dual_mode='LR',
         )
-        stitched = Path(translator.get_filename_after_process(alternating, 'compare', legacy.engine))
-        write_side_by_side(cropper, str(alternating), 'TB', str(stitched), legacy)
+        stitched = Path(translator.get_filename_after_process(alternating, 'compare', alternating_config.engine))
+        write_side_by_side(cropper, str(alternating), 'TB', str(stitched), alternating_config)
         with pymupdf.open(stitched) as document:
             self.assertEqual(len(document), 1)
             original = document[0].search_for('ORIGINAL')[0]
@@ -446,17 +429,14 @@ parser.parse_args()
             page = document.new_page(width=400, height=100)
             page.insert_text((20, 50), 'SIDE', fontsize=12)
             document.save(side_by_side)
-        babeldoc = SimpleNamespace(
-            engine='pdf2zh', babeldoc=True, trans_first=False, dual_mode='TB',
+        side_config = SimpleNamespace(
+            engine='pdf2zh_next', trans_first=False, dual_mode='LR',
         )
-        self.assertEqual(native_dual_mode(babeldoc), 'LR')
-        copied = Path(translator.get_filename_after_process(side_by_side, 'compare', babeldoc.engine))
-        write_side_by_side(cropper, str(side_by_side), native_dual_mode(babeldoc), str(copied), babeldoc)
+        self.assertEqual(native_dual_mode(side_config), 'LR')
+        copied = Path(translator.get_filename_after_process(side_by_side, 'compare', side_config.engine))
+        write_side_by_side(cropper, str(side_by_side), native_dual_mode(side_config), str(copied), side_config)
         self.assertEqual(copied.name, 'paper.zh.compare.pdf')
         self.assertEqual(copied.read_bytes(), side_by_side.read_bytes())
-
-        newer = SimpleNamespace(engine='pdf2zh_next', babeldoc=False, dual_mode='LR')
-        self.assertEqual(native_dual_mode(newer), 'LR')
 
         wide = folder / 'wide.LR_dual.pdf'
         with pymupdf.open() as document:
@@ -464,13 +444,13 @@ parser.parse_args()
             page.insert_text((20, 50), 'LEFT', fontsize=12)
             page.insert_text((220, 50), 'RIGHT', fontsize=12)
             document.save(wide)
-        split = Path(convert_dual_layout(cropper, str(wide), 'LR', 'TB', babeldoc))
+        split = Path(convert_dual_layout(cropper, str(wide), 'LR', 'TB', side_config))
         with pymupdf.open(split) as document:
             self.assertEqual(len(document), 2)
             self.assertEqual(len(document[0].search_for('LEFT')), 1)
             self.assertEqual(document[0].search_for('RIGHT'), [])
             self.assertEqual(len(document[1].search_for('RIGHT')), 1)
-        stitched_back = Path(convert_dual_layout(cropper, str(alternating), 'TB', 'LR', legacy))
+        stitched_back = Path(convert_dual_layout(cropper, str(alternating), 'TB', 'LR', alternating_config))
         with pymupdf.open(stitched_back) as document:
             self.assertEqual(len(document), 1)
             self.assertLess(
@@ -484,7 +464,7 @@ parser.parse_args()
         output.mkdir()
         previous = output / 'paper.zh-CN.mono.pdf'
         previous.write_bytes(b'old')
-        workspace = server._JobFiles(output, 'paper.pdf')
+        workspace = server._JobFiles(output)
         produced = workspace.directory / 'paper.zh-CN.mono.pdf'
         produced.write_bytes(b'new')
         published = workspace.publish([produced])

@@ -1,3 +1,4 @@
+import { closeResponsesBridges } from "./modules/responsesBridge";
 // lifecycle hooks
 import { PDF2zhBasicFactory, PDF2zhUIFactory } from "./modules/pdf2zh";
 import { PDF2zhHelperFactory } from "./modules/pdf2zhHelper";
@@ -70,6 +71,7 @@ async function onMainWindowUnload(win: Window): Promise<void> {
 
 function onShutdown(): void {
     addon.data.alive = false;
+    closeResponsesBridges();
     Zotero.Reader.unregisterEventListener(
         "renderToolbar",
         readerToolbarHandler,

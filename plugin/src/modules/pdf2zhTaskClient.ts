@@ -578,10 +578,7 @@ export async function waitForTask(
                     ]
                         .filter(Boolean)
                         .join(" · "),
-                    canCancel:
-                        task.canCancel === true ||
-                        (task.canCancel === undefined &&
-                            task.engine === "wenyi"),
+                    canCancel: task.canCancel === true,
                     cancelling: task.state === "cancelling",
                 });
             }

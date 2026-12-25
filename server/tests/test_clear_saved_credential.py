@@ -1,6 +1,5 @@
 """Clear saved credential tests: plugin deletion must wipe the server-side key."""
 
-import json
 import os
 import tempfile
 import unittest
@@ -9,7 +8,6 @@ import toml
 
 from utils.config import (
     clear_saved_credential,
-    pdf2zh,
     pdf2zh_next,
 )
 
@@ -27,12 +25,6 @@ class ClearSavedCredentialTest(unittest.TestCase):
         path = os.path.join(self.tmpdir, "config.toml")
         with open(path, "w", encoding="utf-8") as f:
             toml.dump(data, f)
-        return path
-
-    def write_json(self, data):
-        path = os.path.join(self.tmpdir, "config.json")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
         return path
 
     def test_clears_deepseek_key_in_toml(self):
@@ -83,34 +75,9 @@ class ClearSavedCredentialTest(unittest.TestCase):
             data = toml.load(f)
         self.assertEqual(data["siliconflow_detail"]["siliconflow_api_key"], "null")
 
-    def test_clears_openai_key_in_json(self):
-        path = self.write_json(
-            {
-                "translators": [
-                    {
-                        "name": "openai",
-                        "envs": {
-                            "OPENAI_API_KEY": "sk-openai",
-                            "OPENAI_MODEL": "gpt-4o",
-                        },
-                    }
-                ]
-            }
-        )
-
-        self.assertTrue(clear_saved_credential(path, pdf2zh, "openai"))
-
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        self.assertEqual(data["translators"][0]["envs"]["OPENAI_API_KEY"], "")
-        self.assertEqual(data["translators"][0]["envs"]["OPENAI_MODEL"], "gpt-4o")
-
     def test_service_without_api_key_mapping_is_noop(self):
-        path = self.write_json(
-            {"translators": [{"name": "bing", "envs": {"BING_HOST": "x"}}]}
-        )
-
-        self.assertFalse(clear_saved_credential(path, pdf2zh, "bing"))
+        path = self.write_toml({"bing_detail": {"host": "x"}})
+        self.assertFalse(clear_saved_credential(path, pdf2zh_next, "bing"))
 
     def test_missing_file_is_noop(self):
         self.assertFalse(

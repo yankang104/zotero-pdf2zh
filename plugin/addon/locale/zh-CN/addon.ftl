@@ -44,8 +44,6 @@ operation-error-translate = 请选择原文 PDF，或选择含原文附件的条
 operation-error-translation-already-running = 同一 PDF 的此版式正在翻译，请查看当前任务。
 
 operation-error-no-selection = 请先选择一个条目或 PDF 附件。
-operation-error-wenyi-translate-only = Wenyi 仅支持 PDF 翻译。
-operation-error-wenyi-key-required = Wenyi 需要 DeepSeek API Key。请在「翻译服务配置」中填写并激活 DeepSeek 配置。
 operation-error-unknown = 操作失败，未收到错误原因。请查看 Server 日志。
 operation-error-single-file = 处理「{ $fileName }」时出错
 
@@ -118,13 +116,13 @@ glossary-error-format = 请选择非空的 CSV 术语表。
 glossary-error-read = 无法读取术语表。请在插件设置中重新选择 UTF-8 编码的 CSV。
 glossary-error-size = 术语表大小不能超过 1 MiB。
 glossary-error-server = 当前 Server 不支持自定义术语表。请连接支持该功能的 Server，或清除已选术语表。
-operation-error-wenyi-server = 这个 Server 不支持 Wenyi。请连接支持 Wenyi 的 Server，或在插件设置中切换翻译引擎。
 glossary-template-saved = 模板已保存：{$path}，填好术语后回到插件设置上传即可。
 glossary-template-failed = 模板保存失败：{$error}
 
 custom-service-server-required = 当前 Server 无法使用这项自定义模型配置。请更新 Server，或切换到预设服务商。
-custom-service-protocol-engine-required = 此 API 协议需要使用 PDF2zh_next 引擎。
 custom-service-protocol-server-required = 请更新 Server 以使用所选的 API 协议。
+responses-bridge-config-required = 请在「LLM API 配置管理」中检查 Responses 配置，填写模型名称、接口地址和 API 密钥。
+responses-bridge-unavailable = 无法转接 Responses 请求。请确认 Zotero 的本地 HTTP 服务已启动，或改用原生支持 Responses 的翻译 Server。
 failover-consent = 翻译失败时，文档内容可能会发给其他已激活的服务。服务器将收到所有候选服务的凭据，各服务可能单独计费。要启用自动切换吗？
 failover-count = 可用服务（{ $count } 项）
 failover-primary = 主服务

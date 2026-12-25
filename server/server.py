@@ -30,7 +30,7 @@ from utils.glossary_upload import validate_glossary_csv
 from utils.next_engine import TranslationQualityError, TranslationReportError, run_next
 from utils.translation_outputs import (
     OutputPlan, TranslationProducts, build_comparison, build_products, convert_dual_layout,
-    dual_mode_from_filename, native_dual_mode, plan_outputs, select_wenyi_editions,
+    dual_mode_from_filename, native_dual_mode, plan_outputs,
 )
 from utils.config_migration import prepare_config_files
 from utils.cropper import Cropper
@@ -66,10 +66,6 @@ from utils.execute import execute_with_progress, llm_api_protocols_for_runtime, 
 from utils.config import FAILOVER_SERVICES
 from utils.failover import exhaustion_message
 from utils.table_mode import TABLE_MODES
-from utils.legacy_engine import run_legacy
-from utils.wenyi import WenyiAdapter
-from utils.wenyi_runtime import ManagedWenyiRuntime
-from utils.wenyi_paths import WenyiPaths
 
 # =====================================================# 终端进度行: 同一消息原位刷新; 旧 cmd.exe 降级为空格填充
 # ============================================================
@@ -135,7 +131,6 @@ logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
-pdf2zh      = 'pdf2zh'
 pdf2zh_next = 'pdf2zh_next'
 venv        = 'venv'
 
@@ -144,7 +139,6 @@ root_path     = os.path.dirname(os.path.abspath(__file__))
 config_folder = os.path.join(root_path, 'config')
 output_folder = os.path.join(root_path, 'translated')
 config_path = { # 配置文件路径
-    pdf2zh:      os.path.join(config_folder, 'config.json'),
     pdf2zh_next: os.path.join(config_folder, 'config.toml'),
     venv:        os.path.join(config_folder, 'venv.json'),
 }
@@ -221,17 +215,15 @@ def _readable_pdf(path):
 
 class _JobFiles:
     """Isolate engine files and publish results under unique download names."""
-    def __init__(self, output_root, input_name):
-        self.input_name = input_name
+    def __init__(self, output_root):
         self.output_root = Path(output_root).resolve()
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.directory = Path(tempfile.mkdtemp(prefix='.job-', dir=self.output_root))
         self.token = uuid.uuid4().hex
         self._published = {}
         self.results_published = False
-        # Legacy jobs recover readable PDFs by scanning; Next opts into a
-        # closed list and only admits files after checking the engine report.
-        self._recovery_paths = None
+        # Recover only outputs verified after Next has returned its report.
+        self._recovery_paths = ()
 
     def allow_recovery(self, paths):
         self._recovery_paths = tuple(paths)
@@ -261,18 +253,9 @@ class _JobFiles:
         return published
 
     def preserve_outputs(self, save_glossary=False):
-        if self._recovery_paths is not None:
-            self.publish(path for path in self._recovery_paths if Path(path).is_file())
-            if self._recovery_paths and save_glossary:
-                self.publish(self.directory.glob("*.glossary.csv"))
-            return
-        # Keep generated PDFs for recovery even when later post-processing
-        # fails. Never publish the uploaded source as a translated result.
-        paths = [path for path in self.directory.iterdir()
-                 if path.is_file() and path.name != self.input_name
-                 and ((path.suffix.lower() == '.pdf' and _readable_pdf(path))
-                      or (save_glossary and path.name.endswith('.glossary.csv')))]
-        self.publish(paths)
+        self.publish(path for path in self._recovery_paths if Path(path).is_file())
+        if self._recovery_paths and save_glossary:
+            self.publish(self.directory.glob("*.glossary.csv"))
 
     def cleanup(self):
         try:
@@ -316,26 +299,6 @@ class PDFTranslator:
             if getattr(args, 'prepare_next', False) and not args.skip_install and not args.enable_winexe:
                 self.warmup = AssetWarmup(self.env_manager)
         self.cropper = Cropper()
-        python = getattr(args, 'wenyi_python', None)
-        bridge_url = getattr(args, 'wenyi_bridge_url', None)
-        wenyi_paths = WenyiPaths.resolve(
-            getattr(args, 'wenyi_data_dir', None), getattr(args, 'wenyi_cache_dir', None),
-        )
-        runtime = (
-            ManagedWenyiRuntime(
-                self.env_manager, wenyi_paths.runtime,
-                session_root=wenyi_paths.sessions, cache_root=wenyi_paths.cache,
-                bridge_url=bridge_url,
-            )
-            if args.enable_venv and not python else None
-        )
-        self.wenyi = WenyiAdapter(
-            wenyi_paths.tasks, output_folder,
-            state_root=wenyi_paths.translations, cache_root=wenyi_paths.cache, python=python,
-            bridge_url=bridge_url or 'http://127.0.0.1:8765',
-            timeout=getattr(args, 'wenyi_timeout', 10800),
-            runtime=runtime,
-        )
         self._preference_lock = threading.Lock()
         self._setup_request_logging()
         self.setup_routes()
@@ -402,7 +365,6 @@ class PDFTranslator:
         self.app.add_url_rule('/api/task/<task_id>/log', 'task_log', self.get_task_log)
         self.app.add_url_rule('/api/doctor', 'doctor', self.get_doctor)
         self.app.add_url_rule('/api/config/concurrency', 'concurrency', self.set_concurrency, methods=['POST'])
-        # Wenyi registers a separate stop event for each task.
         self.app.add_url_rule('/api/task/cancel', 'task_cancel', self.task_cancel, methods=['POST'])
         # 新增：配置信息 API - 供 index.html 前端显示当前服务配置
         self.app.add_url_rule('/api/config', 'config', self.get_config)
@@ -476,7 +438,7 @@ class PDFTranslator:
             'outputDir': os.path.abspath(output_folder),
             'tableModes': list(TABLE_MODES),
             'deepseekFlashThinkingPatch': True,  # Runtime validated per job.
-            'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi'],  # Runtime validated per job.
+            'engines': [pdf2zh_next],
             'supportsGlossaryUpload': True,
             'customServices': True,
             'maxConcurrentJobs': self._jobs.max_concurrent if hasattr(self, '_jobs') else 1,
@@ -677,14 +639,14 @@ class PDFTranslator:
         cleared, failed = [], []
         # Serialize each read-modify-replace cycle across concurrent Flask requests.
         with self._preference_lock:
-            for engine in (pdf2zh, pdf2zh_next):
-                try:
-                    if clear_saved_credential(config_path[engine], engine, service):
-                        cleared.append(engine)
-                except Exception as exc:
-                    # Parser diagnostics can contain the original configuration text.
-                    logger.error("清除 %s 保存的密钥失败 (%s)", engine, type(exc).__name__)
-                    failed.append(engine)
+            engine = pdf2zh_next
+            try:
+                if clear_saved_credential(config_path[engine], engine, service):
+                    cleared.append(engine)
+            except Exception as exc:
+                # Parser diagnostics can contain the original configuration text.
+                logger.error("清除 %s 保存的密钥失败 (%s)", engine, type(exc).__name__)
+                failed.append(engine)
         if failed:
             return jsonify({
                 'status': 'error',
@@ -751,22 +713,17 @@ class PDFTranslator:
             config.service = plan.name
             config.pool_plan = plan
             config.warnings.append('账号池使用独立配置，已忽略服务端 config.toml 中的自定义设置。')
-        if config.engine == pdf2zh_next:
-            state = Path(output_folder).resolve() / '.task-state'
-            state.mkdir(parents=True, exist_ok=True)
-            config.layout_state_dir = str(state)
-            if plan:
-                config.layout_lock = str(state / 'layout.lock')
-                config.layout_concurrency = self.account_pools.layout_concurrency
+        state = Path(output_folder).resolve() / '.task-state'
+        state.mkdir(parents=True, exist_ok=True)
+        config.layout_state_dir = str(state)
+        if plan:
+            config.layout_lock = str(state / 'layout.lock')
+            config.layout_concurrency = self.account_pools.layout_concurrency
         # 插件未下发 API Key 时会静默复用 config 文件里的旧 Key，这里提前提示。
         config.detect_saved_credential_reuse(config_path.get(config.engine))
         if 'glossaryCsv' in data:
-            if config.engine != pdf2zh_next:
-                raise ValueError("自定义术语表需要使用 pdf2zh_next 引擎。")
             config.glossary_csv = validate_glossary_csv(data['glossaryCsv'])
 
-        if config.engine == 'wenyi' and not task_id:
-            raise ValueError("Wenyi v1 supports translation only, not crop or compare operations")
         file_name = self._safe_upload_filename(data.get('fileName'))
         file_content = data.get('fileContent', '')
         if not isinstance(file_content, str):
@@ -778,21 +735,15 @@ class PDFTranslator:
         except Exception as exc:
             raise ValueError(f"Invalid PDF content: {exc}") from exc
 
-        if config.engine == 'wenyi':
-            base = str(self.wenyi.workspace(task_id))
-        else:
-            config.job_files = _JobFiles(output_folder, file_name)
-            if config.engine == pdf2zh_next:
-                library = plan.library if plan else data.get('layoutLibraryId')
-                # Cache only local jobs with an explicit library. The caller never supplies a path.
-                if (type(library) is int and 0 < library < 2**53 and not config.ignore_cache
-                        and request.remote_addr in ('127.0.0.1', '::1')
-                        and request.headers.get('Origin') in (None, 'chrome://zotero')
-                        and getattr(self._args, 'host', '127.0.0.1') in ('127.0.0.1', 'localhost', '::1')):
-                    config.layout_cache_key = f'{library}-{hashlib.sha256(decoded).hexdigest()}'
-                # Next opts into recovery only after the engine and its report succeed.
-                config.job_files.allow_recovery(())
-            base = str(config.job_files.directory)
+        config.job_files = _JobFiles(output_folder)
+        library = plan.library if plan else data.get('layoutLibraryId')
+        # Cache only local jobs with an explicit library. The caller never supplies a path.
+        if (type(library) is int and 0 < library < 2**53 and not config.ignore_cache
+                and request.remote_addr in ('127.0.0.1', '::1')
+                and request.headers.get('Origin') in (None, 'chrome://zotero')
+                and getattr(self._args, 'host', '127.0.0.1') in ('127.0.0.1', 'localhost', '::1')):
+            config.layout_cache_key = f'{library}-{hashlib.sha256(decoded).hexdigest()}'
+        base = str(config.job_files.directory)
         config.output_dir = base
         input_path = os.path.abspath(os.path.join(base, file_name))
         try:
@@ -846,15 +797,11 @@ class PDFTranslator:
             'targetLang': config.targetLang,
             'outputTypes': [product.replace('_', '-') for product in output_types],
         }
-        if engine == pdf2zh:
-            config_summary['threadNum'] = config.thread_num
-            config_summary['babeldoc'] = config.babeldoc
-        elif engine == pdf2zh_next:
-            config_summary['qps'] = config.qps
-            config_summary['dualMode'] = config.dual_mode
-            config_summary['noWatermark'] = config.no_watermark
-            config_summary['ocr'] = config.ocr or config.auto_ocr
-            config_summary['poolSize'] = config.pool_size
+        config_summary['qps'] = config.qps
+        config_summary['dualMode'] = config.dual_mode
+        config_summary['noWatermark'] = config.no_watermark
+        config_summary['ocr'] = config.ocr or config.auto_ocr
+        config_summary['poolSize'] = config.pool_size
         if config.skip_last_pages and config.skip_last_pages > 0:
             config_summary['skipLastPages'] = config.skip_last_pages
 
@@ -979,16 +926,12 @@ class PDFTranslator:
                 input_path, config = self.process_request(task_id if translation else None)
                 worker, output_types = prepare(task_id, input_path, config)
                 info = self._build_task_info(task_id, input_path, config, output_types, start_time)
-                external_next = config.engine == pdf2zh_next and (
+                external_next = (
                     (getattr(self._args, 'enable_winexe', False) and os.path.exists(self._args.winexe_path))
                     or (not self._args.enable_venv and os.environ.get('ZOTERO_PDF2ZH_DELEGATED_NEXT') == '1')
                 )
                 info['canCancel'] = translation and not external_next
-                stopper = None
-                if config.engine == 'wenyi':
-                    config.cancel_event = threading.Event()
-                    stopper = config.cancel_event.set
-                task_manager.add_task(task_id, info, stopper=stopper)
+                task_manager.add_task(task_id, info)
                 future = schedule(partial(self._run_job, task_id, worker, context, config), task_id)
 
             if async_job:
@@ -1118,46 +1061,23 @@ class PDFTranslator:
         plan = plan_outputs(config)
         if not plan.products:
             raise ValueError('请在「默认生成文件」中至少选择一种 PDF，再开始翻译。')
-        output_types = select_wenyi_editions(config) if config.engine == 'wenyi' else plan.products
+        output_types = plan.products
         return partial(self._execute_translate_job, task_id, input_path, config, plan), output_types
 
     def _execute_translate_job(self, task_id, input_path, config, plan):
-        if config.engine == 'wenyi':
-            products = self._translate_with_wenyi(task_id, input_path, config)
-        else:
-            products = self._build_translation_products(task_id, input_path, config, plan)
+        products = self._build_translation_products(task_id, input_path, config, plan)
         return self._complete_job_files(
             task_id, products.files, f'成功生成 {len(products.files)} 个文件', config,
             quality=products.quality, checked=products.verified_sources,
         )
 
-    def _translate_with_wenyi(self, task_id, input_path, config):
-        progress_line = _ProgressLine()
-
-        def report_progress(updates):
-            task_manager.update_task(task_id, updates)
-            message = updates['message']
-            progress_line.write(f"📖 [wenyi {task_id[:8]}] {updates['progress']}% {message}", message)
-
-        try:
-            files = self.wenyi.translate(
-                input_path, config, task_id, report_progress, cancel_event=config.cancel_event,
-            )
-            return TranslationProducts(files)
-        finally:
-            progress_line.finish()
-
     def _build_translation_products(self, task_id, input_path, config, plan):
-        quality = None
-        if config.engine == pdf2zh:
-            mono, dual = self.translate_pdf(input_path, config, task_id)
-        else:
-            print("🔍 [Zotero PDF2zh Server] PDF2zh_next 开始翻译文件...")
-            result = self.translate_pdf_next(input_path, config, task_id, plan=plan)
-            mono, dual, quality = result.mono, result.dual, result.quality
-            if dual:
-                dual = self._canonicalize_pdf2zh_next_dual(result.dual, plan.dual_mode)
-                config.job_files.replace_recovery_path(result.dual, dual)
+        print("🔍 [Zotero PDF2zh Server] PDF2zh_next 开始翻译文件...")
+        result = self.translate_pdf_next(input_path, config, task_id, plan=plan)
+        mono, dual, quality = result.mono, result.dual, result.quality
+        if dual:
+            dual = self._canonicalize_pdf2zh_next_dual(result.dual, plan.dual_mode)
+            config.job_files.replace_recovery_path(result.dual, dual)
         return build_products(
             plan, mono, dual, config, cropper=self.cropper,
             filename=partial(self.get_filename_after_process, engine=config.engine), quality=quality,
@@ -1349,20 +1269,17 @@ class PDFTranslator:
         return partial(self._execute_comparison, task_id, input_path, config, infile_type, product), (product,)
 
     def _execute_comparison(self, task_id, input_path, config, input_kind, product):
-        next_original = input_kind == 'origin' and config.engine == pdf2zh_next
-        if next_original:
+        original = input_kind == 'origin'
+        if original:
             source_mode = 'TB' if product == 'crop-compare' else 'LR'
             source = self.translate_pdf_next(
                 input_path, config, task_id, plan=OutputPlan(('dual',), source_mode), report=False,
             ).dual
-        elif input_kind == 'origin':
-            _, source = self.translate_pdf(input_path, config, task_id)
-            source_mode = native_dual_mode(config)
         else:
             source = input_path
             source_mode = dual_mode_from_filename(source, native_dual_mode(config))
 
-        use_engine_output = next_original and product == 'compare'
+        use_engine_output = original and product == 'compare'
         target = self.get_filename_after_process(input_path if use_engine_output else source, product, config.engine)
         if use_engine_output:
             os.replace(source, target)
@@ -1426,7 +1343,7 @@ class PDFTranslator:
     def get_filename_after_process(self, inpath, outtype, engine):
         inpath = str(inpath)
         leaf = os.path.basename(inpath).lower()
-        divider = '.' if engine == pdf2zh_next else '-'
+        divider = '.'
         suffix = 'cut' if outtype == 'origin-cut' else outtype
         for ending, _ in self._PRODUCT_SUFFIXES:
             if leaf.endswith(ending):
@@ -1453,19 +1370,6 @@ class PDFTranslator:
             if Path(path).suffix.lower() == '.pdf' and not _readable_pdf(path):
                 raise RuntimeError(f'翻译结果损坏或不完整，无法读取 PDF：{os.path.basename(path)}。')
         return paths
-
-    def translate_pdf(self, input_path, config, task_id=None):
-        with config.runtime_config_file(config_path[pdf2zh]) as runtime_config:
-            result = run_legacy(
-                input_path, config, task_id, args=self._args,
-                manager=self.env_manager if self._args.enable_venv else None,
-                job_output=getattr(config, 'output_dir', output_folder),
-                runtime_config=runtime_config, runner=execute_with_progress,
-            )
-            existing = self._require_output_files([result.mono, result.dual], task_id)
-            if result.trans_first is not None:
-                config.dual_source_trans_first = result.trans_first
-            return existing
 
     def translate_pdf_next(self, input_path, config, task_id=None, *, plan=None, report=True):
         runner = execute_with_progress
@@ -1506,7 +1410,6 @@ class PDFTranslator:
             clear_port_discovery()
             if self.warmup:
                 self.warmup.close()
-            self.wenyi.close()
 
 def prepare_path():
     os.makedirs(output_folder, exist_ok=True)
@@ -1548,11 +1451,6 @@ if __name__ == '__main__':
     parser.add_argument('--winexe_path', type=str, default='./pdf2zh-v2.6.3-BabelDOC-v0.5.7-win64/pdf2zh/pdf2zh.exe', help='Windows可执行文件的路径')
     parser.add_argument('--winexe_attach_console', type=str2bool, default=True, help='Winexe模式是否尝试附着父控制台显示实时日志 (默认True)')
     parser.add_argument('--skip_install', type=str2bool, default=False, help='跳过虚拟环境中的安装')
-    parser.add_argument('--wenyi-python', default=None, help='Python with wenyi-cli installed; bypass the dedicated environment and use an external bridge')
-    parser.add_argument('--wenyi-data-dir', default=None, help='Persistent plugin Wenyi data root (or ZOTERO_WENYI_DATA_DIR)')
-    parser.add_argument('--wenyi-cache-dir', default=None, help='Managed bridge asset cache (default: <Wenyi data root>/cache; or ZOTERO_WENYI_CACHE_DIR)')
-    parser.add_argument('--wenyi-bridge-url', default=None, help='Use an external bridge instead of starting one in the Wenyi environment')
-    parser.add_argument('--wenyi-timeout', type=float, default=10800, help='Wenyi process timeout in seconds')
     parser.add_argument('--max-concurrent-jobs', '--max_concurrent_jobs', type=int, default=None, help='同时运行的翻译任务数，默认 1')
     parser.add_argument('--max-pending-jobs', type=int, default=4, help='允许等待的翻译任务数，默认 4')
     parser.add_argument('--max-upload-mib', type=int, default=256, help='上传请求体上限（MiB，含 Base64 开销），默认 256')

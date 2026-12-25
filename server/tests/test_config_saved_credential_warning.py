@@ -4,7 +4,6 @@
 之后，server 仍会用磁盘上的旧 Key 请求付费 API，而日志和插件界面都看不出这点。
 """
 
-import json
 import os
 import tempfile
 import unittest
@@ -79,27 +78,6 @@ class SavedCredentialWarningTests(unittest.TestCase):
         path = self.write_config("[bing_detail]\n")
         config = Config(next_request(service="bing", next_service="bing"))
         self.assertIsNone(config.detect_saved_credential_reuse(path))
-
-    def test_pdf2zh_engine_reads_translators_json(self):
-        path = self.write_config(
-            json.dumps(
-                {
-                    "translators": [
-                        {"name": "openai", "envs": {"OPENAI_API_KEY": "sk-json-7788"}}
-                    ]
-                }
-            ),
-            suffix=".json",
-        )
-        config = Config(
-            {"engine": "pdf2zh", "service": "openai", "sourceLang": "en"}
-        )
-
-        warning = config.detect_saved_credential_reuse(path)
-
-        self.assertIsNotNone(warning)
-        self.assertIn("openai", warning)
-        self.assertIn("********7788", warning)
 
     def test_missing_config_file_is_not_an_error(self):
         config = Config(next_request())

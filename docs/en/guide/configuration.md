@@ -1,12 +1,12 @@
 # Choose a model, add a glossary or share work across accounts
 
-Open **Settings → PDF2zh → Translation** in Zotero. For a first try, keep **PDF2zh 2.x** and **SiliconFlow Free**, leave **Local API pool IDs** empty and [translate a short PDF](./installation.md). You can try this service without your own key. Check that the provider may receive the document. Availability and quotas vary.
+Open **Settings → PDF2zh → Translation** in Zotero. For a first try, keep **SiliconFlow Free**, leave **Local API pool IDs** empty and [translate a short PDF](./installation.md). You can try this service without your own key. Check that the provider may receive the document. Availability and quotas vary.
 
 ## Use your own API
 
 Get the model ID, API endpoint and key from your provider. A chat website address will not work as an API endpoint.
 
-1. Choose **PDF2zh 2.x**, expand **Advanced → LLM API configuration** and click **Add**. Double-click an existing profile to edit it.
+1. Expand **Advanced → LLM API configuration** and click **Add**. Double-click an existing profile to edit it.
 2. Choose a service. For an unlisted provider, select **Custom API (enter a service name)**, give it a recognizable name and choose the protocol your provider supports.
 3. Enter the model ID, Base URL and API key. **Fetch Model List** can help you find the ID. Leave extra parameters empty for the first test.
 4. Click **Test model**. This sends a short request that may cost money. Select **Activate after saving**, then **Save**. Only one profile per service can be active.
@@ -15,6 +15,12 @@ Get the model ID, API endpoint and key from your provider. A chat website addres
 ![A 4.2.13 profile for the example service YK Demo, with a local model and no key](../../public/yk/model-en.png)
 
 Use your own provider details in place of the example. **Connection → Server address** points to the YK Server started by the launcher, usually `http://127.0.0.1:8891`. The model editor’s **Base URL** points to the model provider.
+
+### Change the protocol of an existing profile
+
+Double-click **OpenAI**, **OpenAI-Liked** or a custom profile. Under **API protocol**, select **OpenAI Chat Completions** or **OpenAI Responses**. Existing Chat profiles keep their current behavior. Check the model, Base URL and reasoning effort, then click **Test model** and **Save**. The service list shows the protocol alongside the original name. Custom profiles also support **Anthropic Messages**.
+
+For an older local Server that only supports Chat, Zotero can forward Responses requests for a single provider. Keep Zotero and its local HTTP service running during translation. The Server receives a temporary token that expires with the job. Remote servers, multi-provider failover and RPM limits require support from the Server.
 
 | Protocol | What to enter in Base URL |
 | --- | --- |
@@ -26,7 +32,7 @@ For the built-in DeepSeek service, select a model available to your account. Thi
 
 ## Switch providers when a request fails
 
-With PDF2zh 2.x, leave **Local API pool IDs** empty. Activate a profile for each provider, choose the primary **Translation Service** and enable **Automatically switch providers on failure** in Advanced. Check the proposed order before confirming. The selected provider goes first. Use **Pin** to move a backup up the list.
+Leave **Local API pool IDs** empty. Activate a profile for each provider, choose the primary **Translation Service** and enable **Automatically switch providers on failure** in Advanced. Check the proposed order before confirming. The selected provider goes first. Use **Pin** to move a backup up the list.
 
 The Server receives the candidate credentials. If a request fails, another provider may receive the failed batch and the remaining text. Each new paper starts with the primary provider. Use only trusted services authorized to process the paper. Each can incur charges.
 
@@ -60,9 +66,3 @@ If two authorized accounts can call the same model, they can each translate batc
 | Process four papers two at a time | Set **Parallel Jobs** to `2` before submitting the four PDFs with pools enabled. This setting accepts `1` to `8`. Ordinary plugin submissions run one at a time. |
 
 A request waits up to 60 seconds for an available account. A shorter read timeout reduces the wait. If the queue times out, try later or translate fewer papers at once. A whole paper can take longer.
-
-## Wenyi engine (first version)
-
-To pre-read, polish or review a whole document, see [Wenyi setup and checkpoints](./wenyi.md). You need a DeepSeek key and a complete PDF with a text layer. Optional stages increase token use and processing time.
-
-[Reading and layout](./translation-options.md) · [Attachment titles](./attachment-naming.md) · [Extra parameters](./extra-params.md) · [Environment maintenance](./package-update.md)

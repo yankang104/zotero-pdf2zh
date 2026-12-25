@@ -15,9 +15,6 @@ pref-journal-layout-note = Fonts, attachment titles and opening PDFs
 pref-journal-naming = Attachment titles and bilingual order
 pref-journal-advanced = Advanced
 pref-journal-advanced-note = Glossaries, tables, math, OCR, cache and APIs
-pref-journal-legacy-layout = Fonts, attachment titles and opening PDFs
-pref-journal-wenyi-layout = Bilingual order, attachment titles and opening PDFs
-pref-journal-wenyi-advanced = Style, prescan, polishing, review and APIs
 pref-journal-api = LLM API configuration
 pref-llm-failover = Automatically switch providers on failure
 pref-llm-failover-note = Next starts with the selected translation service, then tries other active providers in list order. Use Pin to move a backup up. Each provider may receive document text and charge for requests.
@@ -27,27 +24,7 @@ pref-journal-run = Start the server before translating and keep the terminal ope
 pref-journal-docs = Documentation
 pref-journal-free = This plugin is free and open source. The YK edition is maintained by yankang104 and based on Zotero PDF2zh by guaguastandup.
 pref-serverip        = Server address
-pref-engine          = Translation Engine
-pref-engine-wenyi-note = Wenyi is an optional experimental engine, currently using DeepSeek. Extra workflow stages are off by default; enable only as needed. Long documents may use many tokens and take considerable time.
-pref-wenyi-pipeline-title = Wenyi Workflow Configuration
-pref-wenyi-service = Translation service (currently DeepSeek only)
-pref-wenyi-prompt-genre = Translation style
-pref-wenyi-prompt-genre-academic =
-    .label = Academic
-pref-wenyi-prompt-genre-literary =
-    .label = Literary
-pref-wenyi-book-understanding = Whole-document prescan
-pref-wenyi-translation-mode = Three-draft precision
-pref-wenyi-polish = Polish translation
-pref-wenyi-review = Whole-document Review
-pref-wenyi-annotation-alignment = Align annotation/link anchors
-pref-wenyi-bilingual-order = Bilingual order (left to right)
-pref-wenyi-target-first =
-    .label = Translation first
-pref-wenyi-source-first =
-    .label = Original first
 pref-service         = Translation Service
-pref-threadNum       = Translation Threads Num
 pref-qps             = Max QPS
 pref-qps-unit        = req / sec
 pref-poolSize        = Max workers
@@ -78,10 +55,6 @@ pref-skipLastPages   = Skip final pages
 pref-sourceLang      = Source Language
 pref-targetLang      = Target Language
 
-# pdf1x
-pref-babeldoc        = Enable Babeldoc (Experimental)
-pref-skipSubsetFonts = Skip Font Subsetting (Try when rendering fails, results in larger file size)
-pref-fontFile        = Upload Font File
 pref-clear =
     .label = Clear
 
@@ -94,7 +67,7 @@ pref-next-content = Tables, formulas and references
 pref-next-glossary = Glossaries
 pref-next-scans = Scanned pages and OCR
 pref-next-advanced = Compatibility and cache
-pref-noWatermark = Watermark-free output (legacy engines)
+pref-noWatermark = Watermark-free output (earlier Next versions)
 pref-fontFamily      = Choose Font
 pref-typography = Fonts and sizes by document section
 pref-typography-role = Document section
@@ -112,7 +85,6 @@ pref-family-auto = Match source style
 pref-family-serif = Serif
 pref-family-sans = Sans serif
 pref-family-script = Script
-pref-pdf1x-config-title = pdf2zh 1.x Configuration
 pref-pdf2x-config-title = pdf2zh 2.x Configuration
 pref-saveGlossary    = Save automatically extracted glossary
 pref-disableGlossary = Disable auto extract glossary
@@ -146,11 +118,6 @@ pref-ignoreCache      = Skip translation cache (re-requests the service, may cos
 
 pref-mathCompatibility = Math compatibility (experimental, improves some radicals, variables and fraction rules)
 
-pref-wenyi-book-understanding-description = Analyze the document before translating. Adds model calls, token usage and waiting time. Off by default.
-pref-wenyi-translation-mode-description = Generate multiple drafts and synthesize them; also enables polishing. Substantially increases token usage and runtime. Off by default.
-pref-wenyi-polish-description = Polish the initial translation with extra model calls. Off by default.
-pref-wenyi-review-description = Check the translated document and potentially revise it in multiple rounds. Long documents may take much longer. Off by default.
-pref-wenyi-annotation-alignment-description = Attempt to align annotation and link anchors. Adds processing steps. Off by default.
 
 pref-rename-template-fields = { $title } full title · { $prefix } title prefix · { $short } short title · { $author } author · { $year } year · { $service } service · { $type } output type. { $count } takes 5 words.
 

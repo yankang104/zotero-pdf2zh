@@ -206,10 +206,21 @@ input::placeholder {
 .input-group .input-group-select {
     width: 32px;
     color: transparent;
-    -moz-context-properties: fill;
-    fill: var(--ink);
-    background: url("chrome://zotero/skin/20/universal/chevron.svg") center /
-        16px no-repeat;
+    background:
+        linear-gradient(
+                45deg,
+                transparent 48%,
+                var(--ink) 49% 68%,
+                transparent 69%
+            )
+            calc(50% - 3px) 53% / 7px 7px no-repeat,
+        linear-gradient(
+                -45deg,
+                transparent 48%,
+                var(--ink) 49% 68%,
+                transparent 69%
+            )
+            calc(50% + 3px) 53% / 7px 7px no-repeat;
 }
 .input-group-select option {
     background-color: var(--field);

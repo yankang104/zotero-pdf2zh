@@ -14,4 +14,4 @@ Virtual environments can record absolute paths. Restore the original path or ext
 
 ## I maintain my own environment
 
-On Windows, Conda generally uses `python.exe` at the environment root and uv uses `Scripts/python.exe`. Verify the selected interpreter before following the [environment maintenance guide](../package-update.md). The legacy engine needs its own PyMuPDF version. Keep it separate from Next.
+On Windows, Conda generally uses `python.exe` at the environment root and uv uses `Scripts/python.exe`. Verify the selected interpreter before following the [environment maintenance guide](../package-update.md).

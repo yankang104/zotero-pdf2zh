@@ -12,10 +12,6 @@ declare namespace _ZoteroTypes {
       "targetLang": string;
       "sourceLangSelect": string;
       "targetLangSelect": string;
-      "engine": string;
-      "engineSelect": string;
-      "service": string;
-      "serviceSelect": string;
       "next_service": string;
       "next_serviceSelect": string;
       "accountPoolId": string;
@@ -23,7 +19,6 @@ declare namespace _ZoteroTypes {
       "llmFailover": boolean;
       "llmFailoverConsent": boolean;
       "skipLastPages": number;
-      "threadNum": number;
       "qps": number;
       "poolSize": number;
       "rename": boolean;
@@ -31,9 +26,6 @@ declare namespace _ZoteroTypes {
       "renamePrefixLength": number;
       "renameTemplate": string;
       "showProgress": boolean;
-      "skipSubsetFonts": boolean;
-      "babeldoc": boolean;
-      "fontFile": string;
       "fontFamily": string;
       "typography": string;
       "transFirst": boolean;
@@ -51,13 +43,6 @@ declare namespace _ZoteroTypes {
       "prettierTables": boolean;
       "ignoreCache": boolean;
       "onlyIncludeTranslatedPage": boolean;
-      "wenyi.prompt_genre": string;
-      "wenyi.book_understanding": string;
-      "wenyi.translation_mode": string;
-      "wenyi.polish": string;
-      "wenyi.review": string;
-      "wenyi.annotation_alignment": string;
-      "wenyi.bilingual_order": string;
       "mono-open": boolean;
       "dual-open": boolean;
       "dialog-service": string;

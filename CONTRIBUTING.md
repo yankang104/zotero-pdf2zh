@@ -80,4 +80,4 @@ cd plugin && npm test
   `table_runtime.prepare_table_runtime_command` 的旗标清单，避免旗标裸漏
   进引擎 CLI；
 - 效果档位/参数名等跨端字段，改动时 grep 插件与 server 两端全部出现点
-  （编辑器 XHTML、wenyiConfig、config_map、settings 校验、ftl 文案）。
+  （编辑器 XHTML、config_map、settings 校验、ftl 文案）。

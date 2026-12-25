@@ -7,6 +7,28 @@ export function resolveApiBaseUrl(
     { apiUrl, apiType, service }: ApiEndpoint,
     purpose: "probe" | "translation",
 ): string {
+    // Keep the saved URL intact. A previous protocol's suffix is not part of
+    // the gateway prefix. Never rewrite path-like text inside a query string.
+    const preset =
+        !apiType && (service === "openai" || service === "openailiked");
+    if (
+        apiUrl &&
+        (preset ||
+            apiType === "openai-responses" ||
+            apiType === "openai-compatible")
+    ) {
+        const trimmed = apiUrl.trim();
+        const path = trimmed.split(/[?#]/, 1)[0];
+        const suffix =
+            apiType === "openai-responses"
+                ? /\/(?:chat\/completions|messages|models)\/*$/i
+                : preset
+                  ? /\/(?:chat\/completions|responses|models)\/*$/i
+                  : /\/responses\/*$/i;
+        const base = path.replace(suffix, "");
+        if (base !== path && /^https?:\/\/[^/]+/i.test(base))
+            apiUrl = base + trimmed.slice(path.length);
+    }
     // The translation engine already defaults Responses and Messages to /v1.
     const needsVersion =
         purpose === "probe"

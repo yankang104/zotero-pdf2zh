@@ -57,7 +57,7 @@ def install_sources(requirements, python=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manager", choices=("uv", "conda"), default="uv")
-    parser.add_argument("--engine", choices=("pdf2zh_next", "pdf2zh"), default="pdf2zh_next")
+    parser.add_argument("--engine", choices=("pdf2zh_next",), default="pdf2zh_next")
     parser.add_argument("--engines-only", action="store_true")
     args = parser.parse_args()
     packages = CONFIG[args.engine][args.manager]["packages"]

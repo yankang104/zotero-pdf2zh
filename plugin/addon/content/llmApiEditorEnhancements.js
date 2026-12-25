@@ -269,6 +269,12 @@ const readModelProbeResponse = (() => {
     class ProbeError extends Error {}
 
     function endpoint(service, value, key, apiType) {
+        if (
+            service === "openailiked" &&
+            apiType === "openai-responses" &&
+            !value
+        )
+            throw new ProbeError(text("baseUrlRequired"));
         const base =
             value ||
             DEFAULT_SERVICES[service]?.urls?.[0] ||
@@ -309,9 +315,7 @@ const readModelProbeResponse = (() => {
             (service === "deepl" && model)
         )
             throw new ProbeError(text("unavailable"));
-        const protocol = Object.hasOwn(DEFAULT_SERVICES, service)
-            ? undefined
-            : selectedApiType(service);
+        const protocol = selectedApiType(service);
         const url = endpoint(service, base, key, protocol);
         if (service === "deepl") {
             if (!key) throw new ProbeError(text("apiKeyRequired"));
@@ -377,6 +381,7 @@ const readModelProbeResponse = (() => {
                     body = {
                         model,
                         input: messages[0].content,
+                        store: false,
                         max_output_tokens: 64,
                     };
                 else if (service === "openai" || service === "azure-openai")
@@ -605,6 +610,7 @@ const readModelProbeResponse = (() => {
                     value("service"),
                     value("apiUrl"),
                     value("apiKey"),
+                    selectedApiType(value("service")),
                 ).origin;
             } catch {
                 // A key entered before its endpoint needs confirmation at send time.

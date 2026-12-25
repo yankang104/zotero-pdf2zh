@@ -4,7 +4,7 @@
 
 Follow the [installation guide](./installation.md). Install the XPI, extract all of `server.zip` and double-click `server/Start-Server-Windows.cmd`. Stay online until you see **翻译环境已就绪** (ready). Use the same launcher next time. The commands below are for maintainers of custom environments.
 
-The launcher prepares Python 3.12 and Server dependencies from `requirements.txt`, then uses `config/venv.json.example` to install YK Next `2.10.2+yk.17`, BabelDOC `0.8.2+yk.15` and PyMuPDF `1.28.2`. Both engine wheels are downloaded from their YK GitHub releases and checked against SHA-256 hashes. The BabelDOC wheel uses the CPython 3.11+ compatible `abi3` interface. Fonts and layout models are cached in the user profile. If a download is interrupted, restore connectivity and restart from the same folder. Legacy `pdf2zh` and Wenyi use separate environments on demand.
+The launcher prepares Python 3.12 and Server dependencies from `requirements.txt`, then uses `config/venv.json.example` to install YK Next `2.10.2+yk.17`, BabelDOC `0.8.2+yk.15` and PyMuPDF `1.28.2`. Both engine wheels are downloaded from their YK GitHub releases and checked against SHA-256 hashes. The BabelDOC wheel uses the CPython 3.11+ compatible `abi3` interface. Fonts and layout models are cached in the user profile. If a download is interrupted, restore connectivity and restart from the same folder.
 
 The desktop launcher selects uv. When running the Server manually, `--env_tool=auto` can reuse an existing uv or Conda environment. macOS and Linux require Rust, Cargo and native build tools for BabelDOC.
 
@@ -40,7 +40,7 @@ python update_packages.py
 
 It keeps an existing uv or conda environment; a fresh install prefers uv. The configuration shipped with the Server specifies the BabelDOC version, so users do not need to choose it separately.
 
-This command maintains the translation environment. Crop-compare uses PyMuPDF from the Python environment running the Server. Update that environment with `python -m pip install -r requirements.txt`, or start with `uv run --python 3.12 --with-requirements requirements.txt server.py`. The separate legacy `pdf2zh==1.9.11` environment retains its `PyMuPDF<1.25.3` constraint.
+This command maintains the translation environment. Crop-compare uses PyMuPDF from the Python environment running the Server. Update that environment with `python -m pip install -r requirements.txt`, or start with `uv run --python 3.12 --with-requirements requirements.txt server.py`.
 
 The flow is:
 
@@ -71,41 +71,6 @@ To force one environment manager explicitly:
 python update_packages.py --env-tool uv
 python update_packages.py --env-tool conda
 ```
-
-## Dedicated Wenyi environment
-
-Finish tasks and stop the Server, then install or repair the separate
-`zotero-wenyi-venv` environment from the `server` directory:
-
-```shell
-python update_packages.py --engine wenyi
-python manage_packages.py status --engine wenyi
-```
-
-Omitting `--engine` still updates only `pdf2zh_next`; `--engine all` now includes
-Wenyi.
-
-First use and explicit Wenyi updates install the latest stable `wenyi-cli`,
-`wenyi-core` and `wenyi-babeldoc-bridge` available for the environment's Python
-and dependency requirements from PyPI or the selected mirror. Both the resolver
-preflight and installation use `--upgrade`, including when repairing an environment.
-No GitHub version lookup or plugin PR is needed for each new package release.
-
-Normal use reuses an installed environment when its declared packages are present,
-without checking for or installing updates. The package manager resolves dependencies;
-the Server does not add Wenyi runtime imports, entry-point probes or PDF2zh-specific
-checks such as `bitstring`. Startup failures are reported by the CLI/bridge when used.
-Existing managed configuration pins are removed during Server configuration migration,
-while user-added packages are preserved. Manually configured external CLI/bridge
-installations are not changed automatically.
-
-Mirrors can lag behind PyPI. To prefer the official index:
-
-```shell
-python update_packages.py --engine wenyi --index-url https://pypi.org/simple
-```
-
-Restart after maintenance. See [Wenyi setup](./wenyi.md).
 
 ## Advanced diagnostics
 
@@ -171,7 +136,7 @@ Existing users who decline the environment update can continue using other capab
 
 ## Configuration migration
 
-Back up `config.json` and `config.toml` before upgrading. The Server preserves existing values and custom fields, adds missing defaults and refreshes project-managed package constraints in `venv.json` while keeping user-added packages. If an old configuration cannot be parsed, look for its `.invalid.bak` backup. [Migrate your account pools separately](./installation.md#daily-use-and-upgrades).
+Back up `config.toml` before upgrading. The Server preserves existing values and custom fields, adds missing defaults and refreshes project-managed package constraints in `venv.json` while keeping user-added packages. If an old configuration cannot be parsed, look for its `.invalid.bak` backup. [Migrate your account pools separately](./installation.md#daily-use-and-upgrades).
 
 ## Special PDF parser failures
 

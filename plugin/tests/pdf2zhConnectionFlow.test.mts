@@ -7,7 +7,6 @@ import * as tableMode from "../src/modules/pdf2zhTableMode.ts";
 import * as flash from "../src/modules/pdf2zhDeepSeekFlash.ts";
 import * as failover from "../src/modules/pdf2zhFailover.ts";
 import * as titleFormat from "../src/modules/pdf2zhTitleFormat.ts";
-import * as wenyi from "../src/modules/wenyiConfig.ts";
 
 import * as attachmentUtils from "../src/modules/pdf2zhAttachmentUtils.ts";
 import * as errorCatalog from "../src/modules/errorCatalog.ts";
@@ -32,6 +31,7 @@ function moduleSource(filename: string) {
 }
 const source = moduleSource("pdf2zhHelper.ts");
 const providerModules = [
+    "responsesBridge",
     "llmApiUrl",
     "llmApiManager",
     "llmApiPreferences",
@@ -178,12 +178,10 @@ function harness(
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhFailover": failover,
         "./pdf2zhTitleFormat": titleFormat,
-        "./wenyiConfig": wenyi,
         "./errorCatalog": errorCatalog,
         "./pdf2zhGlossary": {
             readGlossaryFile: async () => "source,target\nattention,注意力\n",
         },
-        "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhTypes": pdfTypes.exports,
         "./pdf2zhServerErrors": {
             ...serverErrors,
@@ -232,6 +230,7 @@ function harness(
             },
         },
         Error,
+        URL,
         TypeError,
         setTimeout,
         Date: clock
@@ -276,6 +275,8 @@ function harness(
                         document: doc,
                         alert: (message: string) => alerts.push(message),
                         AbortController,
+                        crypto: globalThis.crypto,
+                        URL,
                         fetch: context.fetch,
                         setTimeout: clock?.setTimeout ?? setTimeout,
                         clearTimeout: clock?.clearTimeout ?? clearTimeout,
@@ -325,6 +326,8 @@ function harness(
     };
     return {
         helper,
+        zotero: context.Zotero as any,
+        bridge: dependencies["./responsesBridge"] as any,
         processor,
         stack,
         saved,
@@ -565,25 +568,46 @@ test("finishing a second batch leaves the first batch visible and cancellable", 
     assert.equal(stack.children.length, 0);
 });
 
-test("only Next requests send the saved per-role typography overrides", () => {
-    const typography = '{"heading":{"scale":1.15,"latin_family":"serif"}}';
-    for (const engine of ["pdf2zh_next", "pdf2zh", "wenyi"]) {
-        const defaults = Object.fromEntries(
-            Object.entries(wenyi.WENYI_DEFAULTS).map(([key, value]) => [
-                `wenyi.${key}`,
-                value,
-            ]),
-        );
+test("retired engine preferences use the existing Next service and side-by-side output", () => {
+    for (const engine of ["pdf2zh", "wenyi"]) {
         const { readServerConfig } = harness(
             async () => ({}),
             undefined,
             undefined,
-            { ...defaults, engine, typography },
+            {
+                engine,
+                service: "bing",
+                next_service: "My Gateway",
+                skipLastPages: "2",
+            },
         );
-        assert.equal(
-            readServerConfig("mono").typography,
-            engine === "pdf2zh_next" ? typography : undefined,
+        const cfg = readServerConfig("dual");
+        assert.equal(cfg.engine, "pdf2zh_next");
+        assert.equal(cfg.next_service, "My Gateway");
+        assert.equal(cfg.skipLastPages, "2");
+        assert.equal(cfg.dual, "true");
+        assert.equal(cfg.compare, "false");
+        for (const key of [
+            "service",
+            "wenyi",
+            "babeldoc",
+            "skipSubsetFonts",
+            "fontFile",
+        ])
+            assert.ok(!(key in cfg));
+    }
+});
+
+test("Next sends saved per-role typography even with a retired engine preference", () => {
+    const typography = '{"heading":{"scale":1.15,"latin_family":"serif"}}';
+    for (const engine of ["pdf2zh_next", "pdf2zh", "wenyi"]) {
+        const { readServerConfig } = harness(
+            async () => ({}),
+            undefined,
+            undefined,
+            { engine, typography },
         );
+        assert.equal(readServerConfig("mono").typography, typography);
     }
     const { readServerConfig } = harness(
         async () => ({}),
@@ -702,12 +726,6 @@ test("selecting a parent and its PDF submits the attachment once and keeps disti
 
 test("each menu choice submits one edition per original PDF despite saved output settings from older versions", async () => {
     const preferences = {
-        ...Object.fromEntries(
-            Object.entries(wenyi.WENYI_DEFAULTS).map(([key, value]) => [
-                `wenyi.${key}`,
-                value,
-            ]),
-        ),
         engine: "pdf2zh_next",
         new_serverip: "http://localhost:8890",
         mono: false,
@@ -754,7 +772,7 @@ test("each menu choice submits one edition per original PDF despite saved output
         ["pdf2zh_next", false, "mono", "mono"],
         ["pdf2zh_next", false, "dual", "dual"],
         ["pdf2zh", false, "mono", "mono"],
-        ["pdf2zh", false, "dual", "compare"],
+        ["pdf2zh", false, "dual", "dual"],
         ["pdf2zh", true, "dual", "dual"],
         ["wenyi", false, "mono", "mono"],
         ["wenyi", false, "dual", "dual"],
@@ -784,7 +802,7 @@ test("each menu choice submits one edition per original PDF despite saved output
     }
 });
 
-test("legacy comparison results import as one bilingual attachment with the bilingual open preference", async () => {
+test("Next dual results import as one bilingual attachment with the bilingual open preference", async () => {
     const { importer, importResponse, readServerConfig } = harness(
         async () => ({}),
         undefined,
@@ -804,8 +822,8 @@ test("legacy comparison results import as one bilingual attachment with the bili
     };
     await importResponse(task, {
         status: "success",
-        fileList: ["paper-mono.pdf", "paper-compare.pdf"],
-        filePaths: ["/test/paper-mono.pdf", "/test/paper-compare.pdf"],
+        fileList: ["paper-mono.pdf", "paper.zh.dual.pdf"],
+        filePaths: ["/test/paper-mono.pdf", "/test/paper.zh.dual.pdf"],
     });
     assert.deepEqual(
         imports.map(({ type, localPath, options }) => [
@@ -813,7 +831,7 @@ test("legacy comparison results import as one bilingual attachment with the bili
             localPath,
             options.openAfterProcess,
         ]),
-        [["dual", "/test/paper-compare.pdf", true]],
+        [["dual", "/test/paper.zh.dual.pdf", true]],
     );
     await assert.rejects(
         importResponse(task, {
@@ -2048,10 +2066,10 @@ test("custom Chat gets /v1 on the primary and backup request without changing ot
     assert.equal(backups.get("Claude"), "https://gateway.test/");
 });
 
-test("legacy Chat also defaults to /v1 while PDF-only tools keep the original URL", async () => {
+test("custom Chat also defaults to /v1 while PDF-only tools keep the original URL", async () => {
     const { apis, requests, send } = failoverHarness({}, false);
     apis.get("Chat").apiUrl = "https://gateway.test";
-    const config = { engine: "pdf2zh", service: "Chat" };
+    const config = { engine: "pdf2zh_next", next_service: "Chat" };
     await send("translate", "paper.pdf", config);
     await send("crop", "paper.pdf", config);
     assert.equal(requests[0].llm_api.apiUrl, "https://gateway.test/v1");
@@ -2132,10 +2150,6 @@ test("single-provider Next translations apply RPM only on supported adapters", a
     requests.length = 0;
     await send("crop");
     await send("compare", "paper-dual.pdf");
-    await send("translate", "paper.pdf", {
-        engine: "pdf2zh",
-        service: "openai",
-    });
     for (const service of [
         "ollama",
         "silicon",
@@ -2345,10 +2359,6 @@ test("failover applies only to Next operations translating an original PDF with 
     );
     await send("crop");
     await send("compare", "paper-dual.pdf");
-    await send("translate", "paper.pdf", {
-        engine: "pdf2zh",
-        service: "openai",
-    });
     for (const key of apis.keys()) if (key !== "openai") apis.delete(key);
     await send();
     const disabled = failoverHarness({}, false);
@@ -2572,7 +2582,7 @@ test("custom providers are blocked before translation on old Servers and submitt
     }
 });
 
-test("native API protocols require explicit Server support before submitting the PDF", async () => {
+test("native API protocols require Server support or an available local bridge before submitting the PDF", async () => {
     for (const [apiType, protocols, submit, endpoint = "translate"] of [
         ["openai-responses", undefined, false],
         ["openai-responses", ["anthropic-messages"], false],
@@ -2619,10 +2629,7 @@ test("native API protocols require explicit Server support before submitting the
             assert.equal(submitted[0]?.apiType, apiType);
             assert.equal(submitted[0]?.configMode, "replace");
         } else {
-            await assert.rejects(
-                send,
-                /custom-service-protocol-server-required/,
-            );
+            await assert.rejects(send, /responses-bridge-unavailable/);
             assert.equal(calls.posts, 0);
         }
         assert.equal(calls.health, 1);
@@ -2693,17 +2700,16 @@ test("PDF-only operations submit to older Servers without the selected native AP
         apiUrl: "https://example.test/v1",
         model: "test-model",
     });
-    for (const [endpoint, fileName, engine = "pdf2zh_next"] of [
+    for (const [endpoint, fileName] of [
         ["crop", "paper.pdf"],
         ["compare", "paper-dual.pdf"],
         ["crop-compare", "paper-dual.pdf"],
         ["crop-compare", "paper-dual-cut.pdf"],
-        ["crop", "paper-dual.pdf", "pdf2zh"],
+        ["crop", "paper-dual.pdf"],
     ] as const) {
         const config = {
             ...helper.getServerConfig(),
-            engine,
-            service: "Lab Gateway",
+            engine: "pdf2zh_next",
             next_service: "Lab Gateway",
         };
         const result = await helper.sendRequest(
@@ -2712,7 +2718,7 @@ test("PDF-only operations submit to older Servers without the selected native AP
             endpoint,
         );
         const request = submitted.at(-1)!;
-        const serviceField = engine === "pdf2zh" ? "service" : "next_service";
+        const serviceField = "next_service";
         assert.equal(result.status, "success");
         assert.equal(request.url, `http://localhost:8890/${endpoint}`);
         assert.equal(Object.hasOwn(request.body, "llm_api"), false);
@@ -2721,32 +2727,6 @@ test("PDF-only operations submit to older Servers without the selected native AP
     }
     assert.equal(calls.health, 0);
     assert.equal(calls.posts, 5);
-});
-
-test("legacy PDF2zh rejects a previously selected service that changes to a native API", async () => {
-    const { helper, calls, apis } = harness(
-        async () => ({ status: 200, data: { status: "ok" } }),
-        async () => ({ ok: true, text: async () => '{"status":"success"}' }),
-    );
-    apis.set("lab", {
-        activate: true,
-        service: "Lab Gateway",
-        apiType: "anthropic-messages",
-    });
-    await assert.rejects(
-        helper.sendRequest(
-            { fileName: "paper.pdf", base64: "offline-fixture" },
-            {
-                ...helper.getServerConfig(),
-                engine: "pdf2zh",
-                service: "Lab Gateway",
-            },
-            "translate",
-        ),
-        /custom-service-protocol-engine-required/,
-    );
-    assert.equal(calls.health, 0);
-    assert.equal(calls.posts, 0);
 });
 
 test("local attachment fallback validates PDF bytes before importing into Zotero", async () => {
@@ -2859,13 +2839,13 @@ test("table fallback is announced once per server until support recovers", async
     ]);
 });
 
-test("legacy translation reads the active provider for each request", async () => {
-    const { send, apis, requests, calls } = failoverHarness();
+test("single-service translation reads the active provider for each request", async () => {
+    const { send, apis, requests, calls } = failoverHarness({}, false);
     for (const apiKey of ["first", "second"]) {
         apis.get("openai").apiKey = apiKey;
         await send("translate", "paper.pdf", {
-            engine: "pdf2zh",
-            service: "openai",
+            engine: "pdf2zh_next",
+            next_service: "openai",
         });
         assert.equal(requests.at(-1).llm_api.apiKey, apiKey);
     }
@@ -3882,4 +3862,289 @@ test("queue retries honor Retry-After and share a single upload deadline", async
     assert.equal(calls, 5);
     assert.deepEqual(clock.scheduled, [600000, 480000, 360000, 240000, 120000]);
     assert.equal(clock.pendingTimers(), 0);
+});
+
+test("a local Chat-only server translates via the selected Responses gateway without receiving its key", async () => {
+    const endpoints: Record<string, any> = {};
+    const forwarded: any[] = [];
+    const { helper, apis, zotero } = harness(
+        async () => ({
+            status: 200,
+            data: { status: "ok", customServices: true },
+        }),
+        async (options, url) => {
+            if (url.startsWith("https://")) {
+                forwarded.push({
+                    url,
+                    body: JSON.parse(String(options.body)),
+                    headers: options.headers,
+                });
+                return {
+                    ok: true,
+                    status: 200,
+                    text: async () =>
+                        JSON.stringify({
+                            status: "completed",
+                            output: [
+                                {
+                                    type: "message",
+                                    content: [
+                                        { type: "output_text", text: "译文" },
+                                    ],
+                                },
+                            ],
+                            usage: { input_tokens: 7, output_tokens: 3 },
+                        }),
+                };
+            }
+            const job = JSON.parse(String(options.body));
+            assert.equal(job.next_service, "openailiked");
+            assert.ok(!String(options.body).includes("only-for-the-gateway"));
+            const local = new URL(job.llm_api.apiUrl);
+            assert.equal(local.origin, "http://127.0.0.1:23119");
+            const Handler = endpoints[local.pathname + "/chat/completions"];
+            const call = (token: string) =>
+                new Handler().init({
+                    headers: { authorization: `Bearer ${token}` },
+                    data: {
+                        model: "other",
+                        messages: [{ role: "user", content: "Source" }],
+                        stream: false,
+                    },
+                });
+            assert.equal((await call("incorrect"))[0], 403);
+            const [code, , text] = await call(job.llm_api.apiKey);
+            assert.equal(code, 200);
+            const reply = JSON.parse(text);
+            assert.equal(reply.choices[0].message.content, "译文");
+            assert.equal(reply.usage.total_tokens, 10);
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+    );
+    zotero.Server = { Endpoints: endpoints, port: 23119 };
+    apis.set("a", {
+        service: "openai",
+        model: "test-model",
+        activate: true,
+        apiUrl: "https://example.test/gate/v1/chat/completions",
+        apiKey: "only-for-the-gateway",
+        apiType: "openai-responses",
+        extraData: {
+            openai_compatible_send_reasoning_effort: true,
+            openai_compatible_reasoning_effort: "high",
+        },
+    });
+    await helper.sendRequest(
+        { fileName: "paper.pdf", base64: "fixture" },
+        { ...helper.getServerConfig(), next_service: "openai" },
+        "translate",
+    );
+    assert.equal(forwarded.length, 1);
+    assert.equal(forwarded[0].url, "https://example.test/gate/v1/responses");
+    assert.equal(
+        forwarded[0].headers.Authorization,
+        "Bearer only-for-the-gateway",
+    );
+    assert.equal(forwarded[0].body.input[0].content, "Source");
+    assert.equal(forwarded[0].body.model, "test-model");
+    assert.equal(forwarded[0].body.store, false);
+    assert.equal(forwarded[0].body.reasoning.effort, "high");
+    assert.deepEqual(Object.keys(endpoints), []);
+});
+
+test("switching a preset sends the selected protocol to Next with the corresponding options", async () => {
+    const { apis, requests, send } = failoverHarness({}, false);
+    const original = {
+        openai_send_temprature: true,
+        openai_temperature: 0.2,
+        openai_timeout: 90,
+    };
+    for (const service of ["openai", "openailiked"]) {
+        const api = apis.get(service);
+        api.apiUrl =
+            "https://gateway.test/custom/v1/chat/completions?tenant=demo";
+        api.apiType = "openai-responses";
+        api.extraData =
+            service === "openai"
+                ? { ...original }
+                : { openai_compatible_timeout: 90 };
+        await send("translate", "paper.pdf", { next_service: service });
+        let body = requests.at(-1);
+        assert.equal(body.next_service, service);
+        assert.equal(body.llm_api.apiType, "openai-responses");
+        assert.equal(
+            body.llm_api.apiUrl,
+            "https://gateway.test/custom/v1?tenant=demo",
+        );
+        assert.equal(body.llm_api.extraData.openai_compatible_timeout, 90);
+        if (service === "openai") {
+            assert.equal(
+                body.llm_api.extraData.openai_compatible_send_temperature,
+                true,
+            );
+            assert.equal(
+                body.llm_api.extraData.openai_compatible_temperature,
+                0.2,
+            );
+            assert.deepEqual(api.extraData, original);
+        }
+        delete api.apiType;
+        await send("translate", "paper.pdf", { next_service: service });
+        body = requests.at(-1);
+        assert.equal(body.llm_api.apiType, undefined);
+        assert.equal(
+            body.llm_api.apiUrl,
+            "https://gateway.test/custom/v1?tenant=demo",
+        );
+        assert.ok(api.apiUrl.includes("/chat/completions"));
+        api.apiUrl = "https://gateway.test/custom/v1/responses?tenant=demo";
+        await send("translate", "paper.pdf", { next_service: service });
+        assert.equal(
+            requests.at(-1).llm_api.apiUrl,
+            "https://gateway.test/custom/v1?tenant=demo",
+        );
+    }
+});
+
+test("an older remote Server cannot receive Responses credentials or use the local bridge", async () => {
+    const { helper, zotero, apis, calls } = harness(async () => ({
+        status: 200,
+        data: { status: "ok" },
+    }));
+    zotero.Server = { Endpoints: {}, port: 23119 };
+    apis.set("a", {
+        service: "openailiked",
+        model: "test",
+        apiType: "openai-responses",
+        apiUrl: "https://gateway.test/v1",
+        apiKey: "offline",
+        activate: true,
+    });
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "test" },
+            {
+                ...helper.getServerConfig(),
+                next_service: "openailiked",
+                serverUrl: "https://remote.test",
+            },
+            "translate",
+        ),
+        /custom-service-protocol-server-required/,
+    );
+    assert.equal(calls.posts, 0);
+    assert.deepEqual(Object.keys(zotero.Server.Endpoints), []);
+});
+
+test("local Responses explains missing settings separately from a disabled Zotero server", () => {
+    const { bridge, zotero } = harness(async () => ({}));
+    zotero.Server = { Endpoints: {}, port: 0 };
+    const api = {
+        service: "openai",
+        apiUrl: "https://gateway.test/v1",
+        model: "test",
+        apiKey: "example-only",
+        extraData: {},
+    };
+    assert.throws(
+        () => bridge.openResponsesBridge({ ...api, apiKey: "" }),
+        /responses-bridge-config-required/,
+    );
+    assert.throws(
+        () => bridge.openResponsesBridge(api),
+        /responses-bridge-unavailable/,
+    );
+    assert.deepEqual(Object.keys(zotero.Server.Endpoints), []);
+});
+
+test("local Responses jobs are isolated and only complete, non-refused output is accepted", async () => {
+    const endpoints: Record<string, any> = {};
+    let reply = "";
+    const { bridge, zotero } = harness(
+        async () => ({}),
+        async (options, url) => {
+            assert.equal(url, "https://gateway.test/v1/responses");
+            assert.equal(options.redirect, "error");
+            const body = JSON.parse(String(options.body));
+            assert.equal(body.text.format.type, "json_object");
+            assert.equal(body.max_output_tokens, 128);
+            assert.equal(body.store, false);
+            return { ok: true, text: async () => reply };
+        },
+    );
+    zotero.Server = { Endpoints: endpoints, port: 23119 };
+    const open = () =>
+        bridge.openResponsesBridge({
+            service: "old",
+            apiUrl: "https://gateway.test",
+            model: "test",
+            apiKey: "upstream",
+            extraData: {},
+        });
+    const first = open(),
+        second = open();
+    const handler = (job: any) =>
+        new endpoints[
+            new URL(job.provider.apiUrl).pathname + "/chat/completions"
+        ]();
+    const client = handler(first);
+    const call = (token = first.provider.apiKey) =>
+        client.init({
+            headers: { authorization: `Bearer ${token}` },
+            data: {
+                messages: [{ role: "user", content: "JSON" }],
+                response_format: { type: "json_object" },
+                max_tokens: 128,
+            },
+        });
+    try {
+        assert.equal(Object.keys(endpoints).length, 2);
+        assert.equal((await call(second.provider.apiKey))[0], 403);
+        reply =
+            'data: {"type":"response.output_text.delta","delta":"文"}\n\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n';
+        const ok = await call();
+        assert.equal(ok[0], 200);
+        assert.equal(JSON.parse(ok[2]).choices[0].message.content, "文");
+        for (const invalid of [
+            'data: {"type":"response.output_text.delta","delta":"partial"}\n\n',
+            '{"status":"incomplete","output_text":"partial"}',
+            '{"status":"completed","output":[{"type":"message","content":[{"type":"refusal"}]}]}',
+            'data: {"type":"response.refusal.delta","delta":"refused"}\n\ndata: {"type":"response.completed","response":{"status":"completed","output_text":"partial"}}\n\n',
+        ]) {
+            reply = invalid;
+            assert.equal((await call())[0], 500);
+        }
+        first.close();
+        assert.equal((await call())[0], 403);
+        assert.equal(Object.keys(endpoints).length, 1);
+    } finally {
+        bridge.closeResponsesBridges();
+    }
+    assert.equal(Object.keys(endpoints).length, 0);
+});
+
+test("failed submissions close the local Responses endpoint", async () => {
+    const { helper, apis, zotero } = harness(
+        async () => ({ status: 200, data: { status: "ok" } }),
+        async () => ({
+            ok: true,
+            text: async () => '{"status":"error","message":"offline"}',
+        }),
+    );
+    zotero.Server = { Endpoints: {}, port: 23119 };
+    apis.set("a", {
+        service: "openai",
+        apiType: "openai-responses",
+        apiUrl: "https://gateway.test/v1",
+        model: "test",
+        apiKey: "fixture",
+        activate: true,
+    });
+    const reply = helper.sendRequest(
+        { fileName: "paper.pdf", base64: "fixture" },
+        { ...helper.getServerConfig(), next_service: "openai" },
+        "translate",
+    );
+    await assert.rejects(reply);
+    assert.deepEqual(Object.keys(zotero.Server.Endpoints), []);
 });

@@ -18,6 +18,7 @@ function openEditor(model: string, saved: Record<string, string> = {}) {
     );
     const elements = {
         service: { value: "deepseek" },
+        "custom-api-type": { value: "openai-compatible" },
         model: { value: model },
         "fetch-models-status": { textContent: "" },
     };
@@ -130,12 +131,18 @@ function saveEditor(
         new URL("../addon/content/llmApiEditor.xhtml", import.meta.url),
         "utf8",
     );
-    const handler = source.slice(
-        source.indexOf("function saveLLMApi()"),
-        source.indexOf("window.saveLLMApi = saveLLMApi;"),
-    );
+    const handler =
+        source.slice(
+            source.indexOf("function openAiPreset("),
+            source.indexOf("function compatibleEffortValues("),
+        ) +
+        source.slice(
+            source.indexOf("function saveLLMApi()"),
+            source.indexOf("window.saveLLMApi = saveLLMApi;"),
+        );
     const elements = {
         service: { value: "deepseek" },
+        "custom-api-type": { value: "openai-compatible" },
         model: { value: model },
         apiKey: { value: "test-key" },
         apiUrl: { value: "https://api.deepseek.com" },

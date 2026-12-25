@@ -44,7 +44,6 @@ export default defineConfig({
                 { text: '模型、术语与并行翻译', link: '/zh/guide/configuration' },
                 { text: '本机账号池指南 ↗', link: 'https://github.com/yankang104/zotero-pdf2zh/blob/main/server/doc/account-pools.md' },
                 { text: '设置字段说明', link: '/zh/guide/settings-reference' },
-                { text: '文译（Wenyi）', link: '/zh/guide/wenyi' },
                 { text: '附件标题', link: '/zh/guide/attachment-naming' },
                 { text: '额外参数', link: '/zh/guide/extra-params' },
                 { text: '环境维护与启动参数', link: '/zh/guide/package-update' }
@@ -147,7 +146,6 @@ export default defineConfig({
               items: [
                 { text: 'Models, glossaries and pools', link: '/en/guide/configuration' },
                 { text: 'Attachment titles', link: '/en/guide/attachment-naming' },
-                { text: 'Wenyi', link: '/en/guide/wenyi' },
                 { text: 'Extra Parameters', link: '/en/guide/extra-params' },
                 { text: 'Package Update', link: '/en/guide/package-update' }
               ]

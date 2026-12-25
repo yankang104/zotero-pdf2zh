@@ -110,17 +110,6 @@ uv run pdf2zh_next input.pdf \
 
 ---
 
-## DeepLX（pdf2zh 1.x）
-
-DeepLX 通过旧版 `pdf2zh` 引擎配置。`pdf2zh` 1.x 的 `DEEPLX_ACCESS_TOKEN` 值可以为空，但字段本身必须存在；当前版本会保留这个可选字段。
-
-- `DEEPLX_ENDPOINT`：DeepLX 自定义翻译端点，可填写为 Base URL。
-- `DEEPLX_ACCESS_TOKEN`：可选访问 token，不需要时可留空。
-
-如果日志最终请求的是 `https://api.deepl.com/v2/translate`，请先确认实际服务选择的是 `deeplx` 而不是 `deepl`。
-
----
-
 ## Ollama
 
 | 参数 | 说明 | 默认值 |

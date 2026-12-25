@@ -50,19 +50,13 @@ SERVER_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_VENV_CONFIG = SERVER_ROOT / "config" / "venv.json.example"
 
 ENGINE_ENV_NAMES = {
-    "pdf2zh": "zotero-pdf2zh-venv",
     "pdf2zh_next": "zotero-pdf2zh-next-venv",
-    "wenyi": "zotero-wenyi-venv",
 }
 PRIMARY_PACKAGES = {
-    "pdf2zh": "pdf2zh",
     "pdf2zh_next": "pdf2zh-next",
-    "wenyi": "wenyi-cli",
 }
 VERSION_PACKAGES = {
-    "pdf2zh": ["pdf2zh", "BabelDOC", "PyMuPDF", "pypdf", "tencentcloud-sdk-python-tmt"],
     "pdf2zh_next": ["pdf2zh-next", "BabelDOC", "PyMuPDF", "pypdf", "bitstring"],
-    "wenyi": ["wenyi-cli", "wenyi-core", "wenyi-babeldoc-bridge", "BabelDOC", "PyMuPDF"],
 }
 THINKING_FLAGS = (
     "--deepseek-thinking-mode",
@@ -248,17 +242,13 @@ def load_requirements(
     env_tool: str,
     config_path: str | os.PathLike[str] | None = None,
 ) -> tuple[str, list[str]]:
+    if engine not in ENGINE_ENV_NAMES:
+        raise ValueError("Only pdf2zh_next is supported")
     config = load_environment_config(config_path)
     engine_config = config.get(engine, {}).get(env_tool, {})
     packages = list(engine_config.get("packages", []))
-    if packages and engine in {"pdf2zh", "pdf2zh_next"} and "bitstring>=4.3.0,<5" not in packages:
+    if packages and engine == "pdf2zh_next" and "bitstring>=4.3.0,<5" not in packages:
         packages.append("bitstring>=4.3.0,<5")
-    # pdf2zh 1.9.11 imports TextTranslateRequest before parsing --help.
-    if (
-        packages and engine == "pdf2zh"
-        and "tencentcloud-sdk-python-tmt<3.1" not in packages
-    ):
-        packages.append("tencentcloud-sdk-python-tmt<3.1")
     return (
         str(engine_config.get("python_version", "3.12")),
         packages,
@@ -848,10 +838,6 @@ def _create_conda_environment(name: str, python_version: str) -> tuple[Path, Pat
 
 
 def _cleanup_legacy_sidecar_environments(engine: str, env_tool: str) -> None:
-    # Wenyi has never used staging/backup environments. Do not remove user data
-    # that happens to use those names.
-    if engine == "wenyi":
-        return
     env_name = ENGINE_ENV_NAMES[engine]
     if env_tool == "uv":
         shutil.rmtree(SERVER_ROOT / f"{env_name}.staging", ignore_errors=True)
@@ -924,36 +910,6 @@ def managed_runtime_health(
     native dependency chain. Also check BabelDOC's legacy BitStream API, which
     bitstring 5.x removed despite BabelDOC's open-ended dependency metadata.
     """
-    if engine == "pdf2zh":
-        # Probe only the exact legacy SDK import; no model/assets startup.
-        check = (
-            "import json; "
-            "out={'ok': True, 'reason': 'ok'}; "
-            "\ntry:\n"
-            "    from tencentcloud.tmt.v20180321.models import TextTranslateRequest, TextTranslateResponse\n"
-            "except Exception as exc:\n"
-            "    out={'ok': False, 'reason': type(exc).__name__ + ': ' + str(exc)}\n"
-            "print(json.dumps(out, ensure_ascii=False))"
-        )
-        try:
-            result = subprocess.run(
-                [str(python_path), "-I", "-X", "utf8", "-c", check],
-                cwd=SERVER_ROOT,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=managed_python_env(),
-                timeout=30,
-            )
-            if result.returncode != 0:
-                return False, (result.stderr or result.stdout or "unknown").strip()
-            payload = json.loads((result.stdout or "").strip() or "{}")
-            return bool(payload.get("ok")), str(payload.get("reason") or "unknown")
-        except Exception as exc:
-            return False, f"{type(exc).__name__}: {exc}"
-    if engine != "pdf2zh_next":
-        return True, "ok"
 
     modules = ["pydantic", "pydantic_core", "pydantic_core._pydantic_core", "bitstring"]
     code = (
@@ -1030,14 +986,11 @@ def validate_environment(
         if result.returncode != 0:
             print("❌ 环境依赖完整性检查失败:", (result.stderr or result.stdout or "子进程未返回诊断输出").strip())
             return False
-        if engine == "wenyi":
-            # The package manager owns dependency resolution; runtime errors belong to the CLI/bridge.
-            return True
         healthy, reason = managed_runtime_health(engine, python_path)
         if not healthy:
             print(f"❌ {engine} 关键运行时依赖检查失败: {reason}")
             return False
-        module = "pdf2zh_next" if engine == "pdf2zh_next" else "pdf2zh"
+        module = "pdf2zh_next"
         env_dir = resolve_environment_root(python_path)
         suffix = ".exe" if platform.system() == "Windows" else ""
         cli_name = module + suffix
@@ -1113,7 +1066,7 @@ def transactional_install_or_update(
         if not python_path.exists():
             print(f"❌ 找不到 Python 可执行文件: {python_path}")
             return False, selected_tool, env_dir
-        if existing and not force_reinstall and engine != "wenyi":
+        if existing and not force_reinstall:
             healthy, reason = managed_runtime_health(engine, python_path)
             if not healthy:
                 force_reinstall = True
@@ -1140,7 +1093,7 @@ def transactional_install_or_update(
             requirements,
             sources,
             reinstall=force_reinstall,
-            upgrade=(engine == "wenyi"),
+            upgrade=False,
         ):
             return False, selected_tool, env_dir
         if not validate_environment(

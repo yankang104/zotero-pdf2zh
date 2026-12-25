@@ -38,7 +38,7 @@ Windows x64 用户下载上面两个文件就够了。插件负责把译文放�
 | 跳过末尾参考文献，给译文起个好找的名字 | 设置[跳过末尾页数](docs/zh/guide/translation-options.md#跳过末尾的参考文献)，再选择[附件标题格式](docs/zh/guide/attachment-naming.md)。 |
 | 主服务失败时改用备用模型 | 激活多个服务并设置[自动切换顺序](docs/zh/guide/configuration.md#主服务失败时自动切换)。备用服务也可能收到内容并计费。 |
 | 用多个账号一起翻译一篇长文 | 查看[账号池与正文分流](server/doc/account-pools.md)。普通翻译可以把账号池 ID 留空。 |
-| 先通读全文，再润色或审校 | 试用[文译（Wenyi）](docs/zh/guide/wenyi.md)。需要 DeepSeek 密钥和带文字层的完整 PDF，额外步骤会增加耗时和费用。 |
+| 给现有 OpenAI 服务切换协议 | 在 [LLM API 配置管理](docs/zh/guide/configuration.md#使用自己的-api) 双击配置，选择 Chat Completions 或 Responses，再测试并保存。 |
 
 ## 遇到问题，先看这里
 

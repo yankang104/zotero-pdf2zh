@@ -37,11 +37,6 @@ class DependencyBaselineTests(unittest.TestCase):
                     self.assertTrue(any((Path(tmp) / filename).as_uri() in arg for arg in command))
                     self.assertNotIn(pin, command)
                 self.assertIn("pypdf", command)
-                legacy = lifecycle._build_install_command(
-                    tool, Path("python.exe"), ["pdf2zh==1.9.11"], "https://example.invalid"
-                )
-                self.assertIn("pdf2zh==1.9.11", legacy)
-                self.assertFalse(any(arg.endswith(".whl") for arg in legacy))
 
     def test_source_install_uses_only_yk_releases_and_a_platform_matching_native_package(self):
         from utils import engine_sources
@@ -80,12 +75,8 @@ class DependencyBaselineTests(unittest.TestCase):
                 server_reqs["pymupdf"].specifier,
                 requirements["pymupdf"].specifier,
             )
-            legacy = next(
-                req for req in map(Requirement, defaults["pdf2zh"][tool]["packages"])
-                if req.name.lower() == "pymupdf"
-            )
-            self.assertIn("1.25.2", legacy.specifier)
-            self.assertNotIn("1.28.2", legacy.specifier)
+
+        self.assertEqual(set(defaults), {"pdf2zh_next"})
 
     def test_migration_updates_managed_pins_and_preserves_user_settings(self):
         with tempfile.TemporaryDirectory() as tmp:

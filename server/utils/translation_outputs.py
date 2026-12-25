@@ -24,15 +24,6 @@ def plan_outputs(config) -> OutputPlan:
     return OutputPlan(tuple(name for name in names if getattr(config, name)), config.dual_mode)
 
 
-def select_wenyi_editions(config) -> tuple[str, ...]:
-    editions = []
-    if config.mono and not config.no_mono:
-        editions.append("mono")
-    if config.dual and not config.no_dual:
-        editions.append("dual")
-    return tuple(editions)
-
-
 @dataclass(frozen=True)
 class TranslationProducts:
     files: list[str]
@@ -41,8 +32,6 @@ class TranslationProducts:
 
 
 def native_dual_mode(config):
-    if config.engine == 'pdf2zh':
-        return 'LR' if config.babeldoc else 'TB'
     return config.dual_mode
 
 
@@ -101,7 +90,7 @@ def build_products(plan, mono, dual, config, *, cropper, filename, quality=None)
         elif name == 'dual':
             files.append(dual_in_mode(plan.dual_mode))
         elif name == 'compare':
-            mode = 'LR' if config.engine == 'pdf2zh' else native_mode
+            mode = native_mode
             source = dual_in_mode(mode)
             target = filename(source, 'compare')
             write_side_by_side(cropper, source, mode, target, config)

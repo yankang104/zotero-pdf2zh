@@ -1,21 +1,4 @@
 pref-title = Zotero PDF2zh (YK)
-pref-wenyi-pipeline-title = 翻译流程配置
-pref-wenyi-service = 翻译服务(当前仅支持 DeepSeek)
-pref-wenyi-prompt-genre = 翻译文体
-pref-wenyi-prompt-genre-academic =
-    .label = 学术
-pref-wenyi-prompt-genre-literary =
-    .label = 文学
-pref-wenyi-book-understanding = 全书预扫
-pref-wenyi-translation-mode = 三译合润
-pref-wenyi-polish = 译文润色
-pref-wenyi-review = 全书审校
-pref-wenyi-annotation-alignment = 注释/链接对齐
-pref-wenyi-bilingual-order = 双语顺序（从左到右）
-pref-wenyi-target-first =
-    .label = 译文在前
-pref-wenyi-source-first =
-    .label = 原文在前
 pref-help = { $name } Build { $version } { $time }
 
 pref-config          = Zotero PDF2zh配置
@@ -32,9 +15,6 @@ pref-journal-layout-note = 字体与字号、附件命名、自动打开
 pref-journal-naming = 附件命名与双语顺序
 pref-journal-advanced = 进阶设置
 pref-journal-advanced-note = 术语表、表格与公式、OCR、缓存、API 管理
-pref-journal-legacy-layout = 字体、附件命名、自动打开
-pref-journal-wenyi-layout = 双语顺序、附件命名、自动打开
-pref-journal-wenyi-advanced = 翻译文体、全书预扫、润色与审校、API 管理
 pref-journal-api = LLM API 配置管理
 pref-llm-failover = 翻译失败时自动切换服务
 pref-llm-failover-note = Next 先用当前选定的翻译服务，再按列表顺序尝试其他已激活的服务。可用「置顶」调整备用顺序。各服务可能收到文档内容并单独计费。
@@ -44,10 +24,7 @@ pref-journal-run = 翻译前请先启动服务器并保持终端开启。请同�
 pref-journal-docs = 使用文档
 pref-journal-free = 本插件免费开源。YK 版由 yankang104 维护，基于 guaguastandup 的 Zotero PDF2zh。
 pref-serverip        = 服务器地址
-pref-engine          = 翻译引擎
-pref-engine-wenyi-note = 文译为可选实验引擎，目前仅支持 DeepSeek。额外流程默认关闭，请按需开启；长文档可能消耗较多 Token 和时间。
 pref-service         = 翻译服务
-pref-threadNum       = 翻译线程数
 pref-qps             = 最大 QPS
 pref-qps-unit        = 次 / 秒
 pref-poolSize        = 最大并发数
@@ -78,10 +55,6 @@ pref-skipLastPages   = 跳过末尾页数
 pref-sourceLang      = 源语言
 pref-targetLang      = 目标语言
 
-# pdf1x
-pref-babeldoc        = 启用Babeldoc（实验性）
-pref-skipSubsetFonts = 跳过字体子集化(渲染失败时尝试, 生成文件大小更大)
-pref-fontFile        = 上传字体文件
 pref-clear =
     .label = 清除
 
@@ -94,7 +67,7 @@ pref-next-content = 表格、公式与参考文献
 pref-next-glossary = 术语表
 pref-next-scans = 扫描件与 OCR
 pref-next-advanced = 兼容性与缓存
-pref-noWatermark = 无水印输出（兼容旧版引擎）
+pref-noWatermark = 无水印输出（兼容较早的 Next 版本）
 pref-fontFamily      = 选择字体
 pref-typography = 分区字体与字号
 pref-typography-role = 文档部分
@@ -112,7 +85,6 @@ pref-family-auto = 匹配原文字体风格
 pref-family-serif = 衬线体
 pref-family-sans = 无衬线体
 pref-family-script = 手写体
-pref-pdf1x-config-title = pdf2zh 1.x 配置
 pref-pdf2x-config-title = pdf2zh 2.x 配置
 pref-saveGlossary    = 保存自动提取术语表
 pref-disableGlossary = 禁用自动术语提取
@@ -146,11 +118,6 @@ pref-ignoreCache      = 跳过翻译缓存（重新请求翻译服务，会产�
 
 pref-mathCompatibility = 数学公式兼容（实验性，改善部分根号、变量和分数线）
 
-pref-wenyi-book-understanding-description = 先分析全文以提供上下文；会增加模型调用、Token 消耗和等待时间，默认关闭。
-pref-wenyi-translation-mode-description = 生成多份译稿再综合润色，并联动开启译文润色；会明显增加 Token 消耗和耗时，默认关闭。
-pref-wenyi-polish-description = 对初步译文再进行润色，需要额外模型调用，默认关闭。
-pref-wenyi-review-description = 翻译后再次检查全文，可能进行多轮修订；长文档可能耗时较长，默认关闭。
-pref-wenyi-annotation-alignment-description = 尝试对齐注释和链接的位置，会增加处理步骤，默认关闭。
 
 pref-rename-template-fields = { $title } 完整标题 · { $prefix } 标题前缀 · { $short } 短标题 · { $author } 作者 · { $year } 年份 · { $service } 服务 · { $type } 输出类型。{ $count } 取前 5 词。
 

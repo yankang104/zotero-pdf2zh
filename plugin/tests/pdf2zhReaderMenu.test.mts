@@ -386,6 +386,7 @@ function createIntegratedHarness() {
         "hooks.ts",
         {
             "./modules/pdf2zh": menuFactory,
+            "./modules/responsesBridge": { closeResponsesBridges() {} },
             "./modules/pdf2zhHelper": {
                 PDF2zhHelperFactory: {
                     processWorker: (invocation: any) =>
@@ -538,6 +539,16 @@ test("Reader renders a styled dropdown with a bundled icon and routes all three 
     assert.ok(findElementByClass(button, "pdf2zh-reader-toolbar-chevron"));
     assert.equal(button.getAttribute("aria-controls"), menu.id);
     assert.equal(menu.hidden, true);
+    assert.deepEqual(
+        menu.children.map((item) =>
+            typeof item === "string" ? item : item.textContent,
+        ),
+        [
+            "prefs-menu-reader-mono",
+            "prefs-menu-reader-dual",
+            "prefs-menu-reader-settings",
+        ],
+    );
 
     const attachment = { id: 73, libraryID: 9 };
     run.items.set(73, attachment);
@@ -743,10 +754,9 @@ function createHelperHarness() {
             validatePDFBytes() {},
         },
         "./pdf2zhTypes": importedTypes,
-        "./wenyiConfig": { translationConfig: {} },
+        "./responsesBridge": {},
         axios: { default: { get: async () => ({ status: 200, data: {} }) } },
         "./pdf2zhGlossary": { readGlossaryFile: async () => "" },
-        "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhServerErrors": {
             FileProcessingError,
             ServerRequestError,
@@ -782,7 +792,7 @@ function createHelperHarness() {
     ).PDF2zhHelperFactory;
     helper.getServerConfig = (output: string) => ({
         serverUrl: "http://127.0.0.1:8891",
-        engine: "pdf2zh",
+        engine: "pdf2zh_next",
         mono: String(output === "mono"),
         dual: String(output === "dual"),
     });
