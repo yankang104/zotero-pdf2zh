@@ -126,7 +126,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.23"
+__version__ = "4.2.24"
 logger = get_logger("server")
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
@@ -556,6 +556,7 @@ class PDFTranslator:
         lines = get_task_log_lines(task_id, max_lines=160)
         task = task_manager.get_task_record(task_id)
         report = task_diagnostic_report(task or {'taskId': task_id}, lines,
+                                       lang=request.args.get('lang', 'zh'),
                                        server_version=__version__,
                                        log_path=active_log_file() or os.path.join(root_path, 'logs', 'server.log'))
         return jsonify({
@@ -614,6 +615,7 @@ class PDFTranslator:
             config_folder=config_folder,
             recent_failures=recent_failures,
             task_log_reader=get_task_log_lines,
+            lang=request.args.get('lang', 'zh'),
         )
         return jsonify(report), 200
 

@@ -2,11 +2,11 @@
 
 在 Zotero 里右键一篇论文，就能把译文存到原文旁边。想逐段核对，选**双语对照**，左边读原文，右边看译文。想在平板上只读中文，选**单语 PDF**。原文会保留。
 
-**4.2.23**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.23/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.23/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
+**4.2.24**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.24/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.24/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
 
 ![同一页左边是英文原文，右边是中文译文](docs/public/yk/bilingual.png)
 
-4.2.23 调整了 Zotero PDF 阅读器里的「翻译」菜单。「纯译文版」现在排在第一位，其次是「双语对照版」和「设置」。已使用 4.2.22 服务端的用户只需更新插件。
+4.2.24 仅使用 Next 翻译引擎。OpenAI、OpenAI-Liked 和自定义服务支持在 Chat Completions 与 Responses 之间切换。请同时升级插件和服务端，原有 Chat 配置可继续使用。
 
 ## 翻译第一篇论文
 
@@ -47,7 +47,7 @@ Windows x64 用户下载上面两个文件就够了。插件负责把译文放�
 - **能连接，翻译却失败**　连接成功只说明插件能访问服务端。用自己的 API 时，检查[模型、密钥和额度](docs/zh/guide/faq/translation-service.md)。
 - **翻译完成却找不到附件**　先看「打开网页监控 → 翻译历史」，有成品可以直接下载。重新翻译可能再次计费。
 
-[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.23 更新说明](docs/releases/v4.2.23.md)
+[按症状排查](docs/zh/guide/faq/index.md) · [查看全部设置](docs/zh/guide/settings-reference.md) · [反馈问题](https://github.com/yankang104/zotero-pdf2zh/issues) · [4.2.24 更新说明](docs/releases/v4.2.24.md)
 
 ## 项目与来源
 

@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,6 +24,17 @@ from utils.deepseek_thinking import prepare_deepseek_runtime_command
 )
 class DeepSeekBaselineIntegrationTest(unittest.TestCase):
     def test_plugin_choices_reach_the_upstream_api_request(self):
+        # Engine modules keep the profile and database paths from their first
+        # import. Isolate that import so later tests can still use cached fonts.
+        if __name__ != "__main__":
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve())],
+                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+                capture_output=True, text=True, timeout=90,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return
+
         from httpx import URL
 
         # Upstream initializes its cache database while importing. Keep both

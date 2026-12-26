@@ -706,7 +706,7 @@
       <div class="modal-container">
         <div class="modal-header">
           <div class="modal-title" id="pdfModalTitle">PDF 预览</div>
-          <button class="close-modal" onclick="closePdfPreview()">&#215;</button>
+          <button class="close-modal" id="closePreviewBtn" onclick="closePdfPreview()">&#215;</button>
         </div>
         <div class="modal-body">
           <iframe class="pdf-frame" id="pdfFrame" src=""></iframe>
@@ -718,10 +718,10 @@
       <!-- Header -->
       <div class="header">
         <div class="header-left">
-          <img src="/favicon.svg" alt="icon" class="header-icon" />
+          <img src="/favicon.svg" alt="" class="header-icon" />
           <div class="header-text">
             <h1>PDF2zh (YK)</h1>
-            <p id="headerSubtitle"><a href="https://github.com/yankang104">YK</a> · upstream by <a href="https://github.com/guaguastandup" target="_blank">guaguastandup</a> &middot; <span data-i18n="headerTagline">Zotero PDF 全文翻译插件</span></p>
+            <p id="headerSubtitle"><a href="https://github.com/yankang104">YK</a> · <span data-i18n="upstreamBy">上游作者</span> <a href="https://github.com/guaguastandup" target="_blank">guaguastandup</a> &middot; <span data-i18n="headerTagline">Zotero PDF 全文翻译插件</span></p>
           </div>
         </div>
         <div class="header-right">
@@ -755,13 +755,11 @@
       <!-- ==================== Tab: 帮助与信息 ==================== -->
       <div class="tab-content" id="tab-help">
         <div class="notice-banner" id="helpNoticeBanner">
-          <strong>欢迎访问项目主页：</strong>
-          <a href="https://github.com/yankang104/zotero-pdf2zh" target="_blank">GitHub 仓库</a>
-           · <a href="https://github.com/yankang104/zotero-pdf2zh/releases/latest" target="_blank">YK 版本下载</a><br>
-          <strong>&#9888;&#65039; 遇到问题？</strong> 可先切换到上方「环境自检与排障」页一键检查环境并复制脱敏排障报告，或前往
-          <a href="https://github.com/yankang104/zotero-pdf2zh#readme" target="_blank">官方文档</a>
-          查看使用教程和常见问题汇总。
-          <strong>注意：</strong>第三方教程可能已过时，请以官方文档为准。
+          <a href="https://github.com/yankang104/zotero-pdf2zh" target="_blank" data-i18n="repositoryTitle">GitHub 仓库</a>
+           · <a href="https://github.com/yankang104/zotero-pdf2zh/releases/latest" target="_blank" data-i18n="releaseTitle">下载 YK 最新版本</a>
+           · <a href="https://github.com/yankang104/zotero-pdf2zh#readme" target="_blank" data-i18n="linkDocsTitle">官方文档</a><br>
+          <strong data-i18n="troubleTitle">遇到问题？</strong>
+          <span data-i18n="troubleHelp">在「环境自检与排障」中检查运行环境并复制脱敏报告。使用教程和常见问题请查看官方文档，第三方教程可能已过时。</span>
         </div>
         <div class="help-grid">
           <div class="help-card">
@@ -785,7 +783,7 @@
                 <div class="link-desc" data-i18n="linkGithubDesc">项目主页 - 源代码、Issue 反馈、版本发布</div>
               </li>
               <li>
-                <a href="https://github.com/yankang104/zotero-pdf2zh/issues" target="_blank">YK Issues</a>
+                <a href="https://github.com/yankang104/zotero-pdf2zh/issues" target="_blank" data-i18n="issuesTitle">YK 问题反馈</a>
                 <div class="link-desc" data-i18n="linkIssuesDesc">报告 YK 版问题或提出建议</div>
               </li>
               <li>
@@ -816,7 +814,7 @@
                 <div class="link-desc" data-i18n="tipDoctorDesc">在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）</div>
               </li>
               <li>
-                <strong><a href="https://github.com/yankang104/zotero-pdf2zh/issues" target="_blank">YK Issues</a></strong>
+                <strong><a href="https://github.com/yankang104/zotero-pdf2zh/issues" target="_blank" data-i18n="issuesTitle">YK 问题反馈</a></strong>
                 <div class="link-desc" data-i18n="tipCommunityDesc">请附上插件与服务器版本、复现步骤和脱敏报错。请勿上传密钥或私人 PDF。</div>
               </li>
             </ul>
@@ -916,6 +914,25 @@
         zh: {
           pageTitle: "Zotero PDF2zh (YK) | PDF 翻译进度监控",
           headerTagline: "Zotero PDF 全文翻译插件",
+          upstreamBy: "上游作者",
+          issuesTitle: "YK 问题反馈",
+          repositoryTitle: "GitHub 仓库",
+          releaseTitle: "下载 YK 最新版本",
+          troubleTitle: "遇到问题？",
+          troubleHelp: "在「环境自检与排障」中检查运行环境并复制脱敏报告。使用教程和常见问题请查看官方文档，第三方教程可能已过时。",
+          soundToggle: "开启或关闭提示音",
+          taskDiagnosticsUnavailable: "无法获取任务诊断信息",
+          cancelFailed: "取消任务失败",
+          serverVersionLabel: "服务器版本",
+          osLabel: "操作系统",
+          venvDisabledHint: "已关闭托管虚拟环境 (enable_venv=False)",
+          lblFile: "文件",
+          lblErrorCode: "错误码",
+          lblFingerprint: "错误指纹",
+          lblDiagnosis: "诊断",
+          lblSuggestion: "建议",
+          closePreview: "关闭预览",
+          previewTitle: "PDF 预览",
           langToggle: "EN",
           connecting: "连接中...",
           connected: "● 已连接",
@@ -1034,6 +1051,25 @@
         en: {
           pageTitle: "Zotero PDF2zh (YK) | Translation Monitor",
           headerTagline: "Zotero PDF Full-Text Translation Plugin",
+          upstreamBy: "upstream by",
+          issuesTitle: "YK Issues",
+          repositoryTitle: "GitHub repository",
+          releaseTitle: "Download the latest YK release",
+          troubleTitle: "Need help?",
+          troubleHelp: "Open Doctor & Logs to check your setup and copy a redacted report. See the official documentation for instructions and FAQs. Third-party guides may be out of date.",
+          soundToggle: "Turn notification sounds on or off",
+          taskDiagnosticsUnavailable: "Task diagnostics unavailable",
+          cancelFailed: "Cancel failed",
+          serverVersionLabel: "Server Version",
+          osLabel: "Operating system",
+          venvDisabledHint: "Managed virtual environments are disabled (enable_venv=False)",
+          lblFile: "File",
+          lblErrorCode: "Error code",
+          lblFingerprint: "Fingerprint",
+          lblDiagnosis: "Diagnosis",
+          lblSuggestion: "Hint",
+          closePreview: "Close preview",
+          previewTitle: "PDF preview",
           langToggle: "中文",
           connecting: "Connecting...",
           connected: "● Connected",
@@ -1173,8 +1209,14 @@
         });
         const langBtn = document.getElementById("langToggleBtn");
         if (langBtn) langBtn.textContent = t("langToggle");
+        const closePreview = document.getElementById("closePreviewBtn");
+        if (closePreview) closePreview.setAttribute("aria-label", t("closePreview"));
+        const frame = document.getElementById("pdfFrame");
+        if (frame) frame.title = t("previewTitle");
         const cBox = document.getElementById("concurrencyBox");
         if (cBox) cBox.title = t("concurrencyTitle");
+        const soundBtn = document.getElementById("soundBtn");
+        if (soundBtn) soundBtn.title = t("soundToggle");
         const uploadBtn = document.getElementById("soundUploadBtn");
         if (uploadBtn) uploadBtn.textContent = t("soundUpload");
         const soundText = document.getElementById("soundText");
@@ -1431,18 +1473,42 @@
         return [result.userMessage, result.hint].filter(Boolean).join(" ") ||
           task.error || result.message || task.message || "";
       }
+      // Translate only server-owned status messages. Leave provider responses and raw logs intact.
+      const serverMessages = new Map([
+        ["正在准备翻译任务…", "Preparing the translation…"],
+        ["正在等待可用的运行槽位…", "Waiting for an available job slot…"],
+        ["正在初始化…", "Initializing…"],
+        ["已请求取消，正在等待任务收尾…", "Cancellation requested. Waiting for the task to finish…"],
+        ["用户已取消此任务。", "The user cancelled this task."],
+        ["首次运行：正在下载字体与排版模型资源，请稍候...", "Downloading fonts and layout models for first use…"],
+        ["正在自动提取全文术语表...", "Extracting the document glossary…"],
+        ["增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译", "Using native table translation because this BabelDOC version has not been validated for enhanced tables."],
+        ["缺少有效的任务编号。", "A valid task ID is required."],
+        ["找不到该任务，请查看翻译历史。", "Task not found. Check the translation history."],
+        ["此任务当前无法取消，请查看任务状态。", "This task cannot be cancelled now. Check its status."],
+        ["任务已结束，无法取消。", "The task has finished and cannot be cancelled."],
+      ]);
+      function localizeServerMessage(message) {
+        if (typeof message !== "string") return message;
+        const progress = message.match(/^translate (\d+\/\d+)$/);
+        if (progress) return `${t("badgeRunning")} ${progress[1]}`;
+        if (currentLang !== "en") return message;
+        const generated = message.match(/^成功生成 (\d+) 个文件$/);
+        if (generated) return `Generated ${generated[1]} ${generated[1] === "1" ? "file" : "files"}`;
+        return serverMessages.get(message) || message.replace(/^成功生成 (.+\.pdf)$/i, "Generated $1");
+      }
       function buildErrorSummary(item) {
         const res = item.result || {};
         const lines = [
-          `File: ${item.fileName || "-"}`,
-          `Engine: ${item.engine || "-"}`,
-          `Service: ${item.service || "-"}`,
-          `Model: ${item.modelName || t("defaultModel")}`,
+          `${t("lblFile")}: ${item.fileName || "-"}`,
+          `${t("lblEngine")}: ${item.engine || "-"}`,
+          `${t("lblService")}: ${item.service || "-"}`,
+          `${t("lblModel")}: ${item.modelName || t("defaultModel")}`,
         ];
-        if (res.errorCode) lines.push(`ErrorCode: ${res.errorCode}`);
-        if (res.errorFingerprint) lines.push(`Fingerprint: #${res.errorFingerprint}`);
-        if (res.userMessage) lines.push(`Diagnosis: ${res.userMessage}`);
-        if (res.hint) lines.push(`Hint: ${res.hint}`);
+        if (res.errorCode) lines.push(`${t("lblErrorCode")}: ${res.errorCode}`);
+        if (res.errorFingerprint) lines.push(`${t("lblFingerprint")}: #${res.errorFingerprint}`);
+        if (res.userMessage) lines.push(`${t("lblDiagnosis")}: ${res.userMessage}`);
+        if (res.hint) lines.push(`${t("lblSuggestion")}: ${res.hint}`);
         if (coverageText(item)) lines.push(coverageText(item));
         if (!res.userMessage) lines.push(taskErrorText(item));
         return lines.join("\n");
@@ -1487,6 +1553,10 @@
         const m = Math.floor(seconds / 60), s = seconds % 60;
         return t("durationFmt", m, s);
       }
+      function formatBoolean(value) {
+        if (currentLang === "en") return value ? "Yes" : "No";
+        return value ? "是" : "否";
+      }
       function renderConfigHtml(cfg) {
         if (!cfg) return '';
         const labels = currentLang === "en" ? {
@@ -1504,7 +1574,7 @@
           const label = labels[k] || k;
           let val = v;
           if (Array.isArray(v)) val = v.join(', ') || '-';
-          if (typeof v === 'boolean') val = v ? (currentLang === "en" ? 'Yes' : '是') : (currentLang === "en" ? 'No' : '否');
+          if (typeof v === "boolean") val = formatBoolean(v);
           return `<div class="config-row"><span class="config-key">${escapeHtml(label)}</span><span class="config-val">${escapeHtml(val)}</span></div>`;
         }).join('');
       }
@@ -1514,9 +1584,9 @@
         if (window.event) window.event.stopPropagation();
         btn.disabled = true;
         try {
-          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
+          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log?lang=${currentLang}`);
           const data = await response.json();
-          if (!response.ok || !data.reportText) throw new Error(data.message || "Task diagnostics unavailable");
+          if (!response.ok || !data.reportText) throw new Error(localizeServerMessage(data.message) || t("taskDiagnosticsUnavailable"));
           await writeClipboardText(data.reportText);
           btn.textContent = t("btnCopied");
           setTimeout(() => { btn.textContent = t("copyTaskLog"); }, 1500);
@@ -1615,7 +1685,7 @@
             body: JSON.stringify({taskId}),
           });
           const data = await res.json();
-          if (!res.ok) alert(data.message || "Cancel failed");
+          if (!res.ok) alert(localizeServerMessage(data.message) || t("cancelFailed"));
         } catch (e) { alert(String(e)); }
       }
       function toggleHistoryItem(el) { el.classList.toggle("expanded"); }
@@ -1650,7 +1720,7 @@
           return { state:"success", badgeText:t("badgeSuccess"), badgeClass:"completed" };
         }
         if (task.state === "failed" || task.state === "interrupted" || raw==="失败"||raw==="翻译失败"||raw==="报错"||low==="failed"||low==="error") return { state:"failed", badgeText: t("badgeFailed"), badgeClass:"failed" };
-        if (low==="cancelled"||raw==="已取消") return { state:"cancelled", badgeText: t("badgeCancelled"), badgeClass:"cancelled" };
+        if (task.state === "cancelled" || low==="cancelled" || raw==="已取消") return { state:"cancelled", badgeText: t("badgeCancelled"), badgeClass:"cancelled" };
         return { state:"idle", badgeText: raw || t("badgeIdle"), badgeClass:"" };
       }
       function sortTasks(tasks) {
@@ -1722,7 +1792,7 @@
                 ? `<button class="action-btn" style="margin-left:10px;padding:3px 8px;font-size:11px;float:right" data-summary="${escapeHtml(buildErrorSummary(task))}" onclick="copyErrorSummary(this)">${escapeHtml(t("btnCopyError"))}</button>`
                 : "";
               const diagHtml = n.state === "failed" ? renderErrorDiagnosisHtml(task) : "";
-              msgHtml = `<div class="${mc}" style="display:block;white-space:pre-wrap;word-break:break-word">${copyBtn}${diagHtml}${diagHtml && task.result?.userMessage ? "" : escapeHtml(n.state === "failed" ? taskErrorText(task) : task.message)}</div>`;
+              msgHtml = `<div class="${mc}" style="display:block;white-space:pre-wrap;word-break:break-word">${copyBtn}${diagHtml}${diagHtml && task.result?.userMessage ? "" : escapeHtml(n.state === "failed" ? taskErrorText(task) : localizeServerMessage(task.message))}</div>`;
             }
             const isCfgExpanded = expandedConfigTasks.has(taskId);
             const log = expandedLogTasks.get(taskId);
@@ -1861,7 +1931,7 @@
         badge.className = "status-badge idle";
         badge.textContent = t("doctorChecking");
         try {
-          const resp = await fetch("/api/doctor");
+          const resp = await fetch(`/api/doctor?lang=${currentLang}`);
           const data = await resp.json();
           if (!resp.ok || data.status !== "success") throw new Error(data.message || resp.statusText);
           doctorLoadedOnce = true;
@@ -1887,8 +1957,8 @@
           const sysCard = `<div class="help-card">
             <h3><span>${escapeHtml(t("doctorSysCard"))}</span>${doctorPill(sys.diskStatus)}</h3>
             <div class="config-display">
-              <div class="config-row"><span class="config-key">Server Version</span><span class="config-val">${escapeHtml(sys.serverVersion || "-")}</span></div>
-              <div class="config-row"><span class="config-key">OS</span><span class="config-val">${escapeHtml(sys.os || "-")}</span></div>
+              <div class="config-row"><span class="config-key">${escapeHtml(t("serverVersionLabel"))}</span><span class="config-val">${escapeHtml(sys.serverVersion || "-")}</span></div>
+              <div class="config-row"><span class="config-key">${escapeHtml(t("osLabel"))}</span><span class="config-val">${escapeHtml(sys.os || "-")}</span></div>
               <div class="config-row"><span class="config-key">Python</span><span class="config-val">${escapeHtml(sys.python || "-")}</span></div>
               <div class="config-row"><span class="config-key">${zh ? "磁盘可用空间" : "Free Disk"}</span><span class="config-val">${sys.freeDiskGb >= 0 ? escapeHtml(sys.freeDiskGb + " GB") : "-"}</span></div>
               <div class="config-row"><span class="config-key">${zh ? "并行任务槽位" : "Parallel Slots"}</span><span class="config-val">${escapeHtml(sys.maxConcurrentJobs || 1)}</span></div>
@@ -1899,7 +1969,7 @@
 
           const enginesList = Array.isArray(data.engines) ? data.engines : [];
           const enginesInner = !sys.enableVenv
-            ? `<div style="color:#888;font-size:13px;padding:8px 0;">enable_venv=False</div>`
+            ? `<div style="color:#888;font-size:13px;padding:8px 0;">${escapeHtml(t("venvDisabledHint"))}</div>`
             : enginesList.map(env => {
                 const vers = Object.entries(env.versions || {}).map(([k, v]) => `${k}=${v || (zh ? "未安装" : "missing")}`).join(" · ");
                 return `<div class="doctor-env-item">
@@ -1924,7 +1994,7 @@
                   <span><span class="fp-tag" style="margin-left:0">#${escapeHtml(u.fingerprint)}</span> <strong style="margin-left:6px">${escapeHtml(u.engine || "-")}/${escapeHtml(u.service || "-")}</strong></span>
                   <span style="font-size:12px;color:#888">x${escapeHtml(u.count || 1)} &middot; ${formatTime(u.lastSeen)}</span>
                 </div>
-                <div style="font-family:'SF Mono',Consolas,monospace;font-size:11.5px;color:#555;white-space:pre-wrap;word-break:break-word;background:#f8f9fa;padding:6px 8px;border-radius:4px;">${escapeHtml(u.errorType || "-")}${u.exitCode == null ? "" : " · exit " + escapeHtml(u.exitCode)}</div>
+                <div style="font-family:'SF Mono',Consolas,monospace;font-size:11.5px;color:#555;white-space:pre-wrap;word-break:break-word;background:#f8f9fa;padding:6px 8px;border-radius:4px;">${escapeHtml(u.errorType || "-")}${u.exitCode == null ? "" : " · " + (zh ? "退出码 " : "exit ") + escapeHtml(u.exitCode)}</div>
               </div>`).join("");
           const unknownCard = `<div class="help-card full-span">
             <h3><span>${escapeHtml(t("doctorUnknownCard"))}</span><span style="font-size:12px;color:#888;font-weight:400">logs/unknown_errors.json</span></h3>
@@ -1943,7 +2013,7 @@
         } catch (e) {
           badge.className = "status-badge error";
           badge.textContent = t("doctorFailed");
-          grid.innerHTML = `<div class="help-card full-span" style="color:#c62828">/api/doctor error: ${escapeHtml(String(e))}</div>`;
+          grid.innerHTML = `<div class="help-card full-span" style="color:#c62828">${escapeHtml(t("doctorFailed"))} (/api/doctor) ${escapeHtml(String(e))}</div>`;
         } finally {
           if (runBtn) { runBtn.disabled = false; runBtn.textContent = t("btnRerunDoctor"); }
         }
@@ -1982,18 +2052,18 @@
               select.value = val;
             }
             const labels = currentLang === "en" ? {
-              version:"Server Version", port:"Port", enable_venv:"Virtual Env",
+              version:t("serverVersionLabel"), port:"Port", enable_venv:"Virtual Env",
               env_tool:"Env Tool", enable_mirror:"PyPI Mirror", mirror_source:"Mirror Source",
               skip_install:"Skip Install", enable_winexe:"Win EXE Mode",
               max_concurrent_jobs:"Parallel Jobs", log_file:"Log File"
             } : {
-              version:"服务器版本", port:"端口号", enable_venv:"虚拟环境",
+              version:t("serverVersionLabel"), port:"端口号", enable_venv:"虚拟环境",
               env_tool:"环境工具", enable_mirror:"镜像加速", mirror_source:"镜像源",
               skip_install:"跳过安装", enable_winexe:"Win EXE 模式",
               max_concurrent_jobs:"并行任务槽位", log_file:"运行日志"
             };
             el.innerHTML = Object.entries(c).map(([k,v]) =>
-              `<div class="config-row"><span class="config-key">${escapeHtml(labels[k]||k)}</span><span class="config-val">${escapeHtml(v)}</span></div>`
+              `<div class="config-row"><span class="config-key">${escapeHtml(labels[k]||k)}</span><span class="config-val">${escapeHtml(typeof v === "boolean" ? formatBoolean(v) : v)}</span></div>`
             ).join("");
           } else { el.innerHTML = '<div style="color:#999;padding:10px 0">-</div>'; }
         } catch(e) { el.textContent = String(e); }

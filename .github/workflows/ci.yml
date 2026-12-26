@@ -415,7 +415,9 @@ jobs:
                   assert 'private static currentAttachKeys' not in helper + importer
                   assert 'const matches = new Set(' in importer and 'classifyPDFFileName(name) === expected' in importer
                   assert 'matches.size !== 1' in importer and 'operation-error-output-mismatch' in importer
-                  assert 'return submitTask(' in helper and '"X-PDF2zh-Plugin-Version": pluginVersion' in task_client
+                  # Keep the local Responses bridge open until submission has settled.
+                  assert 'return await submitTask(' in helper and 'bridge?.close()' in helper
+                  assert '"X-PDF2zh-Plugin-Version": pluginVersion' in task_client
                   assert '%PDF-' in attachment_utils and '%%EOF' in attachment_utils
                   assert 'providerSnapshot(' in api_preferences and 'requestBody.llm_api' in request_builder
                   assert 'ztoolkit.log' not in request_builder
@@ -449,7 +451,7 @@ jobs:
                       'operation-batch-completed',
                   ):
                       assert key in zh_addon and key in en_addon
-                  assert 'data-l10n-id="pref-clear"' in prefs
+                  assert 'data-l10n-id="pref-glossary-file-clear"' in prefs
                   print('Plugin release invariants OK')
                   PY
 

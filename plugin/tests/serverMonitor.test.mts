@@ -159,3 +159,55 @@ test("history logs do not start polling after live tasks expire", async () => {
         "log 1",
     );
 });
+
+test("the monitor localizes task status, diagnostics and server settings", async () => {
+    const { page, getElementById } = monitor();
+    const seen: string[] = [];
+    const alerts: string[] = [];
+    page.alert = (message: string) => alerts.push(message);
+    page.confirm = () => true;
+    page.fetch = async (url: string) => {
+        seen.push(url);
+        return {
+            ok: true,
+            json: async () => ({
+                status: "success",
+                overall: "ok",
+                config: { enable_venv: false },
+                system: { enableVenv: false },
+            }),
+        };
+    };
+    const job = { taskId: "a", active: true, message: "正在初始化…" };
+    page.updateTasks([job]);
+    assert.match(getElementById("tasksContainer").innerHTML, /Initializing/);
+    assert.equal(
+        page.normalizeTaskState({ state: "cancelled" }).state,
+        "cancelled",
+    );
+    await page.runDoctorCheck();
+    assert.match(
+        getElementById("doctorContentGrid").innerHTML,
+        /Managed virtual environments are disabled/,
+    );
+    await page.copyTaskReport({}, "a");
+    assert.match(alerts.pop()!, /Task diagnostics unavailable/);
+    assert.deepEqual(seen, ["/api/doctor?lang=en", "/api/task/a/log?lang=en"]);
+    vm.runInContext('currentLang = "zh"', page);
+    page.updateTasks([job]);
+    assert.match(getElementById("tasksContainer").innerHTML, /正在初始化/);
+    await page.runDoctorCheck();
+    assert.match(getElementById("doctorContentGrid").innerHTML, /服务器版本/);
+    assert.match(
+        getElementById("doctorContentGrid").innerHTML,
+        /已关闭托管虚拟环境/,
+    );
+    await page.loadServerConfig();
+    assert.match(getElementById("serverConfigDisplay").innerHTML, />否</);
+    assert.match(page.buildErrorSummary({ error: "offline" }), /文件/);
+    page.fetch = async () => ({ ok: false, json: async () => ({}) });
+    await page.cancelTask("a");
+    assert.equal(alerts.pop(), "取消任务失败");
+    await page.copyTaskReport({}, "a");
+    assert.match(alerts.pop()!, /无法获取任务诊断信息/);
+});

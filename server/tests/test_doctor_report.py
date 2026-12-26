@@ -76,6 +76,24 @@ class ServerSettingsTests(unittest.TestCase):
 
 
 class DoctorReportTests(unittest.TestCase):
+    def test_english_diagnostics_keep_raw_evidence_and_redaction(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('utils.doctor_service.active_log_file', return_value=''), \
+                patch('utils.doctor_service.find_existing_environment', return_value=None):
+            data = run_server_doctor(
+                root_path=directory, args=SimpleNamespace(enable_venv=True),
+                server_version='test', output_folder=directory, config_folder=directory,
+                recent_failures=[{'taskId': 'a', 'error': 'offline'}],
+                task_log_reader=lambda _: ['原始日志', 'Authorization: Bearer ' + 'x' * 24], lang='en',
+            )
+            self.assertIn('Task ID: a', data['reportText'])
+            self.assertIn('原始日志', data['reportText'])
+            self.assertNotIn('x' * 24, data['reportText'])
+            self.assertIn('Read/write', data['directories'][0]['detail'])
+            self.assertIn('Output directory', data['directories'][0]['name'])
+            self.assertIn('first use', data['engines'][0]['detail'])
+            self.assertNotRegex(data['reportText'].replace('原始日志', ''), r'[\u4e00-\u9fff]')
+
     def test_report_includes_source_page_numbers_and_classified_error(self):
         report = task_diagnostic_report({
             "taskId": "old", "errorCode": "NO_TRANSLATED_TEXT",
