@@ -1,5 +1,7 @@
 # Zotero PDF2zh (YK)
 
+> **贡献者请先看[统一修复清单](HANDOFF.md)。** 三个仓库统一使用 `handoff/translation-20261226`。本分支仅用于修复与复测，下文的候选版本尚未发布。
+
 在 Zotero 里右键一篇论文，就能把译文存到原文旁边。想逐段核对，选**双语对照**，左边读原文，右边看译文。想在平板上只读中文，选**单语 PDF**。原文会保留。
 
 **4.2.24**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.24/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.24/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [日常使用与排版](docs/zh/guide/translation-options.md) · [常见问题](docs/zh/guide/faq/index.md) · [English](i18n/README.en.md)
