@@ -3,8 +3,8 @@
         "conda": {
             "python_version": "3.12",
             "packages": [
-                "pdf2zh_next==2.10.2+yk.19",
-                "BabelDOC==0.8.2+yk.17",
+                "pdf2zh_next==2.10.2+yk.20",
+                "BabelDOC==0.8.2+yk.18",
                 "pypdf",
                 "PyMuPDF==1.28.2",
                 "flask",
@@ -16,8 +16,8 @@
         "uv": {
             "python_version": "3.12",
             "packages": [
-                "pdf2zh_next==2.10.2+yk.19",
-                "BabelDOC==0.8.2+yk.17",
+                "pdf2zh_next==2.10.2+yk.20",
+                "BabelDOC==0.8.2+yk.18",
                 "pypdf",
                 "PyMuPDF==1.28.2",
                 "flask",
@@ -27,12 +27,12 @@
             ]
         },
         "wheels": {
-            "pdf2zh_next==2.10.2+yk.19": "pdf2zh_next-2.10.2+yk.19-py3-none-any.whl",
-            "BabelDOC==0.8.2+yk.17": "babeldoc-0.8.2+yk.17-cp311-abi3-win_amd64.whl"
+            "pdf2zh_next==2.10.2+yk.20": "pdf2zh_next-2.10.2+yk.20-py3-none-any.whl",
+            "BabelDOC==0.8.2+yk.18": "babeldoc-0.8.2+yk.18-cp311-abi3-win_amd64.whl"
         },
         "sha256": {
-            "babeldoc-0.8.2+yk.17-cp311-abi3-win_amd64.whl": "f0024a1419c9918b9dd9365a7f9b79b32e2fc99aaaeb84e1a7a6ab427b5793e3",
-            "pdf2zh_next-2.10.2+yk.19-py3-none-any.whl": "70962953f2fb6aac1ed07b6fc2d80b6a7a581401fc40d1b4dc9a74864c2842a9"
+            "babeldoc-0.8.2+yk.18-cp311-abi3-win_amd64.whl": "232663460ccded1ce6b289590669817860209541a906bdf9be5195db4f42e804",
+            "pdf2zh_next-2.10.2+yk.20-py3-none-any.whl": "bd7080811120e374cc8b6653da7b831ee413f1fc5cca63b1f346093ac6b116ab"
         }
     }
 }
