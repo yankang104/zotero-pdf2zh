@@ -31,8 +31,8 @@
             "BabelDOC==0.8.2+yk.16": "babeldoc-0.8.2+yk.16-cp311-abi3-win_amd64.whl"
         },
         "sha256": {
-            "babeldoc-0.8.2+yk.16-cp311-abi3-win_amd64.whl": "d8baf870a8640816eb8369ac8bed0428f911fec5358a2184118b14c5ae3bda05",
-            "pdf2zh_next-2.10.2+yk.18-py3-none-any.whl": "7faa69887c5e9d7bc38f90692bd22e9babb54ab349d76af577ef3af20496a8f5"
+            "babeldoc-0.8.2+yk.16-cp311-abi3-win_amd64.whl": "607e3d958ba31f5584b2520c735301bd834074c91b8bb93139588c1c23d016b0",
+            "pdf2zh_next-2.10.2+yk.18-py3-none-any.whl": "856f71dc8fd7591ba944f0d8cb2e87295d5daaa40415c0ca1ecec355869b17c6"
         }
     }
 }
