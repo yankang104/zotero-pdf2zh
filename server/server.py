@@ -216,7 +216,7 @@ def _readable_pdf(path):
 class _JobFiles:
     """Isolate engine files and publish results under unique download names."""
     def __init__(self, output_root):
-        self.output_root = Path(output_root).resolve()
+        self.output_root = Path(output_root).absolute()
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.directory = Path(tempfile.mkdtemp(prefix='.job-', dir=self.output_root))
         self.token = uuid.uuid4().hex
@@ -237,7 +237,7 @@ class _JobFiles:
         published = []
         for raw in paths:
             source = Path(raw).resolve()
-            if source.parent != self.directory.resolve():
+            if not source.parent.samefile(self.directory):
                 raise ValueError('任务结果文件不在本次任务目录中。')
             if source in self._published:
                 published.append(self._published[source])

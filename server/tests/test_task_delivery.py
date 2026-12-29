@@ -182,6 +182,29 @@ class TaskDeliveryTests(TestCase):
         self.assertEqual(len(list(Path(self.output).glob("job-*.pdf"))), 1)
         self.assertFalse(list(Path(self.output).rglob("translation-report.json")))
 
+    def test_partial_cross_page_translation_remains_downloadable_without_complete_paragraphs(self):
+        quality = dict(outcome="partial", translated=0, unresolved=2, pages=[1, 2])
+        self.use_next_runtime(quality)
+        task_id = self.submit().json["taskId"]
+        self.wait_for_cleanup(1)
+        task = self.client.get(f"/api/tasks/{task_id}").json["task"]
+        self.assertEqual(task["state"], "succeeded", task)
+        self.assertEqual(task["result"]["quality"], quality)
+        restored = self.restart_record(task_id)
+        self.assertEqual(restored["quality"], quality)
+        filename, = restored["fileList"]
+        with self.client.get(f"/translatedFile/{filename}") as download:
+            self.assertEqual(download.status_code, 200)
+            self.assertEqual(download.data, PDF)
+
+    def test_sync_partial_sentence_keeps_the_source_page_without_complete_paragraphs(self):
+        quality = dict(outcome="partial", translated=0, unresolved=1, pages=[2])
+        self.use_next_runtime(quality)
+        result = self.submit(asynchronous=False).json
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(result["quality"], quality)
+        self.assertEqual(len(result["fileList"]), 1)
+
     def test_undeliverable_quality_is_never_recovered_as_a_download(self):
         quality = dict(outcome="untranslated", translated=0, unresolved=2, pages=[1])
         self.use_next_runtime(quality)
@@ -422,6 +445,37 @@ class TaskDeliveryTests(TestCase):
         self.assertEqual(len(recovered), 1)
         self.assertTrue(recovered[0].name.endswith('.TB_dual.pdf'))
         self.assertEqual(recovered[0].read_bytes(), PDF)
+
+    def test_long_pdf_keeps_short_output_path_through_download(self):
+        output = Path(self.output)
+        expanded = output / ("mapped-" + "x" * 60)
+        with patch.object(Path, "resolve", return_value=expanded):
+            workspace = server._JobFiles(output)
+        self.addCleanup(workspace.cleanup)
+        self.assertEqual(workspace.directory.parent, output)
+        name = "光纤 - " + "Diamond-Assisted Ring-Core Fiber " * 3 + "2022.no_watermark.zh-CN.mono.pdf"
+        result = workspace.directory / name
+        result.write_bytes(PDF)
+        mapped_result = workspace.directory / ".." / workspace.directory.name / name
+        with patch.object(Path, "resolve", lambda path: mapped_result if path == result else path):
+            published, = workspace.publish([result])
+        self.assertEqual(Path(published).parent, output)
+        self.assertTrue(Path(published).name.endswith(name))
+        with patch.object(server, "output_folder", str(output)):
+            with self.client.get(f"/translatedFile/{Path(published).name}") as download:
+                self.assertEqual(download.status_code, 200)
+                self.assertEqual(download.data, PDF)
+
+    def test_publication_rejects_another_jobs_result(self):
+        workspace = server._JobFiles(self.output)
+        self.addCleanup(workspace.cleanup)
+        other = server._JobFiles(self.output)
+        self.addCleanup(other.cleanup)
+        result = other.directory / "sample.zh-CN.mono.pdf"
+        result.write_bytes(PDF)
+        with self.assertRaises(ValueError):
+            workspace.publish([result])
+        self.assertEqual(result.read_bytes(), PDF)
 
     def test_no_recovery_before_next_approves_the_output(self):
         workspace = server._JobFiles(self.output)

@@ -51,10 +51,11 @@ def read_quality(path):
             or not isinstance(pages, list) or any(type(p) is not int or p < 1 for p in pages)
             or sorted(set(pages)) != pages or bool(pages) != bool(remaining) or len(pages) > remaining):
         raise TranslationReportError(f"{path.name} 的段落计数或页码无效。")
+    has_translation = done > 0 or quality["outcome"] == "partial"
     expected = {
         (True, False): "complete", (True, True): "partial",
         (False, True): "untranslated", (False, False): "no_content",
-    }[done > 0, remaining > 0]
+    }[has_translation, remaining > 0]
     if quality["outcome"] != expected:
         raise TranslationReportError(f"{path.name} 的翻译状态与段落计数不符。")
     if expected == "untranslated":
