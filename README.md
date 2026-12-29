@@ -2,11 +2,11 @@
 
 在 Zotero 里右键文献或直接在 PDF 阅读器顶部点「翻译」，就能把译文存到原文所在条目下。想逐段核对，选**双语对照 PDF**（左原文、右译文）；想在电脑或平板上纯中文阅读，选**单语 PDF**。原文附件始终保留。
 
-**4.2.27**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.27/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.27/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [全部设置说明](docs/zh/guide/settings-reference.md) · [常见问题](docs/zh/guide/faq/index.md) · [4.2.27 更新说明](docs/releases/v4.2.27.md) · [English](i18n/README.en.md)
+**4.2.28**　[下载插件 XPI](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.28/zotero-pdf-2-zh.xpi) · [下载 server.zip](https://github.com/yankang104/zotero-pdf2zh/releases/download/v4.2.28/server.zip) · [安装与升级](docs/zh/guide/installation.md) · [全部设置说明](docs/zh/guide/settings-reference.md) · [常见问题](docs/zh/guide/faq/index.md) · [4.2.28 更新说明](docs/releases/v4.2.28.md) · [English](i18n/README.en.md)
 
 ![同一页左边是英文原文，右边是中文译文](docs/public/yk/bilingual.png)
 
-> 本仓库包含 **Zotero 插件**与配套 **YK Python 服务端**，统一使用 `PDFMathTranslate-next` 引擎（4.2.27 配套 `pdf2zh_next 2.10.2+yk.20` 与 `BabelDOC 0.8.2+yk.18`）。升级时请同步更新插件和服务端。
+> 本仓库包含 **Zotero 插件**与配套 **YK Python 服务端**，统一使用 `PDFMathTranslate-next` 引擎（4.2.28 配套 `pdf2zh_next 2.10.2+yk.21` 与 `BabelDOC 0.8.2+yk.19`）。升级时请同步更新插件和服务端。
 
 ---
 
@@ -46,7 +46,7 @@
 - **跳过末尾页与局部输出**：支持设置「跳过末尾页数」（如跳过参考文献），并可配合「仅保留实际翻译的页面」只输出已译页面。
 - **自定义术语表与自动提取**：支持导入 UTF-8 CSV 术语表（提供模板下载，上限 1 MiB；导入后直接保存在 Zotero 设置中，原 CSV 移动或删除不影响翻译），并可开关自动术语提取与保存提取结果。
 - **扫描件 OCR 与兼容性开关**：默认开启「自动开启 OCR 版临时解决方案」，也提供强制 OCR、跳过清理、禁用富文本翻译、增强兼容性、无水印输出及跳过翻译缓存等精细控制。
-- **表格与公式兼容选项**：提供「翻译表格文本」「更美观的表格」与「数学公式兼容（实验性，改善部分老式 Advance/MathType 字体与 TeX 分数线）」。注：在当前配套的 BabelDOC `0.8.2+yk.18` 下，「更美观的表格」会自动回退到 BabelDOC 0.8.2 的原生 Rust 表格处理。
+- **表格与公式兼容选项**：提供「翻译表格文本」「更美观的表格」与「数学公式兼容（实验性，改善部分老式 Advance/MathType 字体与 TeX 分数线）」。注：在当前配套的 BabelDOC `0.8.2+yk.19` 下，「更美观的表格」会自动回退到 BabelDOC 0.8.2 的原生 Rust 表格处理。
 
 ### 3. 模型接入与 LLM API 配置管理
 在 **设置 → PDF2zh → 进阶设置 → LLM API 配置管理** 中集中管理所有模型凭据：
